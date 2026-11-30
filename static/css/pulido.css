@@ -40,8 +40,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 
 /* Aparición suave del contenido al cargar */
 @keyframes nx-entrar { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.excel-main > * { animation: nx-entrar .35s ease-out both; }
-.nx-aparece { animation: nx-entrar .4s ease-out both; }
+/* "backwards": al terminar la animación no deja una capa propia, así los menús quedan sobre la tabla. */
+.excel-main > * { animation: nx-entrar .35s ease-out backwards; }
+.nx-aparece { animation: nx-entrar .4s ease-out backwards; }
 
 /* Filas de tablas: realce al pasar */
 .tabulator-row.tabulator-selectable:hover { background-color: rgba(var(--ios-accent-rgb), .05); }
