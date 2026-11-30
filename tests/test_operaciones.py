@@ -79,20 +79,22 @@ def test_pagina_y_guardar_mapeo(app, auth_client):
         db.session.add_all(filas); db.session.commit()
         ids = [f.id for f in filas]
     try:
-        r = auth_client.get('/analytics/operaciones')
+        r = auth_client.get('/seguimiento')
         assert r.status_code == 200
+        assert auth_client.get('/analytics/operaciones').status_code == 302
         html = r.get_data(as_text=True)
         assert 'TECNICO PRUEBA OPERACIONES' in html and 'NOMBRE RARO OPERACIONES' in html
+        assert 'href="/seguimiento" class="sidebar-link active"' in html  # en el menú, dentro de Analytics
         with auth_client.session_transaction() as s:
             token = s['operaciones_csrf']
-        assert auth_client.post('/analytics/operaciones/mapeo', json={'nombre': 'NOMBRE RARO OPERACIONES', 'documento': 'OP-999'}).status_code == 403
-        r = auth_client.post('/analytics/operaciones/mapeo', json={'nombre': 'NOMBRE RARO OPERACIONES', 'documento': 'NO-EXISTE'}, headers={'X-CSRF-Token': token})
+        assert auth_client.post('/seguimiento/mapeo', json={'nombre': 'NOMBRE RARO OPERACIONES', 'documento': 'OP-999'}).status_code == 403
+        r = auth_client.post('/seguimiento/mapeo', json={'nombre': 'NOMBRE RARO OPERACIONES', 'documento': 'NO-EXISTE'}, headers={'X-CSRF-Token': token})
         assert r.status_code == 400
-        r = auth_client.post('/analytics/operaciones/mapeo', json={'nombre': 'Nombre Raro Operaciones', 'documento': 'OP-999'}, headers={'X-CSRF-Token': token})
+        r = auth_client.post('/seguimiento/mapeo', json={'nombre': 'Nombre Raro Operaciones', 'documento': 'OP-999'}, headers={'X-CSRF-Token': token})
         assert r.status_code == 200
         with app.app_context():
             assert json.loads(AppConfig.query.filter_by(proyecto_id=claro, clave='operaciones_mapeo').one().valor) == {'NOMBRE RARO OPERACIONES': 'OP-999'}
-        datos = auth_client.get('/analytics/operaciones').get_data(as_text=True)
+        datos = auth_client.get('/seguimiento').get_data(as_text=True)
         assert '"sin_cruzar": []' in datos.replace('"sin_cruzar":[]', '"sin_cruzar": []')
     finally:
         with app.app_context():

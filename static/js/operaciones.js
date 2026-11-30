@@ -1,4 +1,4 @@
-/* Operaciones: tablero de técnicos (resumen, gráficos con su número fijo, tabla por zona y mapeo con Dataper). */
+/* Seguimiento: tablero de técnicos (resumen, gráficos con su número fijo, tabla por zona y mapeo con Dataper). */
 (() => {
   const D = JSON.parse(document.getElementById('op-data').textContent);
   const csrf = document.currentScript.dataset.csrf;
@@ -118,7 +118,7 @@
   async function enviar(nombre, documento, boton) {
     boton.disabled = true;
     try {
-      const r = await fetch('/analytics/operaciones/mapeo', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, body: JSON.stringify({nombre, documento})});
+      const r = await fetch('/seguimiento/mapeo', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, body: JSON.stringify({nombre, documento})});
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'No se pudo guardar. Actualiza la página e intenta de nuevo.');
       location.reload();

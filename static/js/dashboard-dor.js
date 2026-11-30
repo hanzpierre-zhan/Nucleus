@@ -392,8 +392,6 @@
       preguntar(listas[i][1], listas[i][0]);
     }));
 
-    if (CLARO) gestion(abiertos, cierres, corte, universo(true).filter(r => !r.despacho && abiertoAl(r, corte)));
-
     // SLA por día (del día o acumulado)
     let acOk = 0, acN = 0;
     const slaDia = D_.map(d => { const c = U.filter(r => cerroEl(r, d) && r.sla !== null); const ok = c.filter(r => r.sla).length; acOk += ok; acN += c.length;
@@ -553,59 +551,6 @@
     }
     tabla.append(tb);
     if (CLARO) herramientas();
-  }
-
-  // ── Gestión (Claro): qué atender hoy. Cada fila abre el detalle de sus tickets. ──
-  function tablaGestion(titulo, ayuda, cols, filas, alClic, vacio) {
-    const card = el('article', 'dor-card dor-gestion-card'), cab = el('header'), txt = el('div');
-    txt.append(el('h2', null, titulo), el('p', null, ayuda)); cab.append(txt); card.append(cab);
-    if (!filas.length) { card.append(el('p', 'dor-vacio', vacio)); return card; }
-    const t = el('table', 'dor-tabla dor-tabla-gestion'), th = el('tr'), head = el('thead'), tb = el('tbody');
-    cols.forEach(c => th.append(el('th', c.num ? 'dor-num' : '', c.t))); head.append(th); t.append(head);
-    filas.forEach(f => {
-      const tr = el('tr', 'dor-clic'); tr.tabIndex = 0;
-      cols.forEach(c => { const v = c.v(f), td = el('td', c.num ? 'dor-num' : ''); if (v instanceof Node) td.append(v); else td.textContent = v; tr.append(td); });
-      const abrir = ev => { ev.stopPropagation(); alClic(f); };
-      tr.addEventListener('click', abrir);
-      tr.addEventListener('keydown', ev => { if (ev.key === 'Enter') abrir(ev); });
-      tb.append(tr);
-    });
-    t.append(tb); card.append(t); return card;
-  }
-  function gestion(abiertos, cierres, corte, sinDesp) {
-    const fin = Date.parse(corte + 'T23:59:59'), edad = r => inicio(r) ? Math.floor((fin - Date.parse(inicio(r))) / 864e5) : 0;
-    const chip = (txt, cls) => el('span', 'dor-chip dor-chip-' + cls, txt);
-    const nivelEdad = d => d > 15 ? 'mal' : d > 7 ? 'proceso' : 'gris';
-    const sinHuawei = o => o.replace(/^HUAWEI\s+/i, '');
-    const viejos = [...abiertos].sort((a, b) => edad(b) - edad(a));
-    const mas7 = viejos.filter(r => edad(r) > 7), sinTec = abiertos.filter(r => !r.tecnico || r.tecnico === 'Sin técnico');
-    // Por técnico: cuántos abiertos tiene y desde cuándo.
-    const porTec = {}; abiertos.forEach(r => { if (r.tecnico && r.tecnico !== 'Sin técnico') (porTec[r.tecnico] ||= []).push(r); });
-    const tecs = Object.entries(porTec).map(([t, l]) => ({t, l, max: Math.max(...l.map(edad)), parada: l.filter(r => r.parada).length, sup: l[0].supervisor || ''}))
-      .sort((a, b) => b.l.length - a.l.length || b.max - a.max);
-    // Por FM Office: cierres fuera de SLA en el periodo.
-    const porOfi = {}; cierres.filter(r => r.sla !== null).forEach(r => { (porOfi[r.oficina] ||= []).push(r); });
-    const ofis = Object.entries(porOfi).map(([o, l]) => ({o, l, mal: l.filter(r => !r.sla), pct: pct(l.filter(r => r.sla).length, l.length)}))
-      .filter(x => x.mal.length).sort((a, b) => b.mal.length - a.mal.length || a.pct - b.pct);
-    const partes = [num(abiertos.length) + ' tickets abiertos al corte'];
-    if (mas7.length) partes.push(num(mas7.length) + ' llevan más de 7 días');
-    if (sinTec.length) partes.push(num(sinTec.length) + ' sin técnico asignado');
-    if (sinDesp.length) partes.push(num(sinDesp.length) + ' sin despachar');
-    if (tecs[0]) partes.push(tecs[0].t + ' tiene la mayor carga (' + tecs[0].l.length + ' abiertos)');
-    if (ofis[0]) partes.push(sinHuawei(ofis[0].o) + ' tiene más cierres fuera de SLA (' + ofis[0].mal.length + ')');
-    $('dor-gestion-resumen').textContent = partes.join(' · ') + '.';
-    $('dor-gestion').replaceChildren(
-      tablaGestion('Tickets abiertos más antiguos', 'Los 10 que llevan más días abiertos. Revisar si siguen vigentes o deben cerrarse.', [
-        {t: 'Ticket', v: r => r.id}, {t: 'Site', v: r => r.site}, {t: 'Técnico', v: r => r.tecnico},
-        {t: 'Días', num: true, v: r => chip(String(edad(r)), nivelEdad(edad(r)))},
-        {t: 'Estado', v: r => (r.parada ? 'En pausa · ' : '') + (r.estado || '—')}], viejos.slice(0, 10), r => preguntar('el ticket ' + r.id, [r]), 'No hay tickets abiertos.'),
-      tablaGestion('Técnicos con más tickets abiertos', 'Carga por técnico al corte. Conviene redistribuir o cerrar los antiguos.', [
-        {t: 'Técnico', v: x => x.t}, {t: 'Supervisor', v: x => x.sup || '—'}, {t: 'Abiertos', num: true, v: x => num(x.l.length)},
-        {t: 'Más antiguo', num: true, v: x => chip(x.max + ' d', nivelEdad(x.max))}, {t: 'En pausa', num: true, v: x => num(x.parada)}],
-        tecs.slice(0, 10), x => preguntar('los abiertos de ' + x.t, x.l), 'Ningún técnico tiene tickets abiertos.'),
-      tablaGestion('FM Office con más cierres fuera de SLA', 'Cierres del periodo que no cumplieron el SLA, por oficina.', [
-        {t: 'FM Office', v: x => sinHuawei(x.o)}, {t: 'Cierres', num: true, v: x => num(x.l.length)}, {t: 'Fuera de SLA', num: true, v: x => num(x.mal.length)},
-        {t: 'SLA', num: true, v: x => chip(num(x.pct, 1) + '%', x.pct >= META ? 'ok' : 'mal')}], ofis.slice(0, 10), x => preguntar('los fuera de SLA de ' + x.o, x.mal), 'Todos los cierres del periodo cumplieron el SLA.'));
   }
 
   // ── Botones de cada gráfico (Claro): números sí/no, descargar imagen y pantalla completa ──

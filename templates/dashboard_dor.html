@@ -8,7 +8,7 @@
    Todos los gráficos muestran su número; clic en un punto o barra pregunta y abre el detalle de tickets. #}
 <link rel="stylesheet" href="/static/css/dashboard-integratel.css?v=7">
 <link rel="stylesheet" href="/static/css/analytics-comun.css?v=9">
-<link rel="stylesheet" href="/static/css/dashboard-dor.css?v=8">
+<link rel="stylesheet" href="/static/css/dashboard-dor.css?v=9">
 <section class="di-page dor-page{% if not _es_claro %} dor-una-fila{% endif %}">
 {% from '_dashboard_header.html' import dashboard_header with context %}
 {% call dashboard_header(dashboard.titulo, 'Operación diaria CM · SLA, backlog y causa raíz', '', 6) %}
@@ -37,7 +37,7 @@
 <div class="dor-fila dor-fila-sla">
   <article class="dor-card">
     <header><div><h2>Cumplimiento de SLA por día</h2><p>Tickets completados cada día dentro del SLA. Verde sobre la meta, rojo debajo.{% if dashboard.operador == 'PEXT' %} En PEXT el SLA se mide con Hrs Respuesta (creación → complete).{% elif not dashboard.con_sla %} Este proyecto no trae SLA Status.{% endif %}</p></div>
-      <div class="dor-modo" role="group" aria-label="Modo"><button type="button" data-modo="dia" aria-pressed="true">Del día</button><button type="button" data-modo="acumulado" aria-pressed="false">Acumulado</button></div></header>
+      {% if not dashboard.detalle_claro %}<div class="dor-modo" role="group" aria-label="Modo"><button type="button" data-modo="dia" aria-pressed="true">Del día</button><button type="button" data-modo="acumulado" aria-pressed="false">Acumulado</button></div>{% endif %}</header>
     <div class="dor-canvas"><canvas id="dor-sla" role="img" aria-label="Cumplimiento de SLA por día"></canvas></div>
   </article>
   <article class="dor-card">
@@ -46,11 +46,6 @@
   </article>
 </div>
 
-{% if dashboard.detalle_claro %}
-<h3 class="dor-seccion">Gestión · qué atender hoy <small>Con los filtros activos, al corte. Clic en una fila abre el detalle.</small> <a class="dor-enlace" href="/analytics/operaciones"><i class="fa-solid fa-people-group" aria-hidden="true"></i> Ver técnicos en Operaciones</a></h3>
-<p class="dor-resumen" id="dor-gestion-resumen"></p>
-<div class="dor-fila dor-gestion" id="dor-gestion"></div>
-{% endif %}
 <h3 class="dor-seccion">Flujo y backlog <small>Por región y por día</small></h3>
 <div class="dor-fila" id="dor-flujos"></div>
 <div class="dor-fila">
@@ -102,5 +97,5 @@
 </article>
 </section>
 <script id="dor-data" type="application/json">{{ dashboard|tojson }}</script>
-<script src="/static/js/dashboard-dor.js?v=16"></script>
+<script src="/static/js/dashboard-dor.js?v=17"></script>
 {% endblock %}

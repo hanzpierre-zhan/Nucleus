@@ -1,13 +1,13 @@
 {% extends 'base.html' %}
-{% block title %}Operaciones · {{ dashboard.proyecto }}{% endblock %}
+{% block title %}Seguimiento · {{ dashboard.proyecto }}{% endblock %}
 {% block content %}
-{# Operaciones: quién está sin ticket y qué ticket lleva demasiado tiempo. Reglas en services/operaciones.py. #}
+{# Seguimiento: quién está sin ticket y qué ticket lleva demasiado tiempo. Reglas en services/operaciones.py. #}
 <link rel="stylesheet" href="/static/css/dashboard-integratel.css?v=7">
 <link rel="stylesheet" href="/static/css/analytics-comun.css?v=9">
 <link rel="stylesheet" href="/static/css/operaciones.css?v=1">
 <section class="di-page op-page">
-{% from '_dashboard_header.html' import dashboard_header with context %}
-{% call dashboard_header('Operaciones', 'Técnicos sin ticket y tickets abiertos demasiado tiempo', '', 4) %}
+<header class="dash-header dashboard-header">
+  <div class="dash-heading dashboard-title-line"><h1>Seguimiento</h1><span>Técnicos sin ticket y tickets abiertos demasiado tiempo</span></div>
 <div class="op-filtros">
   <nav class="op-proyectos" aria-label="Proyecto">
     <span class="op-proy activo" aria-current="true">Claro</span>
@@ -19,7 +19,7 @@
   <button type="button" class="op-toggle" id="op-quitar-fuera" aria-pressed="false"><i class="fa-solid fa-user-slash" aria-hidden="true"></i> Quitar los que no están en Dataper</button>
   <span class="op-corte">{% if ultima_import %}<i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Última importación: <strong>{{ ultima_import.texto }}</strong> · {% endif %}Calculado: {{ dashboard.corte }}</span>
 </div>
-{% endcall %}
+</header>
 
 <div class="op-kpis" id="op-kpis"></div>
 <div class="op-graficos" id="op-graficos"></div>
@@ -42,5 +42,5 @@
 </section>
 <datalist id="op-personas">{% for p in dashboard.personas %}<option value="{{ p.nombre }} · {{ p.documento }}">{{ p.cargo }}{{ ' · ' ~ p.proyecto if p.proyecto }}</option>{% endfor %}</datalist>
 <script id="op-data" type="application/json">{{ dashboard|tojson }}</script>
-<script src="/static/js/operaciones.js?v=1" data-csrf="{{ csrf }}"></script>
+<script src="/static/js/operaciones.js?v=2" data-csrf="{{ csrf }}"></script>
 {% endblock %}

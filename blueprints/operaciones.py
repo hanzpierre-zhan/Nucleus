@@ -1,4 +1,4 @@
-"""Analytics › Operaciones: técnicos sin ticket y tickets abiertos demasiado tiempo (empieza con FLM Claro)."""
+"""Analytics › Seguimiento (antes "Operaciones"): técnicos sin ticket y tickets abiertos demasiado tiempo (empieza con FLM Claro)."""
 import json
 import secrets
 
@@ -61,6 +61,12 @@ def _csrf():
 
 @bp.route('/analytics/operaciones')
 @login_required
+def antes():
+    return redirect(url_for('operaciones.tablero'))
+
+
+@bp.route('/seguimiento')
+@login_required
 def tablero():
     proy, restricciones = _proyecto_y_restricciones()
     if proy is None:
@@ -79,7 +85,7 @@ def tablero():
                            csrf=_csrf(), proyectos_list=get_menu_proyectos(user_id, user_rol), proyecto_nombre=proy.nombre)
 
 
-@bp.route('/analytics/operaciones/mapeo', methods=['POST'])
+@bp.route('/seguimiento/mapeo', methods=['POST'])
 @login_required
 def guardar_mapeo():
     """La gestora indica a qué persona de Dataper corresponde un nombre del ticket (o que no es nuestro)."""
