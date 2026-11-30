@@ -277,7 +277,9 @@ def _solo_admin():
 @login_required
 def usuarios():
     _solo_admin()
-    proyectos = Proyecto.query.order_by(Proyecto.id).all()
+    from services.entel_old import NOMBRE as BACKUP_ENTEL
+    # El Backup FLM ENTEL ya no se asigna: sus WO volvieron a FLM - ENTEL.
+    proyectos = [p for p in Proyecto.query.order_by(Proyecto.id).all() if p.nombre != BACKUP_ENTEL]
     return render_template('vista_nueva.html', slug='usuarios', titulo='Usuarios', icono='fa-user', proyecto_id=0,
                            pestanas=ROLES_USUARIO, campo_clave='Usuario', unidad='', suma='', puede_editar=True,
                            puede_clave=False, proyectos=[{'id': p.id, 'nombre': p.nombre} for p in proyectos],
