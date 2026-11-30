@@ -254,6 +254,7 @@ def pagina():
                            proyecto_inicial='FLM - PEXT' if alcance and alcance['familias'] == {'PEXT'} else '',
                            puede_gestionar=rol not in ('demo', 'contrata'),
                            puede_eliminar=rol in ROLES_ELIMINAR, puede_admin_campos=str(rol or '').lower() in ('zeno', 'suport'),
+                           puede_reabrir_sustento=str(rol or '').lower() in ('zeno', 'suport', 'admin'),
                            proyectos_list=get_menu_proyectos(session.get('user_id'), session.get('rol')))
 
 

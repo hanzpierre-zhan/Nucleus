@@ -20,6 +20,8 @@
   const puedeEliminar = seccion.dataset.eliminar === 'si';
   // zeno y suport: pueden corregir cualquier campo de una cotización (ventana "Editar campos").
   const puedeAdminCampos = seccion.dataset.adminCampos === 'si';
+  // zeno, suport y admin: pueden devolver un sustento aprobado a Sustentar.
+  const puedeReabrirSustento = seccion.dataset.adminSustento === 'si';
   const seleccionadas = new Set();
   const botonEliminar = $('cc-eliminar');
   let eliminando = false;
@@ -1152,6 +1154,11 @@
     if (tab === 'atendido' && !j.sustento_aprobado) botones.push(
       ['Aprobar sustento', 'cn-verde', 'fa-check', async () => { try { await accion(c, 'aprobar_sustento'); dialogo.close(); } catch (e) { avisar(e.message); } }],
       ['Rechazar sustento: vuelve a Sustentar', 'cn-naranja', 'fa-rotate-left', conMotivo(c, 'rechazar_sustento', 'Rechazar sustento', 'Rechazar', 'fa-rotate-left')]);
+    // Administradores: reabrir un sustento aprobado para corregirlo o agregar fotos.
+    if (j.sustento_aprobado && puedeReabrirSustento) botones.push(['Devolver a Sustentar', 'cn-naranja', 'fa-rotate-left', async () => {
+      if (!await (window.nucleusConfirm ? window.nucleusConfirm('Se devolverá ' + (c['N° COTIZACION'] || c.key) + ' a Sustentar y se desbloqueará la carga de fotos.', 'Devolver a Sustentar', {okText: 'Devolver', circular: true}) : confirm('¿Devolver a Sustentar?'))) return;
+      try { await accion(c, 'reabrir_sustento'); dialogo.close(); avisar((c['N° COTIZACION'] || c.key) + ' volvió a Sustentar.'); } catch (e) { avisar(e.message); }
+    }]);
     // Para revisar todo lo cargado: la ficha completa (solo lectura fuera de Operaciones) y el expediente en Excel de cada WO.
     // En Operaciones abre la ficha para cargar o editar fotos; en Atendido, la misma ficha para revisar y hacer ajustes puntuales (con Guardar).
     botones.push(tab === 'sustentar' ? ['Cargar o editar fotos (ficha de sustento)', 'cn-azul', 'fa-images', () => operaciones(c)]
@@ -1176,6 +1183,17 @@
   const OP_RESPALDO = {site_name: ['NOMBRE SITE'], site_id: ['CODIGO SITE'], site_address: ['DIRECCION'], site_type: ['TIPO SITE'],
     district: ['DISTRITO'], province: ['PROVINCIA'], region: ['REGION', 'DEPARTAMENTO']};
   const OP_FASES = [['before', 'Antes'], ['during', 'Durante'], ['after', 'Después']];
+  // Motivos por los que la ficha de sustento se abre en solo lectura (el servidor los calcula).
+  function avisoBloqueo(b) {
+    const motivo = b && b.motivo;
+    const textos = {
+      aprobado: 'El sustento de esta cotización ya fue aprobado: la ficha está en solo lectura. Un administrador puede devolverla a Sustentar para agregar o corregir fotos.',
+      wo_aprobado: 'La evidencia de este WO ya fue aprobada en su FLM, por eso no se puede modificar desde Cotizaciones.',
+      otra_cotizacion: 'Este WO ya tiene el sustento aprobado en la cotización ' + ((b && b.cotizacion) || 'de otra cotización') + '. Devuélvelo a Sustentar desde esa cotización para poder editarlo aquí.',
+      enviado_aprobacion: 'Este WO fue enviado a aprobación y tu rol no puede modificar su evidencia.'
+    };
+    return el('p', 'cc-nota', textos[motivo] || 'Esta ficha se abrió en solo lectura.');
+  }
   const aLocal = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/); return m ? m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] : ''; };
   const deLocal = s => s ? s.replace('T', ' ') + ':00' : '';
   async function leerJson(r) { return r.json().catch(() => ({})); }
@@ -1193,6 +1211,7 @@
     // Operaciones edita; en Atendido también se pueden hacer ajustes puntuales mientras el sustento no esté aprobado.
     const enAtendido = tab === 'atendido';
     const editable = puedeGestionar && (tab === 'sustentar' || enAtendido) && !j.sustento_aprobado && !entry.bloqueado;
+    const bloqueo = entry.bloqueo || (j.sustento_aprobado ? {motivo: 'aprobado', cotizacion: ''} : {motivo: '', cotizacion: ''});
     const ctx = {subiendo: 0};
     const entrada = (valor, tipo) => { const x = Object.assign(el('input'), {type: tipo || 'text', value: valor || '', disabled: !editable}); return x; };
 
@@ -1260,6 +1279,7 @@
 
     const evid = el('section', 'cc-ficha');
     const h4 = el('h4', 'cc-ficha-titulo'); h4.append(icono('fa-list-check'), el('span', null, 'Evidencia de los ítems (' + (j.items || []).length + ')')); evid.append(h4);
+    if (!editable && (puedeGestionar && (tab === 'sustentar' || enAtendido))) evid.append(avisoBloqueo(bloqueo));
     if (!(j.items || []).length) evid.append(el('p', 'cc-nota', 'La cotización no tiene ítems. Agrégalos al generar la cotización.'));
     const fotosItems = manual.item_photos || {}, detalles = manual.item_details || {}, lecturas = [];
     for (const item of (j.items || [])) {
@@ -1367,6 +1387,13 @@
         if (!await (window.nucleusConfirm ? window.nucleusConfirm('Se guardará el sustento y la cotización pasará a Atendido.', 'Enviar a Atendido', {okText: 'Enviar', circular: true}) : confirm('¿Enviar a Atendido?'))) return;
         await guardar(true); dialogo.close(); await cargar(); avisar((c['N° COTIZACION'] || c.key) + ' pasó a Atendido.');
       })]);
+    // Administradores: única salida de un sustento aprobado; desbloquea la ficha.
+    if (puedeReabrirSustento && j.sustento_aprobado) botones.push(['Devolver a Sustentar', 'cn-naranja', 'fa-rotate-left', conErrorEn(error, async () => {
+      if (!await (window.nucleusConfirm ? window.nucleusConfirm('Se devolverá ' + (c['N° COTIZACION'] || c.key) + ' a Sustentar y se desbloqueará la ficha para agregar o corregir fotos.', 'Devolver a Sustentar', {okText: 'Devolver', circular: true}) : confirm('¿Devolver a Sustentar?'))) return;
+      await accion(c, 'reabrir_sustento');
+      dialogo.close();
+      avisar((c['N° COTIZACION'] || c.key) + ' volvió a Sustentar. Ya puedes agregar las fotos.');
+    })]);
     ventana((enAtendido ? 'Ficha de sustento · ' : 'Operaciones · ') + (c['N° COTIZACION'] || c.key) + ' · ' + (CLIENTES[c.familia] || c.CLIENTE || ''), columna, null, botones);
     $('cc-solicitud-contenido').firstChild.classList.add('cn-operaciones');
     // Un sustento por WO: botones arriba para cambiar de WO (guarda antes de cambiar).

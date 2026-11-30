@@ -46,3 +46,39 @@ def test_solo_admin_y_solo_desde_atendido(app, auth_client, caso):
     with app.test_request_context():
         session['rol'] = 'gestor'
         assert _reabrir_sustento(None, None, {})[1] == 403
+
+
+def test_bloqueo_explica_motivo_y_admin_repone_en_sustentar(app, auth_client, caso):
+    """La ficha avisa por qué está en solo lectura y el admin la repara."""
+    _aprobar(app, auth_client, caso, 'WO-SUST-1')
+    g = auth_client.get('/api/cotizacion/sustento?key=COT-SUST-TEST').json
+    assert g['sustento_aprobado'] is True
+    assert g['wos'][0]['bloqueo']['motivo'] == 'aprobado'
+    # Estado inconsistente: en Sustentar pero con la marca de aprobado.
+    with app.app_context():
+        fila = NucleusData.query.filter_by(proyecto_id=caso['cot'], key_value='COT-SUST-TEST').one()
+        d = json.loads(fila.data_json); d['ESTADO COTIZACION'] = 'Aprobado'
+        fila.data_json = json.dumps(d); db.session.commit()
+    r = _accion(auth_client, 'reabrir_sustento')
+    assert r.status_code == 200, r.json
+    assert not r.json['newData'].get('_SUSTENTO_APROBADO')
+    g = auth_client.get('/api/cotizacion/sustento?key=COT-SUST-TEST').json
+    assert g['sustento_aprobado'] is False and not g['wos'][0]['bloqueado']
+
+
+def test_otra_cotizacion_aprobada_se_identifica(app, auth_client, caso):
+    """Un WO aprobado por otra cotización dice cuál lo bloquea."""
+    _aprobar(app, auth_client, caso, 'WO-SUST-1')
+    otra = NucleusData(proyecto_id=caso['cot'], key_value='COT-SUST-B',
+                       data_json=json.dumps({'CLIENTE': 'CLARO', 'ESTADO COTIZACION': 'Aprobado', 'NUMERO WO': 'WO-SUST-1'}))
+    with app.app_context():
+        db.session.add(otra); db.session.commit(); otra_id = otra.id
+    try:
+        auth_client.get('/switch_project/%s' % caso['cot'])
+        g = auth_client.get('/api/cotizacion/sustento?key=COT-SUST-B').json
+        assert g['wos'][0]['bloqueado'] is True
+        assert g['wos'][0]['bloqueo'] == {'motivo': 'otra_cotizacion', 'cotizacion': 'COT-SUST-TEST'}
+    finally:
+        with app.app_context():
+            db.session.delete(db.session.get(NucleusData, otra_id)); db.session.commit()
+

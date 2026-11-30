@@ -1616,15 +1616,50 @@ def _leer_evidencia_wo(fila, datos=None):
     return fotos, bit
 
 
+def _motivo_bloqueo_sustento(cot_data, registro):
+    """Explica por qué la ficha de sustento se abre en solo lectura.
+
+    Sin este detalle la pantalla no muestra el botón de subir fotos y el usuario
+    no sabe si el bloqueo es de su cotización, de otra cotización o del FLM.
+    """
+    if str((cot_data or {}).get('_SUSTENTO_APROBADO') or '').strip() == '1':
+        return {'motivo': 'aprobado', 'cotizacion': ''}
+    try:
+        detalle = json.loads(registro.data_json or '{}') if registro is not None else {}
+    except Exception:
+        detalle = {}
+    if not isinstance(detalle, dict):
+        detalle = {}
+    if str(detalle.get('_SUSTENTO_APROBADO') or '').strip() not in ('', '0'):
+        return {'motivo': 'wo_aprobado', 'cotizacion': ''}
+    aprobado_cot = str(detalle.get('_SUSTENTO_APROBADO_COT') or '').strip()
+    if aprobado_cot:
+        clave = ''
+        try:
+            otra = db.session.get(NucleusData, int(aprobado_cot))
+            clave = otra.key_value if otra else ''
+        except (TypeError, ValueError):
+            pass
+        return {'motivo': 'otra_cotizacion', 'cotizacion': clave}
+    if (str(detalle.get('_ENVIADO_APROBACION') or '').strip() == '1'
+            and str(session.get('rol') or '').strip().lower() == 'contrata'):
+        return {'motivo': 'enviado_aprobacion', 'cotizacion': ''}
+    return {'motivo': '', 'cotizacion': ''}
+
+
 def _reabrir_sustento(proy, fila, row):
-    """Admin: devuelve una cotización de Atendido a Sustentar y desbloquea su sustento.
+    """Admin: devuelve una cotización a Sustentar y desbloquea su sustento.
 
     Es la única salida de un sustento ya aprobado; queda respaldo e historial.
+    También repara el caso que quedó en Sustentar pero con la marca de aprobado.
     """
     if str(session.get('rol') or '').strip().lower() not in ('zeno', 'suport', 'admin'):
         return jsonify({'error': 'Solo un administrador puede devolver un sustento a Sustentar.'}), 403
-    if _cot_pestania(row) != 'atendido':
-        return jsonify({'error': 'Solo se puede devolver a Sustentar desde la pestaña Atendido.'}), 409
+    pestania = _cot_pestania(row)
+    if pestania not in ('atendido', 'sustentar'):
+        return jsonify({'error': 'Solo se puede devolver a Sustentar una cotización en Atendido o en Sustentar.'}), 409
+    if pestania == 'sustentar' and not bloqueado(row):
+        return jsonify({'error': 'Esta cotización ya está en Sustentar y su sustento no está bloqueado.'}), 409
     ahora = datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')
     usuario = audit_user() or 'Desconocido'
     anterior = _cot_estado_guardado(row)
@@ -1716,6 +1751,7 @@ def api_cotizacion_sustento():
             fotos_ubicacion = int(bool(manual.get('location_picture')))
             total += sum(sum(bool(u) for u in arr) for arr in fotos.values()) + fotos_items + fotos_ubicacion - n
             bloqueado = bloqueado or str(d.get('_SUSTENTO_APROBADO') or '') == '1'
+            bloqueo = _motivo_bloqueo_sustento(d, wf)
         except Exception:
             current_app.logger.exception('No se pudo leer el sustento de %s, WO %s', key, wo)
             return jsonify(error='No se pudo cargar el sustento completo. No se modificó ningún dato; vuelve a intentarlo.'),503
@@ -1724,7 +1760,7 @@ def api_cotizacion_sustento():
             'proyecto_id': p.id, 'proyecto_nombre': p.nombre,
             'fotos': {k: sum(bool(u) for u in v) for k, v in fotos.items()},
             'fotos_urls': fotos, 'bitacoras': bit,
-            'bloqueado': bloqueado,
+            'bloqueado': bloqueado, 'bloqueo': bloqueo,
             'wo_data': wf_data
         })
     from services.cotizacion_ficha import items_cotizacion,usa_ficha
