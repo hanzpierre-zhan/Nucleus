@@ -329,11 +329,15 @@
     derecha.append(hCel, celular);
     const contenedor = el('div', 'cc-validacion-columnas'); contenedor.append(form, derecha);
     accionesCab.prepend(redondo(nuevo ? 'Crear usuario' : 'Guardar cambios', 'cn-verde', 'fa-floppy-disk', async () => {
-      const v = n => form.querySelector('[data-campo="' + n + '"]').value.trim();
-      const cuerpo = {nombre: v('Nombre'), username: v('Usuario'), rol: v('Rol'), password: clave.querySelector('input').value,
+      // Campo por su etiqueta; vacío si no existe (el formulario ya no tiene "Nombre": se arma con los datos personales).
+      const v = n => (form.querySelector('[data-campo="' + n + '"]')?.value || '').trim();
+      const cuerpo = {username: v('Usuario'), rol: v('Rol'), password: clave.querySelector('input').value,
                       proyectos: [...lista.querySelectorAll('input:checked')].map(c => Number(c.value))};
       if (!nuevo) cuerpo.id = u.id;
       for (const [key, label] of personales) cuerpo[key] = v(label);
+      cuerpo.nombre = [cuerpo.primer_nombre, cuerpo.segundo_nombre, cuerpo.apellido_paterno, cuerpo.apellido_materno].filter(Boolean).join(' ');
+      if (!cuerpo.username) throw Error('Escribe el usuario.');
+      if (nuevo && !cuerpo.password) throw Error('Escribe la clave.');
       const r = await fetch('/api/admin/usuario', {method: nuevo ? 'POST' : 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(cuerpo)});
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.error) throw Error(j.error || 'No se pudo guardar el usuario.');
