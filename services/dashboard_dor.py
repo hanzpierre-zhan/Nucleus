@@ -127,9 +127,28 @@ def _horas(texto):
     return float(m[1].replace(',', '.')) if m else None
 
 
-def indicadores(registros, operador='CLARO'):
+def indicadores(registros, operador='CLARO', dataper=None):
+    """dataper (solo Claro): filas de Dataper para saber el supervisor de cada técnico y la plantilla."""
     cfg = CAMPOS[operador]
     rows = []
+    claro = operador == 'CLARO'
+    cruce, plantilla, supervisores = None, 0, {}
+    if claro and dataper is not None:
+        from services.operaciones import Cruce, es_tecnico, personas_dataper
+        filas_dp = list(dataper)
+        personas = personas_dataper(filas_dp)
+        cruce = Cruce(personas, {})
+        supervisores = {str(d.get('DOCUMENTO') or d.get('_key') or '').strip(): ' '.join(str(d.get('SUPERVISOR') or '').upper().split()) for d in filas_dp}
+        plantilla = sum(1 for p in personas if p['proyecto'].upper() == 'FLM - CLARO' and es_tecnico(p['cargo']))
+    cache_sup = {}
+
+    def supervisor_de(tecnico):
+        if cruce is None or not tecnico or tecnico == 'Sin técnico':
+            return ''
+        if tecnico not in cache_sup:
+            persona, _ = cruce.buscar(tecnico)
+            cache_sup[tecnico] = (supervisores.get(persona['documento']) or 'Sin supervisor') if persona else 'No está en Dataper'
+        return cache_sup[tecnico]
     for raw in registros:
         d = {normalizar(k): v for k, v in raw.items()}
 
@@ -171,8 +190,16 @@ def indicadores(registros, operador='CLARO'):
             'parada': str(d.get(normalizar(campo_parada)) or '').strip().casefold() == valor_parada,
             'causa': causa or '(sin causa)', 'familia': fam,
         })
+        if claro:
+            # Detalle extra de Claro: zona (de la FM Office), supervisor del técnico (Dataper),
+            # ticket hijo (nace de otro CM: associateorderid CM-…) y parada retirada (Suspend State recover).
+            from services.operaciones import zona as zona_de
+            asociado = str(d.get(normalizar('associateorderid')) or '').strip().upper()
+            rows[-1].update(zona=zona_de(oficina) or 'Sin zona', supervisor=supervisor_de(rows[-1]['tecnico']),
+                            hijo=asociado.startswith('CM-'),
+                            recover=str(d.get(normalizar('Suspend State')) or '').strip().casefold() == 'recover')
     fechas = [r[k][:10] for r in rows for k in ('creado', 'despacho', 'cierre') if r[k]]
     return {'rows': rows, 'total': len(rows), 'hasta': max(fechas, default=''), 'operador': operador, 'titulo': cfg['titulo'],
             'etiquetas': cfg['etiquetas'], 'con_rm': any(r['rm'] for r in rows), 'con_sla': any(r['sla'] is not None for r in rows),
             'linea_base': LINEA_BASE if operador == 'CLARO' else {}, 'meta_sla': META_SLA, 'meta_eficiencia': META_EFICIENCIA,
-            'resumen_familias': operador == 'CLARO'}
+            'resumen_familias': operador == 'CLARO', 'detalle_claro': claro, 'plantilla': plantilla}

@@ -633,7 +633,14 @@ def analytics_claro():
     # Claro usa solo la Operación diaria CM; el dashboard anterior queda en ?vista=clasica por si acaso.
     if request.args.get('vista')!='clasica':
         from services.dashboard_dor import indicadores as indicadores_dor, ultima_importacion
-        return render_template('dashboard_dor.html',dashboard=indicadores_dor(registros()),ultima_import=ultima_importacion(proy.id),
+        dataper=Proyecto.query.filter_by(nombre='Dataper').first()
+        def filas_dataper():
+            if not dataper:return
+            for fila in NucleusData.query.with_entities(NucleusData.key_value,NucleusData.data_json).filter_by(proyecto_id=dataper.id).yield_per(500):
+                try:d=json.loads(fila.data_json)
+                except (ValueError,TypeError):continue
+                if isinstance(d,dict):d['_key']=fila.key_value;yield d
+        return render_template('dashboard_dor.html',dashboard=indicadores_dor(registros(),'CLARO',filas_dataper()),ultima_import=ultima_importacion(proy.id),
                                proyectos_list=proyectos,proyecto_nombre=proy.nombre,proyecto_id=proy.id)
     from services.dashboard_claro import indicadores
     return render_template('dashboard_claro.html',dashboard=indicadores(registros(),'CLARO'),dashboard_titulo='FLM - Claro',

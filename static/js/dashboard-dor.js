@@ -25,9 +25,13 @@
   const st = {dias: 15, modo: 'dia'};
   const FILTROS = {region: 'region', oficina: 'oficina', contrata: 'contrata', tecnico: 'tecnico'};
   if ($('dor-rm')) FILTROS.rm = 'rm';
+  // Claro trae más detalle: zona, supervisor (Dataper), tickets hijo y parada retirada.
+  const CLARO = !!D.detalle_claro;
+  if ($('dor-zona')) FILTROS.zona = 'zona';
+  if ($('dor-supervisor')) FILTROS.supervisor = 'supervisor';
   const E = D.etiquetas || {};
   // Filtros con casillas: se pueden marcar varias opciones (ninguna marcada = todas).
-  const elegidos = {region: new Set(), oficina: new Set(), contrata: new Set(), tecnico: new Set(), rm: new Set()};
+  const elegidos = {region: new Set(), oficina: new Set(), contrata: new Set(), tecnico: new Set(), rm: new Set(), zona: new Set(), supervisor: new Set()};
   const textoOpcion = (id, v) => id === 'region' ? nombreRegion(v) : v;
   function resumenMulti(id) {
     const s = elegidos[id], caja = $('dor-' + id);
@@ -70,9 +74,11 @@
     for (let i = n - 1; i >= 0; i--) { const d = new Date(fin); d.setDate(fin.getDate() - i); out.push(d.toISOString().slice(0, 10)); }
     return out;
   }
-  function universo() {
-    const sinDesp = $('dor-sin-despachar').checked, pasa = (id, v) => !elegidos[id].size || elegidos[id].has(v);
-    return D.rows.filter(r => pasa('region', r.region) && pasa('oficina', r.oficina) && pasa('contrata', r.contrata) && pasa('tecnico', r.tecnico) && pasa('rm', r.rm) && (sinDesp || r.despacho));
+  function universo(conSinDespachar) {
+    const sinDesp = conSinDespachar || $('dor-sin-despachar').checked, pasa = (id, v) => !elegidos[id].size || elegidos[id].has(v);
+    const hijos = !$('dor-hijos') || $('dor-hijos').checked;
+    return D.rows.filter(r => pasa('region', r.region) && pasa('oficina', r.oficina) && pasa('contrata', r.contrata) && pasa('tecnico', r.tecnico) && pasa('rm', r.rm)
+      && pasa('zona', r.zona) && pasa('supervisor', r.supervisor) && (hijos || !r.hijo) && (sinDesp || r.despacho));
   }
   // Abierto al cierre del día d (backlog): ya existía, no se había completado ni cancelado hasta ese día.
   const abiertoAl = (r, d) => inicio(r) && dia(inicio(r)) <= d && !(r.completado && (!r.cierre || dia(r.cierre) <= d)) && !(r.cancelado && (!r.cancelacion || dia(r.cancelacion) <= d));
@@ -84,6 +90,7 @@
   const etiquetas = {
     id: 'etiquetas',
     afterDatasetsDraw(ch) {
+      if (ch.canvas._sinEtq) return;
       const ctx = ch.ctx, horizontal = ch.options.indexAxis === 'y', t = tema();
       ch.data.datasets.forEach((ds, i) => {
         const o = ds.etiqueta; if (!o || !ch.isDatasetVisible(i)) return;
@@ -296,7 +303,7 @@
   });
   function filtrosTexto() {
     const partes = [];
-    for (const [id, nombre] of [['region', 'Región'], ['oficina', E.oficina || 'FM Office'], ['contrata', 'Contrata'], ['tecnico', 'Técnico'], ['rm', E.rm || 'RM']]) {
+    for (const [id, nombre] of [['region', 'Región'], ['zona', 'Zona'], ['oficina', E.oficina || 'FM Office'], ['contrata', 'Contrata'], ['supervisor', 'Supervisor'], ['tecnico', 'Técnico'], ['rm', E.rm || 'RM']]) {
       if (elegidos[id].size) partes.push(nombre + ': ' + [...elegidos[id]].map(v => textoOpcion(id, v)).join(', '));
     }
     return partes.length ? ' · ' + partes.join(' · ') : '';
@@ -320,8 +327,12 @@
   function pintar() {
     const U = universo();
     const hasta = D.hasta || new Date().toISOString().slice(0, 10);
-    const D_ = dias(st.dias, hasta), prev = dias(st.dias, D_[0] && new Date(new Date(D_[0] + 'T12:00:00').getTime() - 864e5).toISOString().slice(0, 10));
     const dentro = (s, lista) => { const x = dia(s); return x >= lista[0] && x <= lista[lista.length - 1]; };
+    const diaAntes = d => new Date(new Date(d + 'T12:00:00').getTime() - 864e5).toISOString().slice(0, 10);
+    // Claro: la variación es respecto al día anterior (mismo periodo, corrido un día), como el reporte del cliente.
+    const D_ = dias(st.dias, hasta), prev = dias(st.dias, CLARO ? diaAntes(hasta) : D_[0] && diaAntes(D_[0]));
+    if ($('dor-variacion')) $('dor-variacion').textContent = 'Variación respecto al día ' + corto(diaAntes(hasta));
+    if ($('dor-hijos-n')) $('dor-hijos-n').textContent = num(D.rows.filter(r => r.hijo && (dentro(r.creado || r.despacho, D_))).length);
     $('dor-rango').textContent = 'Del ' + largo(D_[0]) + ' al ' + largo(hasta) + ' (' + st.dias + ' días)';
     const regiones = ['LIMA', 'CENTRO', ...[...new Set(U.map(r => r.region))].filter(r => r !== 'LIMA' && r !== 'CENTRO')].filter(r => U.some(x => x.region === r));
     const cierres = U.filter(r => r.completado && dentro(r.cierre, D_)), cierresPrev = U.filter(r => r.completado && dentro(r.cierre, prev));
@@ -345,12 +356,18 @@
     cd.firstChild.prepend(el('span', null, 'Mismo día')); cd.lastChild.prepend(el('span', null, 'Al 2.º día'));
     k.append(kpi('Cierre desde el despacho', cd, ds.n ? 'Acumulado al 2.º día ' + num((ds.mismo || 0) + (ds.segundo || 0), 1) + '% · ' + num(ds.n) + ' cerrados' : ''));
     const ef = el('div', 'dor-doble'); let atendidos = 0, tecDia = 0, diasConDato = 0;
+    const promEf = (lista, reg) => { const vals = lista.map(d => efDia(d, reg)).filter(Boolean); return {vals, prom: vals.length ? vals.reduce((s, x) => s + x.v, 0) / vals.length : null}; };
     for (const reg of regiones.slice(0, 2)) {
-      const vals = D_.map(d => efDia(d, reg)).filter(Boolean), prom = vals.length ? vals.reduce((s, x) => s + x.v, 0) / vals.length : null;
+      const {vals, prom} = promEf(D_, reg), antes = CLARO ? promEf(prev, reg).prom : null;
       vals.forEach(x => { atendidos += x.n; tecDia += x.t; }); diasConDato = Math.max(diasConDato, vals.length);
-      const v = valor(prom === null ? '—' : num(prom, 1), prom === null ? '' : prom >= META_EF ? 'dor-ok' : 'dor-mal'); v.prepend(el('span', 'dor-punto', nombreRegion(reg))); v.firstChild.style.setProperty('--c', COLOR_REGION(reg)); ef.append(v);
+      const dEf = prom === null || antes === null ? null : Math.abs(prom - antes) < 0.05 ? {txt: '= sin cambio', cls: ''} : {txt: (prom > antes ? '▲ ' : '▼ ') + num(Math.abs(prom - antes), 1), cls: prom > antes ? 'sube' : 'baja'};
+      const v = valor(prom === null ? '—' : num(prom, 1), prom === null ? '' : prom >= META_EF ? 'dor-ok' : 'dor-mal', dEf); v.prepend(el('span', 'dor-punto', nombreRegion(reg))); v.firstChild.style.setProperty('--c', COLOR_REGION(reg)); ef.append(v);
     }
-    k.append(kpi('Eficiencia (tickets por técnico al día)', ef, num(atendidos) + ' atendidos · ' + (diasConDato ? num(tecDia / diasConDato, 1) : '0') + ' técnicos por día · meta ' + META_EF));
+    // Uso de la plantilla: tickets atendidos ÷ (técnicos de Claro en Dataper × días con cierres × meta por técnico).
+    const tecnicosPeriodo = new Set(cierres.map(r => r.tecnico).filter(t => t && t !== 'Sin técnico')).size;
+    const usoPlantilla = CLARO && D.plantilla && diasConDato ? pct(atendidos, D.plantilla * diasConDato * META_EF) : null;
+    k.append(kpi('Eficiencia (tickets por técnico al día)', ef, num(atendidos) + ' atendidos · ' + (diasConDato ? num(tecDia / diasConDato, 1) : '0') + ' técnicos por día · meta ' + META_EF
+      + (CLARO ? ' · ' + num(tecnicosPeriodo) + ' técnicos cerraron en el periodo' + (usoPlantilla === null ? '' : ' · uso de la plantilla ' + num(usoPlantilla, 1) + '% (' + num(D.plantilla) + ' técnicos en Dataper)') : '')));
     const bl = el('div', 'dor-doble');
     for (const reg of regiones.slice(0, 2)) {
       const hoy = backlogEn(corte, reg).length, ayer = backlogEn(antes, reg).length, d = hoy - ayer;
@@ -358,7 +375,9 @@
         {txt: d === 0 ? '= sin cambio' : (d > 0 ? '▲ ' : '▼ ') + Math.abs(d), cls: d > 0 ? 'baja' : d < 0 ? 'sube' : ''});
       v.prepend(el('span', 'dor-punto', nombreRegion(reg))); v.firstChild.style.setProperty('--c', COLOR_REGION(reg)); bl.append(v);
     }
-    k.append(kpi('Backlog al corte', bl, Object.keys(BASE).length ? 'Línea base ' + regiones.slice(0, 2).map(r => nombreRegion(r) + ' ' + (BASE[r] ?? '—')).join(' · ') : 'Tickets abiertos al cierre del ' + largo(corte)));
+    const sinDespachar = $('dor-sin-despachar').checked ? 0 : universo(true).filter(r => !r.despacho && abiertoAl(r, corte)).length;
+    k.append(kpi('Backlog al corte', bl, (Object.keys(BASE).length ? 'Línea base ' + regiones.slice(0, 2).map(r => nombreRegion(r) + ' ' + (BASE[r] ?? '—')).join(' · ') : 'Tickets abiertos al cierre del ' + largo(corte))
+      + (CLARO && sinDespachar ? ' · ' + num(sinDespachar) + ' abiertos sin despachar (excluidos)' : '')));
     const fl = el('div', 'dor-triple');
     const nDesp = U.filter(r => dentro(r.despacho, D_)).length, nCanc = U.filter(r => r.cancelado && dentro(r.cancelacion, D_)).length;
     [['Despachados', nDesp], ['Cerrados', cierres.length], ['Cancelados', nCanc]].forEach(([t, v]) => { const x = valor(num(v)); x.prepend(el('span', null, t)); fl.append(x); });
@@ -366,11 +385,14 @@
     const pr = el('div', 'dor-triple'), abiertos = backlogEn(corte), enParada = abiertos.filter(r => r.parada);
     const xt = valor(num(enParada.length)); xt.prepend(el('span', null, 'Total')); pr.append(xt);
     for (const reg of regiones.slice(0, 2)) { const x = valor(num(enParada.filter(r => r.region === reg).length)); x.prepend(el('span', 'dor-punto', nombreRegion(reg))); x.firstChild.style.setProperty('--c', COLOR_REGION(reg)); pr.append(x); }
-    k.append(kpi('Tickets en parada de reloj', pr, 'De ' + num(abiertos.length) + ' abiertos al corte (con el reloj de SLA en pausa)'));
+    const recover = abiertos.filter(r => r.recover).length;
+    k.append(kpi('Tickets en parada de reloj', pr, 'De ' + num(abiertos.length) + ' abiertos al corte (con el reloj de SLA en pausa)' + (CLARO ? ' · ' + num(recover) + ' con la parada retirada (recover)' : '')));
     [...k.children].forEach((a, i) => a.addEventListener('click', () => {
       const listas = [[cierres, 'los cierres del periodo'], [cierres, 'los cierres del periodo'], [cierres, 'los cierres del periodo'], [abiertos, 'el backlog al ' + largo(corte)], [cierres, 'los cierres del periodo'], [enParada, 'los tickets en parada de reloj']];
       preguntar(listas[i][1], listas[i][0]);
     }));
+
+    if (CLARO) gestion(abiertos, cierres, corte, universo(true).filter(r => !r.despacho && abiertoAl(r, corte)));
 
     // SLA por día (del día o acumulado)
     let acOk = 0, acN = 0;
@@ -405,17 +427,25 @@
     g.append(el('strong', nivel(v), v === null ? 'Sin dato' : num(v, 1) + '%'), el('small', null, 'Meta ≥ ' + META + '% · ' + num(sla.n) + ' cierres'));
     g.onclick = () => preguntar('los cierres del periodo', cierres);
 
-    // Flujo por región
+    // Flujo por región (o uno solo con todas, en Claro) con su promedio por día debajo
     const flujos = $('dor-flujos'); flujos.replaceChildren();
-    for (const reg of regiones) {
+    const unSolo = $('dor-un-grafico')?.checked;
+    for (const reg of (unSolo ? [null] : regiones)) {
+      const nombre = reg ? nombreRegion(reg) : 'todas las regiones', clave = reg || 'TODAS';
       const card = el('article', 'dor-card'), cab = el('header'), txt = el('div');
-      txt.append(el('h2', null, 'Flujo de tickets · ' + nombreRegion(reg)), el('p', null, 'Tickets despachados, cerrados y cancelados cada día en ' + nombreRegion(reg) + '.'));
-      cab.append(txt); const caja = el('div', 'dor-canvas'), cv = el('canvas'); cv.id = 'dor-flujo-' + reg; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Flujo de tickets ' + nombreRegion(reg));
+      txt.append(el('h2', null, 'Flujo de tickets · ' + (reg ? nombre : 'Todas')), el('p', null, 'Tickets despachados, cerrados y cancelados cada día en ' + nombre + '.'));
+      cab.append(txt); const caja = el('div', 'dor-canvas'), cv = el('canvas'); cv.id = 'dor-flujo-' + clave; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Flujo de tickets ' + nombre);
       caja.append(cv); card.append(cab, caja); flujos.append(card);
-      const R = U.filter(r => r.region === reg);
+      const R = U.filter(r => !reg || r.region === reg);
       const series = [['Despachados', d => R.filter(r => dia(r.despacho) === d), C.azul], ['Cerrados', d => R.filter(r => cerroEl(r, d)), C.verde], ['Cancelados', d => R.filter(r => r.cancelado && dia(r.cancelacion) === d), C.ambar]];
-      grafico(cv.id, {type: 'bar', data: {labels: D_.map(corto), datasets: series.map(([label, f, color]) => ({label, data: D_.map(d => f(d).length), backgroundColor: color, borderRadius: 3, maxBarThickness: 16, etiqueta: {color: tema().texto}}))}},
-        (i, j) => ({titulo: 'los ' + series[i][0].toLowerCase() + ' de ' + nombreRegion(reg) + ' el ' + largo(D_[j]), filas: series[i][1](D_[j])}));
+      const datos = series.map(([, f]) => D_.map(d => f(d).length));
+      if (CLARO) {
+        const pie = el('p', 'dor-promedio'); pie.append(el('span', null, 'Promedio por día (' + st.dias + ' días):'));
+        series.forEach(([t, , color], i) => { const x = el('span', 'dor-punto'); x.style.setProperty('--c', color); x.append(t + ' ', el('b', null, num(datos[i].reduce((a, b) => a + b, 0) / D_.length, 1))); pie.append(x); });
+        card.append(pie);
+      }
+      grafico(cv.id, {type: 'bar', data: {labels: D_.map(corto), datasets: series.map(([label, , color], i) => ({label, data: datos[i], backgroundColor: color, borderRadius: 3, maxBarThickness: 16, etiqueta: {color: tema().texto}}))}},
+        (i, j) => ({titulo: 'los ' + series[i][0].toLowerCase() + ' de ' + nombre + ' el ' + largo(D_[j]), filas: series[i][1](D_[j])}));
     }
 
     // Backlog por región + línea base
@@ -522,7 +552,91 @@
       tb.append(tr);
     }
     tabla.append(tb);
+    if (CLARO) herramientas();
   }
+
+  // ── Gestión (Claro): qué atender hoy. Cada fila abre el detalle de sus tickets. ──
+  function tablaGestion(titulo, ayuda, cols, filas, alClic, vacio) {
+    const card = el('article', 'dor-card dor-gestion-card'), cab = el('header'), txt = el('div');
+    txt.append(el('h2', null, titulo), el('p', null, ayuda)); cab.append(txt); card.append(cab);
+    if (!filas.length) { card.append(el('p', 'dor-vacio', vacio)); return card; }
+    const t = el('table', 'dor-tabla dor-tabla-gestion'), th = el('tr'), head = el('thead'), tb = el('tbody');
+    cols.forEach(c => th.append(el('th', c.num ? 'dor-num' : '', c.t))); head.append(th); t.append(head);
+    filas.forEach(f => {
+      const tr = el('tr', 'dor-clic'); tr.tabIndex = 0;
+      cols.forEach(c => { const v = c.v(f), td = el('td', c.num ? 'dor-num' : ''); if (v instanceof Node) td.append(v); else td.textContent = v; tr.append(td); });
+      const abrir = ev => { ev.stopPropagation(); alClic(f); };
+      tr.addEventListener('click', abrir);
+      tr.addEventListener('keydown', ev => { if (ev.key === 'Enter') abrir(ev); });
+      tb.append(tr);
+    });
+    t.append(tb); card.append(t); return card;
+  }
+  function gestion(abiertos, cierres, corte, sinDesp) {
+    const fin = Date.parse(corte + 'T23:59:59'), edad = r => inicio(r) ? Math.floor((fin - Date.parse(inicio(r))) / 864e5) : 0;
+    const chip = (txt, cls) => el('span', 'dor-chip dor-chip-' + cls, txt);
+    const nivelEdad = d => d > 15 ? 'mal' : d > 7 ? 'proceso' : 'gris';
+    const sinHuawei = o => o.replace(/^HUAWEI\s+/i, '');
+    const viejos = [...abiertos].sort((a, b) => edad(b) - edad(a));
+    const mas7 = viejos.filter(r => edad(r) > 7), sinTec = abiertos.filter(r => !r.tecnico || r.tecnico === 'Sin técnico');
+    // Por técnico: cuántos abiertos tiene y desde cuándo.
+    const porTec = {}; abiertos.forEach(r => { if (r.tecnico && r.tecnico !== 'Sin técnico') (porTec[r.tecnico] ||= []).push(r); });
+    const tecs = Object.entries(porTec).map(([t, l]) => ({t, l, max: Math.max(...l.map(edad)), parada: l.filter(r => r.parada).length, sup: l[0].supervisor || ''}))
+      .sort((a, b) => b.l.length - a.l.length || b.max - a.max);
+    // Por FM Office: cierres fuera de SLA en el periodo.
+    const porOfi = {}; cierres.filter(r => r.sla !== null).forEach(r => { (porOfi[r.oficina] ||= []).push(r); });
+    const ofis = Object.entries(porOfi).map(([o, l]) => ({o, l, mal: l.filter(r => !r.sla), pct: pct(l.filter(r => r.sla).length, l.length)}))
+      .filter(x => x.mal.length).sort((a, b) => b.mal.length - a.mal.length || a.pct - b.pct);
+    const partes = [num(abiertos.length) + ' tickets abiertos al corte'];
+    if (mas7.length) partes.push(num(mas7.length) + ' llevan más de 7 días');
+    if (sinTec.length) partes.push(num(sinTec.length) + ' sin técnico asignado');
+    if (sinDesp.length) partes.push(num(sinDesp.length) + ' sin despachar');
+    if (tecs[0]) partes.push(tecs[0].t + ' tiene la mayor carga (' + tecs[0].l.length + ' abiertos)');
+    if (ofis[0]) partes.push(sinHuawei(ofis[0].o) + ' tiene más cierres fuera de SLA (' + ofis[0].mal.length + ')');
+    $('dor-gestion-resumen').textContent = partes.join(' · ') + '.';
+    $('dor-gestion').replaceChildren(
+      tablaGestion('Tickets abiertos más antiguos', 'Los 10 que llevan más días abiertos. Revisar si siguen vigentes o deben cerrarse.', [
+        {t: 'Ticket', v: r => r.id}, {t: 'Site', v: r => r.site}, {t: 'Técnico', v: r => r.tecnico},
+        {t: 'Días', num: true, v: r => chip(String(edad(r)), nivelEdad(edad(r)))},
+        {t: 'Estado', v: r => (r.parada ? 'En pausa · ' : '') + (r.estado || '—')}], viejos.slice(0, 10), r => preguntar('el ticket ' + r.id, [r]), 'No hay tickets abiertos.'),
+      tablaGestion('Técnicos con más tickets abiertos', 'Carga por técnico al corte. Conviene redistribuir o cerrar los antiguos.', [
+        {t: 'Técnico', v: x => x.t}, {t: 'Supervisor', v: x => x.sup || '—'}, {t: 'Abiertos', num: true, v: x => num(x.l.length)},
+        {t: 'Más antiguo', num: true, v: x => chip(x.max + ' d', nivelEdad(x.max))}, {t: 'En pausa', num: true, v: x => num(x.parada)}],
+        tecs.slice(0, 10), x => preguntar('los abiertos de ' + x.t, x.l), 'Ningún técnico tiene tickets abiertos.'),
+      tablaGestion('FM Office con más cierres fuera de SLA', 'Cierres del periodo que no cumplieron el SLA, por oficina.', [
+        {t: 'FM Office', v: x => sinHuawei(x.o)}, {t: 'Cierres', num: true, v: x => num(x.l.length)}, {t: 'Fuera de SLA', num: true, v: x => num(x.mal.length)},
+        {t: 'SLA', num: true, v: x => chip(num(x.pct, 1) + '%', x.pct >= META ? 'ok' : 'mal')}], ofis.slice(0, 10), x => preguntar('los fuera de SLA de ' + x.o, x.mal), 'Todos los cierres del periodo cumplieron el SLA.'));
+  }
+
+  // ── Botones de cada gráfico (Claro): números sí/no, descargar imagen y pantalla completa ──
+  function herramientas() {
+    document.querySelectorAll('.dor-card').forEach(card => {
+      const cv = card.querySelector('canvas'), cab = card.querySelector(':scope > header');
+      if (!cv || !cab || cab.querySelector('.dor-herramientas')) return;
+      const caja = el('div', 'dor-herramientas');
+      const boton = (icono, titulo, accion) => {
+        const b = el('button', 'dor-herr'); b.type = 'button'; b.title = titulo; b.setAttribute('aria-label', titulo);
+        const i = el('i', 'fa-solid ' + icono); i.setAttribute('aria-hidden', 'true'); b.append(i);
+        b.addEventListener('click', ev => { ev.stopPropagation(); accion(b); }); return b;
+      };
+      const etq = boton('fa-tag', 'Mostrar u ocultar los números', b => { cv._sinEtq = !cv._sinEtq; b.setAttribute('aria-pressed', String(!cv._sinEtq)); Chart.getChart(cv)?.update('none'); });
+      etq.setAttribute('aria-pressed', 'true');
+      const bajar = boton('fa-download', 'Descargar imagen', () => {
+        if (!Chart.getChart(cv)) return;
+        const lienzo = document.createElement('canvas'); lienzo.width = cv.width; lienzo.height = cv.height;
+        const ctx = lienzo.getContext('2d'); ctx.fillStyle = getComputedStyle(card).backgroundColor || '#fff'; ctx.fillRect(0, 0, lienzo.width, lienzo.height); ctx.drawImage(cv, 0, 0);
+        const nombre = (card.querySelector('h2')?.textContent || 'grafico').normalize('NFD').replace(/[^\w ]+/g, '').trim().replace(/\s+/g, '_');
+        const a = document.createElement('a'); a.href = lienzo.toDataURL('image/png'); a.download = nombre + '.png'; a.click();
+      });
+      const grande = boton('fa-expand', 'Pantalla completa', b => {
+        const on = card.classList.toggle('dor-maxi');
+        b.querySelector('i').className = 'fa-solid ' + (on ? 'fa-compress' : 'fa-expand'); b.title = on ? 'Salir de pantalla completa' : 'Pantalla completa';
+        setTimeout(() => Chart.getChart(cv)?.resize(), 30);
+      });
+      caja.append(etq, bajar, grande); cab.append(caja);
+    });
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelector('.dor-maxi .dor-herr:last-child')?.click(); });
 
   // ── Eventos ──
   document.querySelectorAll('[data-dias]').forEach(b => b.addEventListener('click', () => {
@@ -532,7 +646,10 @@
     st.modo = b.dataset.modo; document.querySelectorAll('[data-modo]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); pintar();
   }));
   $('dor-sin-despachar').addEventListener('change', pintar);
-  $('dor-limpiar').addEventListener('click', () => { for (const id of Object.keys(FILTROS)) { elegidos[id].clear(); $('dor-' + id)._sincronizar(); } $('dor-sin-despachar').checked = false; pintar(); });
+  $('dor-un-grafico')?.addEventListener('change', pintar);
+  $('dor-hijos')?.addEventListener('change', pintar);
+  $('dor-limpiar').addEventListener('click', () => { for (const id of Object.keys(FILTROS)) { elegidos[id].clear(); $('dor-' + id)._sincronizar(); } $('dor-sin-despachar').checked = false;
+    if ($('dor-un-grafico')) $('dor-un-grafico').checked = false; if ($('dor-hijos')) $('dor-hijos').checked = false; pintar(); });
   new MutationObserver(pintar).observe(document.body, {attributes: true, attributeFilter: ['class']});
   pintar();
 })();

@@ -8,7 +8,7 @@
    Todos los gráficos muestran su número; clic en un punto o barra pregunta y abre el detalle de tickets. #}
 <link rel="stylesheet" href="/static/css/dashboard-integratel.css?v=7">
 <link rel="stylesheet" href="/static/css/analytics-comun.css?v=9">
-<link rel="stylesheet" href="/static/css/dashboard-dor.css?v=6">
+<link rel="stylesheet" href="/static/css/dashboard-dor.css?v=8">
 <section class="di-page dor-page{% if not _es_claro %} dor-una-fila{% endif %}">
 {% from '_dashboard_header.html' import dashboard_header with context %}
 {% call dashboard_header(dashboard.titulo, 'Operación diaria CM · SLA, backlog y causa raíz', '', 6) %}
@@ -17,16 +17,21 @@
     {% for n in [7, 15, 30, 45] %}<button type="button" data-dias="{{ n }}" aria-pressed="{{ 'true' if n == 15 else 'false' }}">{{ n }} días</button>{% endfor %}
   </div>
   <div class="dor-campo"><span>Región</span><div class="dor-multi" id="dor-region" data-todos="Todas"></div></div>
+  {% if dashboard.detalle_claro %}<div class="dor-campo"><span>Zona</span><div class="dor-multi" id="dor-zona" data-todos="Todas"></div></div>{% endif %}
   <div class="dor-campo"><span>{{ E.oficina }}</span><div class="dor-multi" id="dor-oficina" data-todos="Todas"></div></div>
   {% if dashboard.con_rm %}<div class="dor-campo"><span>{{ E.rm }}</span><div class="dor-multi" id="dor-rm" data-todos="Todos"></div></div>{% endif %}
   <div class="dor-campo"><span>Contrata</span><div class="dor-multi" id="dor-contrata" data-todos="Todas"></div></div>
+  {% if dashboard.detalle_claro %}<div class="dor-campo"><span>Supervisor</span><div class="dor-multi" id="dor-supervisor" data-todos="Todos"></div></div>{% endif %}
   <div class="dor-campo"><span>Técnico</span><div class="dor-multi" id="dor-tecnico" data-todos="Todos"></div></div>
   <label class="dor-check"><input type="checkbox" id="dor-sin-despachar"> Incluir sin despachar</label>
+  {% if dashboard.detalle_claro %}<label class="dor-check"><input type="checkbox" id="dor-un-grafico"> Un solo gráfico de flujo</label>
+  <label class="dor-check"><input type="checkbox" id="dor-hijos"> Incluir tickets hijo (<span id="dor-hijos-n">0</span>)</label>{% endif %}
   <button type="button" id="dor-limpiar" class="dor-limpiar"><i class="fa-solid fa-filter-circle-xmark" aria-hidden="true"></i> Limpiar filtros</button>
   <span class="dor-rango"><span id="dor-rango"></span>{% if ultima_import %}<span class="dor-corte" title="Fecha y hora de la última importación de {{ dashboard.titulo }}{{ ' · por ' ~ ultima_import.usuario if ultima_import.usuario }}"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Última importación: <strong>{{ ultima_import.texto }}</strong></span>{% endif %}</span>
 </div>
 {% endcall %}
 
+{% if dashboard.detalle_claro %}<h3 class="dor-seccion">Cumplimiento y resumen <small id="dor-variacion"></small></h3>{% endif %}
 <div class="dor-kpis" id="dor-kpis"></div>
 
 <div class="dor-fila dor-fila-sla">
@@ -41,6 +46,11 @@
   </article>
 </div>
 
+{% if dashboard.detalle_claro %}
+<h3 class="dor-seccion">Gestión · qué atender hoy <small>Con los filtros activos, al corte. Clic en una fila abre el detalle.</small> <a class="dor-enlace" href="/analytics/operaciones"><i class="fa-solid fa-people-group" aria-hidden="true"></i> Ver técnicos en Operaciones</a></h3>
+<p class="dor-resumen" id="dor-gestion-resumen"></p>
+<div class="dor-fila dor-gestion" id="dor-gestion"></div>
+{% endif %}
 <h3 class="dor-seccion">Flujo y backlog <small>Por región y por día</small></h3>
 <div class="dor-fila" id="dor-flujos"></div>
 <div class="dor-fila">
@@ -92,5 +102,5 @@
 </article>
 </section>
 <script id="dor-data" type="application/json">{{ dashboard|tojson }}</script>
-<script src="/static/js/dashboard-dor.js?v=14"></script>
+<script src="/static/js/dashboard-dor.js?v=16"></script>
 {% endblock %}

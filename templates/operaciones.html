@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% block title %}Operaciones · {{ dashboard.proyecto }}{% endblock %}
+{% block content %}
+{# Operaciones: quién está sin ticket y qué ticket lleva demasiado tiempo. Reglas en services/operaciones.py. #}
+<link rel="stylesheet" href="/static/css/dashboard-integratel.css?v=7">
+<link rel="stylesheet" href="/static/css/analytics-comun.css?v=9">
+<link rel="stylesheet" href="/static/css/operaciones.css?v=1">
+<section class="di-page op-page">
+{% from '_dashboard_header.html' import dashboard_header with context %}
+{% call dashboard_header('Operaciones', 'Técnicos sin ticket y tickets abiertos demasiado tiempo', '', 4) %}
+<div class="op-filtros">
+  <nav class="op-proyectos" aria-label="Proyecto">
+    <span class="op-proy activo" aria-current="true">Claro</span>
+    <span class="op-proy" title="Próximamente">Entel</span><span class="op-proy" title="Próximamente">Integratel</span><span class="op-proy" title="Próximamente">PEXT</span>
+  </nav>
+  <label class="op-campo"><span>Zona</span><select id="op-zona"><option value="">Todas</option></select></label>
+  <input type="search" id="op-buscar" placeholder="Técnico, ticket o site" aria-label="Buscar técnico, ticket o site">
+  <button type="button" class="op-toggle" id="op-solo-alertas" aria-pressed="false"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Solo alertas</button>
+  <button type="button" class="op-toggle" id="op-quitar-fuera" aria-pressed="false"><i class="fa-solid fa-user-slash" aria-hidden="true"></i> Quitar los que no están en Dataper</button>
+  <span class="op-corte">{% if ultima_import %}<i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Última importación: <strong>{{ ultima_import.texto }}</strong> · {% endif %}Calculado: {{ dashboard.corte }}</span>
+</div>
+{% endcall %}
+
+<div class="op-kpis" id="op-kpis"></div>
+<div class="op-graficos" id="op-graficos"></div>
+
+<article class="op-card op-mapeo" id="op-mapeo" {% if not dashboard.sin_cruzar and not dashboard.mapeados and not dashboard.ocultos %}hidden{% endif %}>
+  <header><div><h2><i class="fa-solid fa-link" aria-hidden="true"></i> Técnicos de los tickets que no están en Dataper <span class="op-num" id="op-mapeo-n">{{ dashboard.sin_cruzar|length }}</span></h2>
+    <p>Elige a qué persona de Dataper corresponde cada nombre del ticket. Si no es personal nuestro, márcalo y no volverá a salir.</p></div>
+    <button type="button" class="op-redondo" id="op-mapeo-plegar" aria-expanded="true" title="Mostrar u ocultar" aria-label="Mostrar u ocultar el mapeo"><i class="fa-solid fa-chevron-up" aria-hidden="true"></i></button></header>
+  <div class="op-mapeo-cuerpo" id="op-mapeo-cuerpo"></div>
+</article>
+
+<article class="op-card">
+  <div class="op-tabla-scroll"><table class="op-tabla">
+    <thead><tr><th scope="col">Zona</th><th scope="col">Técnico</th><th scope="col">Cargo</th><th scope="col">Estado</th><th scope="col">Ticket actual / site</th>
+      <th scope="col">Tiempo</th><th scope="col">Abiertos</th><th scope="col">Hoy</th><th scope="col">Alerta</th></tr></thead>
+    <tbody id="op-filas"></tbody>
+  </table></div>
+  <p class="op-nota">Rojo: requiere acción · Ámbar: vigilar. Lento = ticket abierto ≥ {{ dashboard.umbral.lento }} h · +24 h = ticket abierto ≥ {{ dashboard.umbral.limite }} h · Sin trabajo = sin ticket abierto. El tiempo cuenta desde el despacho; si el ticket está suspendido se indica.</p>
+</article>
+</section>
+<datalist id="op-personas">{% for p in dashboard.personas %}<option value="{{ p.nombre }} · {{ p.documento }}">{{ p.cargo }}{{ ' · ' ~ p.proyecto if p.proyecto }}</option>{% endfor %}</datalist>
+<script id="op-data" type="application/json">{{ dashboard|tojson }}</script>
+<script src="/static/js/operaciones.js?v=1" data-csrf="{{ csrf }}"></script>
+{% endblock %}

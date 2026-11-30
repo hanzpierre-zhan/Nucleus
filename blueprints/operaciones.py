@@ -1,0 +1,114 @@
+"""Analytics › Operaciones: técnicos sin ticket y tickets abiertos demasiado tiempo (empieza con FLM Claro)."""
+import json
+import secrets
+
+from flask import Blueprint, abort, jsonify, redirect, render_template, request, session, url_for
+
+from db import db
+from models import AccesoProyecto, AppConfig, NucleusData, Proyecto
+from services import get_menu_proyectos, login_required
+from services.operaciones import FUERA, cargar_mapeo, indicadores, plano
+from services.utilidades import apply_data_restrictions, get_session_info
+
+bp = Blueprint('operaciones', __name__)
+
+PROYECTO = 'FLM - CLARO'
+CLAVE_MAPEO = 'operaciones_mapeo'
+
+
+def _proyecto_y_restricciones():
+    """Proyecto FLM Claro si el usuario tiene acceso; si no, None."""
+    user_id, user_rol, _ = get_session_info()
+    if user_rol in ('contrata', 'gestor'):
+        return None, None
+    proyectos = get_menu_proyectos(user_id, user_rol)
+    proy = next((p for p in proyectos if p.nombre.strip().upper() == PROYECTO), None)
+    if proy is None:
+        return None, None
+    restricciones = {}
+    if user_rol != 'zeno':
+        acceso = AccesoProyecto.query.filter_by(usuario_id=user_id, proyecto_id=proy.id).first()
+        if not acceso:
+            return None, None
+        try:
+            restricciones = json.loads(acceso.restricciones or '{}')
+        except (ValueError, TypeError):
+            return None, None
+    return proy, restricciones
+
+
+def _filas(proyecto_id, restricciones=None):
+    for fila in NucleusData.query.with_entities(NucleusData.key_value, NucleusData.data_json).filter_by(proyecto_id=proyecto_id).yield_per(500):
+        try:
+            datos = json.loads(fila.data_json)
+        except (ValueError, TypeError):
+            continue
+        if isinstance(datos, dict):
+            datos['_key'] = fila.key_value
+            if restricciones is None or apply_data_restrictions([datos], restricciones):
+                yield datos
+
+
+def _config(proyecto_id):
+    return AppConfig.query.filter_by(proyecto_id=proyecto_id, clave=CLAVE_MAPEO).first()
+
+
+def _csrf():
+    if not session.get('operaciones_csrf'):
+        session['operaciones_csrf'] = secrets.token_urlsafe(32)
+    return session['operaciones_csrf']
+
+
+@bp.route('/analytics/operaciones')
+@login_required
+def tablero():
+    proy, restricciones = _proyecto_y_restricciones()
+    if proy is None:
+        return redirect(url_for('pages.analytics'))
+    dataper = Proyecto.query.filter_by(nombre='Dataper').first()
+    cfg = _config(proy.id)
+    mapeo = cargar_mapeo(cfg.valor if cfg else '')
+    datos = indicadores(_filas(proy.id, restricciones), _filas(dataper.id) if dataper else (), PROYECTO, mapeo)
+    nombres = {p['documento']: p['nombre'] for p in datos['personas']}
+    datos['mapeados'] = sorted(({'nombre': k, 'documento': v, 'persona': nombres.get(v, '')}
+                                for k, v in mapeo.items() if v != FUERA), key=lambda m: m['nombre'])
+    datos['ocultos'] = sorted(k for k, v in mapeo.items() if v == FUERA)
+    from services.dashboard_dor import ultima_importacion
+    user_id, user_rol, _ = get_session_info()
+    return render_template('operaciones.html', dashboard=datos, ultima_import=ultima_importacion(proy.id),
+                           csrf=_csrf(), proyectos_list=get_menu_proyectos(user_id, user_rol), proyecto_nombre=proy.nombre)
+
+
+@bp.route('/analytics/operaciones/mapeo', methods=['POST'])
+@login_required
+def guardar_mapeo():
+    """La gestora indica a qué persona de Dataper corresponde un nombre del ticket (o que no es nuestro)."""
+    recibido = request.headers.get('X-CSRF-Token', '')
+    if not session.get('operaciones_csrf') or not secrets.compare_digest(recibido, session['operaciones_csrf']):
+        abort(403)
+    proy, _ = _proyecto_y_restricciones()
+    if proy is None:
+        abort(403)
+    cuerpo = request.get_json(silent=True) or {}
+    nombre = plano(cuerpo.get('nombre'))
+    documento = str(cuerpo.get('documento') or '').strip()
+    if not nombre:
+        return jsonify({'error': 'Falta el nombre del ticket.'}), 400
+    if documento and documento != FUERA:
+        dataper = Proyecto.query.filter_by(nombre='Dataper').first()
+        existe = dataper and any(str(d.get('DOCUMENTO') or d.get('_key') or '').strip() == documento
+                                 and plano(d.get('ESTADO')) == 'ACTIVO' for d in _filas(dataper.id))
+        if not existe:
+            return jsonify({'error': 'Esa persona no está activa en Dataper.'}), 400
+    cfg = _config(proy.id)
+    mapeo = cargar_mapeo(cfg.valor if cfg else '')
+    if documento:
+        mapeo[nombre] = documento
+    else:
+        mapeo.pop(nombre, None)
+    if cfg is None:
+        cfg = AppConfig(proyecto_id=proy.id, clave=CLAVE_MAPEO, valor='{}')
+        db.session.add(cfg)
+    cfg.valor = json.dumps(mapeo, ensure_ascii=False)
+    db.session.commit()
+    return jsonify({'ok': True})
