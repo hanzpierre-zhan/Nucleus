@@ -55,23 +55,24 @@ def ahora_peru():
 
 
 def es_tecnico(cargo):
-    return 'TECNICO' in plano(cargo)
+    """Personal de campo: técnico junior o especialista en Dataper; si Dataper no reconoce el cargo
+    (queda en blanco), también cuenta si el texto guardado es de campo (TL, Junior, Specialist…)."""
+    from services.personal import CARGOS_ASISTENCIA, cargo_homologado
+    oficial = cargo_homologado(cargo)
+    if oficial:
+        return oficial in CARGOS_ASISTENCIA
+    c = plano(cargo)
+    return any(p in c for p in ('TECNICO', 'JUNIOR', 'ESPECIALISTA', 'SPECIALIST', 'JEFE DE CUADRILLA')) or c.startswith('TL ')
 
 
 def cargo_grupo(cargo, en_dataper=True):
-    """Cargo con un solo nombre por tipo (Dataper lo escribe con y sin tilde)."""
+    """El mismo cargo que muestra Dataper (sus 5 cargos oficiales); si no es uno de ellos, 'Sin cargo en Dataper'."""
     if not en_dataper:
         return 'No figura en Dataper'
-    c = plano(cargo)
-    if 'SUPERVISOR' in c:
-        return 'Supervisor'
-    if 'JUNIOR' in c:
-        return 'Técnico junior'
-    if 'ESPECIALISTA' in c:
-        return 'Técnico especialista'
-    if 'TELECOMUNICACION' in c:
-        return 'Técnico de telecomunicaciones'
-    return c.capitalize() if c else 'Sin cargo'
+    from services.personal import cargo_homologado
+    oficial = cargo_homologado(cargo)
+    return {'TÉCNICO JUNIOR': 'Técnico junior', 'TÉCNICO ESPECIALISTA': 'Técnico especialista', 'SUPERVISOR': 'Supervisor',
+            'PERSONAL EXTERNO': 'Personal externo', 'ADMINISTRATIVO': 'Administrativo'}.get(oficial, 'Sin cargo en Dataper')
 
 
 def zona(oficina):

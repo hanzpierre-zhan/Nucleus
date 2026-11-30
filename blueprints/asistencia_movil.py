@@ -14,7 +14,8 @@ bp = Blueprint('asistencia_movil', __name__)
 
 # Acciones del técnico que no exigen ubicación (entrar, cambiar clave, salir).
 SIN_UBICACION = {'form_pruebas.ingresar', 'form_pruebas.cambiar_clave', 'form_pruebas.salir',
-                 'asistencia_movil.actualizar_dataper', 'asistencia_movil.editar_perfil'}
+                 'asistencia_movil.actualizar_dataper', 'asistencia_movil.editar_perfil',
+                 'asistencia_movil.guardar_cargo'}  # la ventana de cargo nunca debe trabarse por el GPS
 EVENTOS = {
     'asistencia_movil.registrar': 'Asistencia', 'asistencia_movil.ubicacion': None,
     'caja_chica.portal_solicitar': 'Solicitud', 'form_pruebas.solicitar': 'Solicitud',
@@ -50,6 +51,9 @@ def preparar_sesion_movil():
     datos = perfil.leer(db.session.get(NucleusData, session.get('form_personal_id'))) if session.get('form_personal_id') else {}
     g.perfil_mobile_foto = bool(datos.get('_foto_perfil_mobile'))
     g.perfil_mobile_requiere_asistencia = perfil.requiere_asistencia(datos)
+    # Sin cargo válido en Dataper: Mobile le pide elegirlo en una ventana (se puede dejar para más tarde).
+    g.perfil_mobile_sin_cargo = bool(datos) and perfil.sin_cargo(datos) and not session.get('cargo_mas_tarde')
+    g.perfil_mobile_cargos = perfil.cargos_elegibles()
     if session.get('form_verificar_dataper'):
         # Solo Técnico Junior y Técnico Especialista deben actualizar sus datos.
         if g.perfil_mobile_requiere_asistencia and datos.get('_perfil_mobile_version') != perfil.VERSION:
@@ -184,6 +188,26 @@ def foto_perfil():
     except Exception:
         abort(404)
     return Response(contenido, mimetype='image/jpeg', headers={'Cache-Control': 'no-store, private'})
+
+
+@bp.post('/form-pruebas/cargo')
+@tecnico
+def guardar_cargo():
+    """Ventana de Mobile para quien no tiene cargo en Dataper: lo elige y guarda, o lo deja para más tarde.
+    Nunca bloquea: si algo falla, puede cerrar la ventana y seguir usando Mobile."""
+    comprobar_csrf()
+    cuerpo = request.get_json(silent=True) or {}
+    if cuerpo.get('mas_tarde'):
+        session['cargo_mas_tarde'] = True
+        return jsonify(success=True)
+    fila = db.session.get(NucleusData, g.tecnico['id'], with_for_update=True)
+    try:
+        perfil.guardar_cargo(fila, cuerpo.get('cargo'))
+    except ValueError as exc:
+        db.session.rollback()
+        return jsonify(error=str(exc)), 400
+    session.pop('cargo_mas_tarde', None)
+    return jsonify(success=True)
 
 
 @bp.post('/form-pruebas/ubicacion')

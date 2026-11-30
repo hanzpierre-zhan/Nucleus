@@ -134,4 +134,5 @@
 </main>
 <footer>NUCLEUS · Formularios para técnicos</footer>
 <input id="csrf" type="hidden" value="{{ session.get('form_csrf', '') }}">
+{% if autenticado and not debe_cambiar %}{% include '_cargo_movil.html' %}{% endif %}
 {% if autenticado and not debe_cambiar %}<script src="{{ url_for('static',filename='js/ubicacion-movil.js',v=2) }}" defer></script>{% endif %}<script src="{{ url_for('static',filename='js/form-pruebas.js',v=35) }}" defer></script></body></html>

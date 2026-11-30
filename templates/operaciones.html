@@ -4,7 +4,7 @@
 {# Seguimiento: cuadrillas (ticket actual y backlog por zona) y actividad por día de cada técnico. Reglas en services/operaciones.py. #}
 <link rel="stylesheet" href="/static/css/dashboard-integratel.css?v=7">
 <link rel="stylesheet" href="/static/css/analytics-comun.css?v=9">
-<link rel="stylesheet" href="/static/css/operaciones.css?v=6">
+<link rel="stylesheet" href="/static/css/operaciones.css?v=7">
 <section class="di-page op-page">
 <header class="op-cabecera">
   <div class="op-titulo">
@@ -76,5 +76,5 @@
 </section>
 <datalist id="op-personas">{% for p in dashboard.personas %}<option value="{{ p.nombre }} · {{ p.documento }}">{{ p.cargo }}{{ ' · ' ~ p.proyecto if p.proyecto }}</option>{% endfor %}</datalist>
 <script id="op-data" type="application/json">{{ dashboard|tojson }}</script>
-<script src="/static/js/operaciones.js?v=7" data-csrf="{{ csrf }}"></script>
+<script src="/static/js/operaciones.js?v=8" data-csrf="{{ csrf }}"></script>
 {% endblock %}

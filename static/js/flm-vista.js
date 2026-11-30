@@ -105,7 +105,7 @@
   function medidaClaro(f) {
     if (/cancel/.test(plano(f['Task Status']))) return null;
     let tipo = String(f['Task Type'] || '').trim().toUpperCase();
-    if (!['CM', 'PM', 'PLM'].includes(tipo)) tipo = (String(f._key || '').toUpperCase().match(/^(CM|PLM|PM)/) || [])[1] || '';
+    if (!['CM', 'PM', 'PLM'].includes(tipo)) tipo = (String(f._key || '').toUpperCase().match(/^(CM|PLM|PM)\b/) || [])[1] || '';
     const inicio = fecha(tipo === 'CM' ? f['Dispatch Time'] : f['Arrive Time']);
     const objetivo = Number(f['SLA Hour']) > 0 ? Number(f['SLA Hour']) : null;
     if (!tipo || !inicio || !objetivo) return null;
@@ -231,7 +231,7 @@
   const tipoDe = f => {
     const t = String(f['Task Type'] || '').trim().toUpperCase();
     if (['CM', 'PM', 'PLM'].includes(t)) return t;
-    return (String(f._key || f['Ticket ID'] || f['Número de WO'] || '').toUpperCase().match(/^(CM|PLM|PM)/) || [])[1] || '';
+    return (String(f._key || f['Ticket ID'] || f['Número de WO'] || '').toUpperCase().match(/^(CM|PLM|PM)\b/) || [])[1] || '';
   };
 
   // ── Barra (mismo marcado que Caja Chica) ──

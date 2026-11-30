@@ -1,0 +1,6 @@
+/* Ventana de cargo en Nucleus Mobile (quien no tiene cargo en Dataper). */
+.cm-velo { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 18px; background: rgba(10, 20, 35, .55); }
+.cm-caja { width: 100%; max-width: 420px; max-height: calc(100vh - 36px); overflow: auto; }
+.cm-caja h2 { margin-top: 4px; font-size: 22px; }
+.cm-caja p { font-size: 13px; margin-bottom: 8px; }
+.cm-luego { display: block; width: 100%; margin-top: 8px; text-align: center; color: var(--muted); }

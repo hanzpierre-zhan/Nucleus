@@ -167,3 +167,7 @@ body.dark-mode .op-cargo-tel { background: rgba(45,212,191,.14); color: #5eead4;
 /* El mapeo va al final, separado de la tabla. */
 .op-mapeo { margin-top: 28px; }
 .op-actividad th.op-dia, .op-actividad th.op-mes, .op-actividad thead th.op-total { overflow: hidden; }
+
+/* Jefe de cuadrilla (TL), cargo de PEXT. */
+.op-cargo-jefe { background: #fde7ef; color: #9d174d; }
+body.dark-mode .op-cargo-jefe { background: rgba(244,114,182,.16); color: #f9a8d4; }

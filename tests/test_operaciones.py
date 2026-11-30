@@ -157,3 +157,12 @@ def test_otros_proyectos_usan_sus_columnas(app, auth_client):
     assert luis['estado'] == 'Disponible' and luis['hoy'] == 1 and luis['zona'] == 'Trujillo Region Norte'
     # La página acepta el proyecto en la URL.
     assert auth_client.get('/seguimiento?p=pext').status_code == 200
+
+
+def test_cargos_iguales_a_dataper():
+    from services.operaciones import cargo_grupo, es_tecnico
+    # Dataper no reconoce "TL – jefe de Cuadrilla" ni "SPECIALIST": salen sin cargo, pero siguen siendo personal de campo.
+    assert cargo_grupo('TL – jefe de Cuadrilla') == 'Sin cargo en Dataper' and es_tecnico('TL – jefe de Cuadrilla')
+    assert cargo_grupo('SPECIALIST') == 'Sin cargo en Dataper' and es_tecnico('SPECIALIST')
+    assert cargo_grupo('Junior') == 'Técnico junior' and cargo_grupo('TÉCNICO DE TELECOMUNICACIONES') == 'Técnico especialista'
+    assert es_tecnico('Especialista') and not es_tecnico('SUPERVISOR') and not es_tecnico('GESTORA') and not es_tecnico('ADMINISTRATIVO')

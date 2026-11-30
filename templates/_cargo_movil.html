@@ -1,0 +1,20 @@
+{# Ventana de Nucleus Mobile para quien no tiene cargo en Dataper. Nunca bloquea: "Más tarde" la cierra. #}
+{% if g.get('perfil_mobile_sin_cargo') %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/cargo-movil.css', v=1) }}">
+<div class="cm-velo" id="cargo-movil" role="dialog" aria-modal="true" aria-labelledby="cargo-movil-titulo">
+  <form class="card cm-caja" id="cargo-movil-form" novalidate>
+    <div class="eyebrow">TU FICHA EN DATAPER</div>
+    <h2 id="cargo-movil-titulo">¿Cuál es tu cargo?</h2>
+    <p>No tienes un cargo registrado. Elígelo y guárdalo; si no lo sabes, puedes hacerlo más tarde.</p>
+    <label for="cargo-movil-select">Cargo</label>
+    <select id="cargo-movil-select" required>
+      <option value="">Elige tu cargo</option>
+      {% for c in g.get('perfil_mobile_cargos', []) %}<option value="{{ c }}">{{ c|capitalize }}</option>{% endfor %}
+    </select>
+    <div class="error" id="cargo-movil-error" role="alert" hidden></div>
+    <button class="primary wide" type="submit">Guardar cargo <span aria-hidden="true">→</span></button>
+    <button class="quiet cm-luego" type="button" id="cargo-movil-luego">Más tarde</button>
+  </form>
+</div>
+<script src="{{ url_for('static', filename='js/cargo-movil.js', v=1) }}" defer></script>
+{% endif %}

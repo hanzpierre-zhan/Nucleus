@@ -33,6 +33,29 @@ def requiere_asistencia(datos):
     return personal.cargo_homologado(valor(datos, 'CARGO')) in personal.CARGOS_ASISTENCIA
 
 
+def sin_cargo(datos):
+    """El cargo guardado no es uno de los oficiales de Dataper (en Dataper se ve en blanco)."""
+    return not personal.cargo_homologado(valor(datos, 'CARGO')) and not es_supervisor(datos)
+
+
+def cargos_elegibles():
+    """Lo que la persona puede elegir para sí misma (Supervisor lo asigna la gestión en Dataper)."""
+    return [c for c in personal.CARGOS_DATAPER if c != 'SUPERVISOR']
+
+
+def guardar_cargo(fila, cargo):
+    actuales = leer(fila)
+    cargo = ' '.join(str(cargo or '').split()).upper()
+    if cargo not in cargos_elegibles():
+        raise ValueError('Elige un cargo de la lista.')
+    for alias in list(actuales):
+        if alias != 'CARGO' and alias.strip().casefold() == 'cargo':
+            del actuales[alias]
+    actuales['CARGO'] = cargo
+    fila.data_json = json.dumps(actuales, ensure_ascii=False)
+    db.session.commit()
+
+
 def valores(datos):
     ficha = personal.presentar_ficha(datos)
     campos = {campo: ficha.get(campo) or valor(datos, campo) for campo in CAMPOS}
