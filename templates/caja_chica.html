@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Caja Chica — Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/css/caja-chica.css?v=108">
+<link rel="stylesheet" href="/static/css/caja-chica.css?v=109">
 <section class="cc-gestion" aria-label="Caja Chica" data-gestionar="{{ 'si' if puede_gestionar else 'no' }}"
          data-eliminar="{{ 'si' if puede_eliminar else 'no' }}" data-admin="{{ 'si' if administra_catalogo else 'no' }}"
          data-columnas="{{ orden_columnas|tojson|forceescape }}" data-csrf="{{ csrf }}">
@@ -24,6 +24,12 @@
     </nav>
     {# Filtro de proyecto: menú propio (la lista nativa del <select> no se puede estilizar).
        El <select> oculto guarda el valor; caja-chica.js arma el menú con sus opciones. #}
+    {% if es_asignado %}
+    {# Solo los asignados de Caja Chica: piden con el mismo formulario del técnico (Caja Chica o Compras). #}
+    <a href="{{ url_for('caja_chica.solicitar_asignado') }}" id="cc-solicitar" class="cc-solicitar" title="Nueva solicitud (Caja Chica o Compras)" aria-label="Nueva solicitud de Caja Chica o Compras">
+      <i class="fa-solid fa-plus" aria-hidden="true"></i>
+    </a>
+    {% endif %}
     <nav class="cc-proyecto-pill" aria-label="Filtrar por proyecto">
       <button type="button" id="cc-proyecto-btn" class="cc-proyecto-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="cc-proyecto-menu" title="Filtrar por proyecto">
         <i class="fa-solid fa-diagram-project" aria-hidden="true"></i>
@@ -103,5 +109,5 @@
   <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
   <span id="cc-exportar-estado"></span>
 </div>
-<script src="/static/js/caja-chica.js?v=116" defer></script>
+<script src="/static/js/caja-chica.js?v=117" defer></script>
 {% endblock %}

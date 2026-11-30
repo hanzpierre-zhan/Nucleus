@@ -14,6 +14,10 @@
       <hr class="cm-menu-separador" aria-hidden="true">
       {# Opciones del usuario de Caja Chica: restricciones de Mobile y conceptos de gasto. #}
       <a role="menuitem" class="cm-menu-enlace" href="/form-pruebas/administrar#restricciones"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>Restricciones Mobile</a>
+      {% if es_asignado %}
+      <a role="menuitem" class="cm-menu-enlace" href="/caja-chica/solicitar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Solicitar (Caja Chica o Compras)</a>
+      <a role="menuitem" class="cm-menu-enlace" href="/caja-chica/solicitar?ver=mis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/></svg>Mis solicitudes</a>
+      {% endif %}
       <a role="menuitem" class="cm-menu-enlace" href="/caja-chica/catalogo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Conceptos de gasto</a>
     </nav>
   </div>
@@ -58,7 +62,7 @@
   <div id="cm-hoja-cuerpo" class="cm-hoja-cuerpo"></div>
   <div class="cm-hoja-pie"><button type="button" id="cm-hoja-cancelar" class="cm-hoja-cancelar">Cancelar</button><button type="button" id="cm-hoja-ver" class="cm-hoja-ver">Ver resultados</button></div>
 </section>
-<script src="{{ url_for('static',filename='js/caja-chica-movil.js',v=6) }}" defer></script>
+<script src="{{ url_for('static',filename='js/caja-chica-movil.js',v=7) }}" defer></script>
 <link rel="stylesheet" href="/static/css/perfil-personal.css?v=2">
 <script src="/static/js/perfil-personal.js?v=3" defer></script>
 </body></html>

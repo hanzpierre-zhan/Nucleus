@@ -6,7 +6,7 @@
   const el = (tag, cls, texto) => { const n = document.createElement(tag); if (cls) n.className = cls; if (texto !== undefined) n.textContent = texto; return n; };
   const dinero = v => 'S/ ' + Number(v || 0).toLocaleString('es-PE', {minimumFractionDigits: 2, maximumFractionDigits: 2});
   const plano = t => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  const PROYECTOS = {CLARO: 'Claro', ENTEL: 'Entel', INTEGRATEL: 'Integratel', PEXT: 'PEXT'};
+  const PROYECTOS = {CLARO: 'Claro', ENTEL: 'Entel', INTEGRATEL: 'Integratel', PEXT: 'PEXT', 'CAJA CHICA': 'Caja Chica', COMPRAS: 'Compras'};
   // Vistas del menú: Por depositar (se deposita aquí) y, solo para consultar, Revisión, Sustentado y Archivado.
   const ETAPAS = {
     deposito: {titulo: 'Por depositar', total: 'TOTAL POR DEPOSITAR', vacio: 'No hay solicitudes por depositar. 🎉'},

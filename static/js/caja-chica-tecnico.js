@@ -579,11 +579,17 @@
     }
     corrigiendo = sol || null;
     const form = $('cc-form'); form.reset();
-    // El proyecto es el del técnico en Dataper: se muestra, pero no se puede cambiar.
     const selectorProyecto = $('cc-proyecto');
-    for (const opcion of [...selectorProyecto.options]) if (opcion.value !== datos.proyecto) opcion.remove();
-    if (!selectorProyecto.options.length) selectorProyecto.add(new Option('Sin proyecto en Dataper', ''));
-    selectorProyecto.disabled = true;
+    if (datos.asignado) {
+      // El asignado de Caja Chica elige: Caja Chica o Compras.
+      selectorProyecto.disabled = false;
+      selectorProyecto.value = sol?.proyecto && (datos.proyectos || []).includes(sol.proyecto) ? sol.proyecto : datos.proyecto;
+    } else {
+      // El proyecto es el del técnico en Dataper: se muestra, pero no se puede cambiar.
+      for (const opcion of [...selectorProyecto.options]) if (opcion.value !== datos.proyecto) opcion.remove();
+      if (!selectorProyecto.options.length) selectorProyecto.add(new Option('Sin proyecto en Dataper', ''));
+      selectorProyecto.disabled = true;
+    }
     form.querySelector('.error').hidden = true;
     $('cc-rechazo').hidden = !sol;
     $('cc-volver-solicitud').hidden = !sol;
@@ -676,6 +682,7 @@
     });
   }
   $('cc-exito-volver').addEventListener('click', () => { pintar(); ver('cc-inicio'); });
+  $('cc-nueva-asignado')?.addEventListener('click', () => abrirFormulario());
   document.querySelectorAll('[data-cc-volver]').forEach(b => b.addEventListener('click', () => ver('cc-inicio')));
   $('cc-form').addEventListener('submit', e => {
     e.preventDefault(); const form = e.currentTarget, error = form.querySelector('.error');

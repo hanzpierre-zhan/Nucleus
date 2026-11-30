@@ -240,6 +240,9 @@ def _llenar(sol, datos, catalogo, proyectos, bancos, importe, anteriores=()):
 
 
 CM_PENDIENTE, SITE_PENDIENTE = 'CM PENDIENTE', 'SITE PENDIENTE'
+# Lo que piden los asignados de Caja Chica no va a un site: no lleva CM ni site.
+PROYECTOS_SIN_SITE = ('CAJA CHICA', 'COMPRAS')
+NO_APLICA = 'NO APLICA'
 _CODIGO_CM = re.compile(r'\b(CM|PM|PLM|INC)[\s_-]*(\d{8})[\s_-]*(\d{8})\b')
 _CODIGO_INC = re.compile(r'\bINC[\s_-]*(\d{6,7})\b')
 
@@ -273,7 +276,7 @@ def site_pendiente(valor):
 
 def datos_pendientes(sol, formulario):
     """Qué le falta a la solicitud (CM y/o site). Las anuladas no cuentan."""
-    if sol.estado in ('ANULADO', 'ELIMINADO'):
+    if sol.estado in ('ANULADO', 'ELIMINADO') or sol.proyecto in PROYECTOS_SIN_SITE:
         return []
     return [nombre for nombre, falta in (('CM', cm_pendiente(formulario.get('wo'))), ('Site', site_pendiente(formulario.get('site')))) if falta]
 
@@ -451,6 +454,15 @@ def validar(sol, usuario, tiempo=None):
         _historial(sol, 'validar', usuario, revision={**revision, 'tiempo': tiempo})
     else:
         _historial(sol, 'validar', usuario)
+    db.session.commit()
+
+
+def autoaprobar(sol, usuario):
+    """El asignado de Caja Chica se aprueba a sí mismo: su solicitud pasa directo a Por depositar."""
+    _exigir(sol.estado == 'PENDIENTE', 'Solo se aprueba una solicitud pendiente.')
+    sol.estado, sol.validado_por, sol.validado_en = 'VALIDADO', usuario, datetime.utcnow()
+    sol.motivo_rechazo = None
+    _historial(sol, 'validar', usuario, revision={'autoaprobado': True})
     db.session.commit()
 
 

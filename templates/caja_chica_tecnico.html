@@ -1,18 +1,18 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f7fa"><title>Caja Chica · Nucleus</title><script src="{{ url_for('static',filename='js/form-pruebas-theme.js') }}"></script><link rel="stylesheet" href="{{ url_for('static',filename='css/form-pruebas.css',v=15) }}"><link rel="stylesheet" href="{{ url_for('static',filename='css/caja-chica-tecnico.css',v=23) }}"></head>
-<body>
-<header class="top"><a href="{{ url_for('form_pruebas.inicio') }}" class="brand"><img src="{{ url_for('static',filename='img/brand-symbol.svg',v=5) }}" alt="" width="28" height="28">Nucleus<span>FORM</span></a><span class="badge">Caja Chica</span>{% if g.perfil_mobile_foto %}<img class="foto-perfil-mobile" src="{{ url_for('asistencia_movil.foto_perfil') }}" alt="Tu foto de perfil" width="48" height="48">{% endif %}<button class="theme-toggle" id="form-theme-toggle" type="button" aria-label="Cambiar tema" title="Cambiar tema"></button></header>
+<body{% if asignado %} class="cc-asignado"{% endif %}>
+<header class="top"><a href="{{ url_for('caja_chica.gestion') if asignado else url_for('form_pruebas.inicio') }}" class="brand"><img src="{{ url_for('static',filename='img/brand-symbol.svg',v=5) }}" alt="" width="28" height="28">Nucleus<span>FORM</span></a><span class="badge">Caja Chica</span>{% if g.perfil_mobile_foto %}<img class="foto-perfil-mobile" src="{{ url_for('asistencia_movil.foto_perfil') }}" alt="Tu foto de perfil" width="48" height="48">{% endif %}<button class="theme-toggle" id="form-theme-toggle" type="button" aria-label="Cambiar tema" title="Cambiar tema"></button></header>
 <main class="shell">
 <div id="cargando" role="status">Cargando tu información…</div>
 
 <section id="cc-inicio" class="view" hidden>
-  <a class="back" href="{{ url_for('caja_chica.inicio_tecnico') }}"><span class="back-icon" aria-hidden="true">←</span>Volver a Caja Chica</a>
+  <a class="back" href="{{ url_for('caja_chica.gestion') if asignado else url_for('caja_chica.inicio_tecnico') }}"><span class="back-icon" aria-hidden="true">←</span>Volver a Caja Chica</a>
   <div class="eyebrow">02 / RENDICIÓN</div><h1>Tus depósitos</h1>
   <div class="balance compact"><span class="balance-label">GASTO COBRA POR RENDIR</span><div id="cc-pendiente" class="big-money" aria-live="polite"></div><div id="cc-refacturable" class="cc-balance-rf" hidden></div></div>
   <div id="cc-restricciones" aria-live="polite"></div>
   <div id="cc-filtros" hidden class="filtros-rendicion" role="group" aria-label="Filtrar solicitudes"></div>
   <div id="cc-lista"></div>
-  <a class="back" href="{{ url_for('form_pruebas.inicio') }}#rendicion">Ver depósitos del flujo anterior</a>
+  {% if asignado %}<button class="primary wide" type="button" id="cc-nueva-asignado">+ Nueva solicitud</button>{% else %}<a class="back" href="{{ url_for('form_pruebas.inicio') }}#rendicion">Ver depósitos del flujo anterior</a>{% endif %}
 </section>
 
 <section id="cc-detalle-rendicion" class="view" hidden>
@@ -22,28 +22,31 @@
 </section>
 <section id="cc-solicitud" class="view" hidden>
   <button class="back" id="cc-volver-solicitud" type="button" data-cc-volver><span class="back-icon" aria-hidden="true">←</span>Volver a depósitos</button>
-  <a class="back" id="cc-volver-portal" href="{{ url_for('caja_chica.inicio_tecnico') }}"><span class="back-icon" aria-hidden="true">←</span>Volver a Caja Chica</a>
+  <a class="back" id="cc-volver-portal" href="{{ url_for('caja_chica.gestion') if asignado else url_for('caja_chica.inicio_tecnico') }}"><span class="back-icon" aria-hidden="true">←</span>Volver a Caja Chica</a>
   <div class="eyebrow">01 / SOLICITUD</div><h1>¿Qué necesitas?</h1>
   <div id="cc-restricciones-form" aria-live="polite"></div>
   <form id="cc-form" class="card" novalidate>
     <p id="cc-rechazo" class="notice" hidden></p>
-    <fieldset><legend>Datos del técnico</legend>
+    <fieldset><legend>{{ 'Datos del solicitante' if asignado else 'Datos del técnico' }}</legend>
     <label for="cc-proyecto">Proyecto</label>
-    <select id="cc-proyecto" name="proyecto" required>{% for p in proyectos %}<option value="{{ p }}">{{ p if p == 'PEXT' else p.title() }}</option>{% endfor %}</select>
-    <label for="cc-dni">DNI</label><input id="cc-dni" readonly>
-    <label for="cc-tecnico">Nombre del técnico</label><input id="cc-tecnico" readonly>
-    <label for="cc-supervisor">Supervisor</label><input id="cc-supervisor" readonly>
+    <select id="cc-proyecto" name="proyecto" required>{% for p in proyectos %}<option value="{{ p }}">{{ p if p == 'PEXT' else p.capitalize() if asignado else p.title() }}</option>{% endfor %}</select>
+    {% if not asignado %}<label for="cc-dni">DNI</label>{% endif %}<input id="cc-dni" readonly{% if asignado %} hidden{% endif %}>
+    <label for="cc-tecnico">{{ 'Nombre' if asignado else 'Nombre del técnico' }}</label><input id="cc-tecnico" readonly>
+    {% if not asignado %}<label for="cc-supervisor">Supervisor</label>{% endif %}<input id="cc-supervisor" readonly{% if asignado %} hidden{% endif %}>
     </fieldset>
     <fieldset><legend>Datos de la solicitud</legend>
     <h2 class="cc-subtitulo">¿Qué necesitas solicitar?</h2>
     <p class="hint">Marca uno o más conceptos.</p>
     <div id="cc-items" class="expense-grid"></div>
     <div class="expense-bag" role="status"><strong id="cc-cantidad">0 gastos</strong><output id="cc-subtotal">S/ 0.00</output></div>
+    <div class="cc-solo-tecnico"{% if asignado %} hidden{% endif %}>
     <label for="cc-site">Nombre de site</label><input id="cc-site" name="site" maxlength="150" autocomplete="off" placeholder="Si no lo sabes, déjalo vacío" aria-controls="cc-sugerencias-site">
     <div id="cc-sugerencias-site" class="suggestions" aria-live="polite"></div>
     <label for="cc-wo">Número CM / PM / PLM</label><input id="cc-wo" name="wo" maxlength="100" autocomplete="off" placeholder="CM-AAAAMMDD-NNNNNNNN · si aún no lo tienes, déjalo vacío" aria-controls="cc-sugerencias-wo">
     <div id="cc-sugerencias-wo" class="suggestions" aria-live="polite"></div>
     <label for="cc-responsable">Responsable de la validación</label><select id="cc-responsable" name="responsable_validacion"></select>
+    </div>
+    {% if asignado %}<p class="hint">La solicitud queda aprobada por ti y pasa directo a Por depositar.</p>{% endif %}
     <label for="cc-motivo">Justificar la solicitud</label>
     <textarea id="cc-motivo" name="motivo" maxlength="500" rows="2" required></textarea>
     </fieldset>
@@ -98,4 +101,4 @@
 <input id="csrf" type="hidden" value="{{ csrf }}">
 </main>
 <footer>NUCLEUS · Caja Chica</footer>
-<script src="{{ url_for('static',filename='js/ubicacion-movil.js',v=2) }}" defer></script><script src="{{ url_for('static',filename='js/caja-chica-tecnico.js',v=44) }}" defer></script></body></html>
+{% if not asignado %}<script src="{{ url_for('static',filename='js/ubicacion-movil.js',v=2) }}" defer></script>{% endif %}<script src="{{ url_for('static',filename='js/caja-chica-tecnico.js',v=45) }}" defer></script></body></html>

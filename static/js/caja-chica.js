@@ -1377,7 +1377,7 @@
     return [ESTADOS[s.estado] || s.estado, 'cc-e-rendir'];
   }
   const creado = s => new Date(s.creado + 'Z');
-  const NOMBRES_PROYECTO = {CLARO: 'Claro', ENTEL: 'Entel', INTEGRATEL: 'Integratel', PEXT: 'PEXT'};
+  const NOMBRES_PROYECTO = {CLARO: 'Claro', ENTEL: 'Entel', INTEGRATEL: 'Integratel', PEXT: 'PEXT', 'CAJA CHICA': 'Caja Chica', COMPRAS: 'Compras'};
   // Desplegable de proyecto: filtra cantidades, montos y la tabla. Vacío = todos.
   const selectorProyecto = $('cc-proyecto');
   configuracion.proyectos.forEach(p => selectorProyecto.add(new Option(NOMBRES_PROYECTO[p] || p, p)));

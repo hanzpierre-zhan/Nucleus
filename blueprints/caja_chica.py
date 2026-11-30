@@ -11,7 +11,9 @@ from flask import (Blueprint, Response, abort, g, jsonify, redirect, render_temp
 from sqlalchemy.orm import selectinload
 
 from db import db
-from models import AppConfig, CajaChicaItem, CajaChicaSolicitud, NucleusData, Proyecto
+from functools import wraps
+
+from models import AppConfig, CajaChicaItem, CajaChicaSolicitud, NucleusData, Proyecto, Usuario
 from services import audit_user, get_menu_proyectos, login_required
 from services import caja_chica as cc
 from services import caja_chica_reglas as reglas
@@ -29,6 +31,9 @@ ROLES_ELIMINAR = ('zeno', 'admin')
 ROLES_EDITAR_CATALOGO = ('zeno', 'supervisor')
 CLAVE_CATALOGO = 'catalogo_gastos'
 CLAVE_COLUMNAS = 'orden_columnas'  # orden de columnas de la tabla, igual para todos
+# Los asignados de Caja Chica (depositantes) también piden, con sus propios proyectos y aprobados por ellos mismos.
+PROYECTOS_ASIGNADO = ('CAJA CHICA', 'COMPRAS')
+TODOS_PROYECTOS = PROYECTOS + PROYECTOS_ASIGNADO
 
 
 def _config_catalogo():
@@ -52,13 +57,48 @@ def _orden_columnas():
 
 def _catalogo(config):
     if config:
-        return cc.catalogo_por_proyecto(json.loads(config.valor), PROYECTOS)
-    return [
-        {'nombre': nombre, 'descripcion': descripcion,
-         'correo': dict.fromkeys(PROYECTOS, False), 'cotizacion': dict.fromkeys(PROYECTOS, False),
-         'proyectos': {p: regla.get(p, '') if isinstance(regla, dict) else regla for p in PROYECTOS}}
-        for _, _, nombre, regla, descripcion in CATALOGO_GASTOS
-    ]
+        catalogo = cc.catalogo_por_proyecto(json.loads(config.valor), TODOS_PROYECTOS)
+    else:
+        catalogo = [
+            {'nombre': nombre, 'descripcion': descripcion,
+             'correo': dict.fromkeys(TODOS_PROYECTOS, False), 'cotizacion': dict.fromkeys(TODOS_PROYECTOS, False),
+             'proyectos': {p: regla.get(p, '') if isinstance(regla, dict) else regla for p in PROYECTOS}}
+            for _, _, nombre, regla, descripcion in CATALOGO_GASTOS
+        ]
+    # Caja Chica y Compras aún sin configurar: todos los conceptos disponibles como Gasto Cobra.
+    for fila in catalogo:
+        reglas_fila = fila.setdefault('proyectos', {})
+        for p in PROYECTOS_ASIGNADO:
+            reglas_fila.setdefault(p, 'Gasto Cobra')
+    return catalogo
+
+
+def _asignado():
+    """Asignado de Caja Chica que entró a pedir desde Nucleus (no usa DNI: se identifica con su usuario)."""
+    uid = session.get('cc_asignado')
+    if not uid or session.get('user_id') != uid or uid not in cc.depositantes():
+        return None
+    usuario = db.session.get(Usuario, uid)
+    if not usuario:
+        return None
+    nombre = ' '.join(str(usuario.nombre or usuario.username).upper().split())
+    return {'id': -uid, 'documento': f'USR-{uid}', 'nombre': nombre, 'proyecto': 'CAJA CHICA', 'supervisor': '', 'asignado': True}
+
+
+def tecnico_cc(fn):
+    """Portal de Caja Chica: el técnico (DNI) o el asignado de Caja Chica (usuario de Nucleus)."""
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        asignado = _asignado()
+        if asignado:
+            g.tecnico = asignado
+            return fn(*args, **kwargs)
+        return tecnico(fn)(*args, **kwargs)
+    return wrapped
+
+
+def _proyectos_de(persona):
+    return PROYECTOS_ASIGNADO if persona.get('asignado') else PROYECTOS
 
 
 def _error(exc):
@@ -77,6 +117,8 @@ def mobile(resto=''):
 
 @bp.get('/form-pruebas/caja-chica/inicio')
 def inicio_tecnico():
+    if _asignado():
+        return redirect(url_for('caja_chica.portal'))
     if not session.get('form_documento') or session.get('form_debe_cambiar'):
         return redirect(url_for('form_pruebas.inicio'))
     return render_template('caja_chica_inicio_tecnico.html', prueba=False)
@@ -84,15 +126,36 @@ def inicio_tecnico():
 
 @bp.get('/form-pruebas/caja-chica')
 def portal():
+    if _asignado():
+        return render_template('caja_chica_tecnico.html', csrf=csrf(), bancos=BANCOS, proyectos=PROYECTOS_ASIGNADO, asignado=True)
     if not session.get('form_documento') or session.get('form_debe_cambiar'):
         return redirect(url_for('form_pruebas.inicio'))
     return render_template('caja_chica_tecnico.html', csrf=csrf(), bancos=BANCOS, proyectos=PROYECTOS)
 
 
+@bp.get('/caja-chica/solicitar')
+@login_required
+def solicitar_asignado():
+    """Botón + de la web (y del móvil): el asignado de Caja Chica abre el mismo formulario del técnico."""
+    if session.get('user_id') not in cc.depositantes():
+        abort(403)
+    session['cc_asignado'] = session['user_id']
+    if request.args.get('ver') == 'mis':
+        return redirect(url_for('caja_chica.portal'))
+    return redirect(url_for('caja_chica.portal', solicitar=1))
+
+
 @bp.get('/form-pruebas/caja-chica/datos')
-@tecnico
+@tecnico_cc
 def portal_datos():
     from blueprints.asistencia_movil import asistencia_pendiente
+    if g.tecnico.get('asignado'):
+        solicitudes = (CajaChicaSolicitud.query.filter_by(documento=g.tecnico['documento'])
+                       .filter(CajaChicaSolicitud.estado.notin_((*cc.ESTADOS_FINALES, 'ELIMINADO')))
+                       .options(selectinload(CajaChicaSolicitud.items)).order_by(CajaChicaSolicitud.id.desc()).all())
+        return jsonify(personal=g.tecnico, proyecto=PROYECTOS_ASIGNADO[0], proyectos=list(PROYECTOS_ASIGNADO), asignado=True,
+                       catalogo=_catalogo(_config_catalogo()[1]), asistencia_pendiente=False, responsables={},
+                       cuenta_devolucion=cc.CUENTA_DEVOLUCION, restricciones={}, solicitudes=[cc.a_dict(s) for s in solicitudes])
     solicitudes = (CajaChicaSolicitud.query.filter_by(documento=g.tecnico['documento'])
                    .filter(CajaChicaSolicitud.estado.notin_((*cc.ESTADOS_FINALES, 'ELIMINADO')))
                    .options(selectinload(CajaChicaSolicitud.items))
@@ -105,13 +168,18 @@ def portal_datos():
 
 
 @bp.post('/form-pruebas/caja-chica/solicitar')
-@tecnico
+@tecnico_cc
 def portal_solicitar():
     comprobar_csrf()
     try:
         datos, formulario = _datos_portal()
-        sol = cc.crear(g.tecnico, datos, _catalogo(_config_catalogo()[1]), PROYECTOS, BANCOS, importe, formulario,
-                       revisar=lambda conceptos: reglas.exigir_para_solicitar(g.tecnico['documento'], datos['proyecto'], conceptos))
+        if g.tecnico.get('asignado'):
+            # El asignado de Caja Chica se aprueba a sí mismo: pasa directo a Por depositar.
+            sol = cc.crear(g.tecnico, datos, _catalogo(_config_catalogo()[1]), PROYECTOS_ASIGNADO, BANCOS, importe, formulario)
+            cc.autoaprobar(sol, g.tecnico['nombre'])
+        else:
+            sol = cc.crear(g.tecnico, datos, _catalogo(_config_catalogo()[1]), PROYECTOS, BANCOS, importe, formulario,
+                           revisar=lambda conceptos: reglas.exigir_para_solicitar(g.tecnico['documento'], datos['proyecto'], conceptos))
     except ValueError as exc:
         db.session.rollback()
         return _error(exc)
@@ -119,13 +187,15 @@ def portal_solicitar():
 
 
 @bp.post('/form-pruebas/caja-chica/<int:sid>/reenviar')
-@tecnico
+@tecnico_cc
 def portal_reenviar(sid):
     comprobar_csrf()
     sol = _propia(sid)
     try:
         datos, formulario = _datos_portal()
-        cc.reenviar(sol, g.tecnico, datos, _catalogo(_config_catalogo()[1]), PROYECTOS, BANCOS, importe, formulario)
+        cc.reenviar(sol, g.tecnico, datos, _catalogo(_config_catalogo()[1]), _proyectos_de(g.tecnico), BANCOS, importe, formulario)
+        if g.tecnico.get('asignado'):
+            cc.autoaprobar(sol, g.tecnico['nombre'])
     except ValueError as exc:
         db.session.rollback()
         return _error(exc)
@@ -143,6 +213,15 @@ def _datos_portal():
     elif not re.fullmatch(r'[0-9]{20}', cuenta):
         raise ValueError('Ingresa el CCI de 20 dígitos.')
     datos['cuenta'] = cuenta
+    if g.tecnico.get('asignado'):
+        # El asignado elige Caja Chica o Compras y se aprueba a sí mismo.
+        if datos.get('proyecto') not in PROYECTOS_ASIGNADO:
+            raise ValueError('Selecciona Caja Chica o Compras.')
+        datos['responsable_validacion'] = ''
+        formulario = cc.datos_formulario(datos, '', {})
+        formulario.update(responsable_validacion=g.tecnico['nombre'], responsable_validacion_id=str(-g.tecnico['id']),
+                          site=cc.NO_APLICA, wo=cc.NO_APLICA)
+        return datos, formulario
     # El proyecto no lo elige el técnico: es el que tiene en Dataper.
     proyecto = familia(g.tecnico.get('proyecto', ''))
     if proyecto not in PROYECTOS:
@@ -160,7 +239,7 @@ def _propia(sid):
 
 
 @bp.post('/form-pruebas/caja-chica/<int:sid>/item/<int:iid>/rendir')
-@tecnico
+@tecnico_cc
 def portal_rendir(sid, iid):
     comprobar_csrf()
     sol = _propia(sid)
@@ -203,7 +282,7 @@ def portal_rendir(sid, iid):
 
 
 @bp.post('/form-pruebas/caja-chica/<int:sid>/item/<int:iid>/devolver')
-@tecnico
+@tecnico_cc
 def portal_devolver_item(sid, iid):
     """Ítem que el técnico no usó o no puede sustentar: su monto pasa a la devolución."""
     comprobar_csrf()
@@ -220,7 +299,7 @@ def portal_devolver_item(sid, iid):
 
 
 @bp.post('/form-pruebas/caja-chica/<int:sid>/item/<int:iid>/deshacer')
-@tecnico
+@tecnico_cc
 def portal_deshacer_devolucion(sid, iid):
     comprobar_csrf()
     sol = _propia(sid)
@@ -236,7 +315,7 @@ def portal_deshacer_devolucion(sid, iid):
 
 
 @bp.post('/form-pruebas/caja-chica/<int:sid>/devolucion')
-@tecnico
+@tecnico_cc
 def portal_devolucion(sid):
     comprobar_csrf()
     sol = _propia(sid)
@@ -291,7 +370,10 @@ def _alcance():
         abort(403)
     if rol in ROLES_TODO:
         return None
-    return {familia(p.nombre) for p in menu} - {''}
+    alcance = {familia(p.nombre) for p in menu} - {''}
+    if session.get('user_id') in cc.depositantes():
+        alcance |= set(PROYECTOS_ASIGNADO)  # el asignado ve lo que pide para Caja Chica y Compras
+    return alcance
 
 
 def _en_alcance(sol, alcance):
@@ -356,10 +438,12 @@ def gestion_cotizacion_cliente():
 @bp.get('/caja-chica/')
 @login_required
 def gestion():
-    _alcance()
+    alcance = _alcance()
+    es_asignado = session.get('user_id') in cc.depositantes()
     return render_template('caja_chica.html',
-                           csrf=csrf(),
-                           catalogo=_catalogo(_config_catalogo()[1]), bancos=BANCOS, proyectos=PROYECTOS,
+                           csrf=csrf(), es_asignado=es_asignado,
+                           catalogo=_catalogo(_config_catalogo()[1]), bancos=BANCOS,
+                           proyectos=TODOS_PROYECTOS if alcance is None or es_asignado else PROYECTOS,
                            puede_gestionar=str(session.get('rol') or '').lower() not in ('demo', 'contrata'),
                            puede_eliminar=str(session.get('rol') or '').lower() in ROLES_ELIMINAR,
                            administra_catalogo=session.get('rol', '').lower() in ROLES_TODO,
@@ -397,7 +481,8 @@ def gestion_movil():
     rol = str(session.get('rol') or '').lower()
     if rol in ('demo', 'contrata') or (session.get('user_id') not in cc.depositantes() and rol not in ROLES_TODO):
         abort(403)
-    return render_template('caja_chica_movil.html', usuario=session.get('username') or '')
+    return render_template('caja_chica_movil.html', usuario=session.get('username') or '',
+                           es_asignado=session.get('user_id') in cc.depositantes())
 
 
 @bp.route('/caja-chica/catalogo', methods=['GET', 'POST'])
@@ -415,7 +500,7 @@ def gestion_catalogo():
             abort(403)
         comprobar_csrf()
         try:
-            catalogo = cc.normalizar_catalogo(request.get_json(silent=True), PROYECTOS)
+            catalogo = cc.normalizar_catalogo(request.get_json(silent=True), TODOS_PROYECTOS)
         except ValueError as exc:
             return _error(exc)
         if not config:
@@ -425,7 +510,7 @@ def gestion_catalogo():
         db.session.commit()
         return jsonify(success=True)
     return render_template('caja_chica_catalogo.html', catalogo=_catalogo(config), csrf=csrf(), puede_editar=puede_editar,
-                           proyectos=('ENTEL', 'CLARO', 'PEXT', 'INTEGRATEL'),
+                           proyectos=('ENTEL', 'CLARO', 'PEXT', 'INTEGRATEL', *PROYECTOS_ASIGNADO),
                            proyectos_list=get_menu_proyectos(session.get('user_id'), session.get('rol')))
 
 
@@ -552,7 +637,7 @@ def gestion_accion(sid, accion):
             if alcance is not None and cambios.get('proyecto') not in alcance:
                 abort(403)
             cc.editar_revision(sol, usuario, cambios, request.files.get('correo'),
-                               _catalogo(_config_catalogo()[1]), PROYECTOS, BANCOS, importe)
+                               _catalogo(_config_catalogo()[1]), TODOS_PROYECTOS, BANCOS, importe)
         elif accion == 'eliminar':
             cc.eliminar([sol], usuario)
             return jsonify(success=True)

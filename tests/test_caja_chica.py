@@ -598,7 +598,7 @@ def test_catalogo_correo_y_cotizacion_por_proyecto(app, auth_client, tecnico):
     base = '/form-pruebas/caja-chica'
     catalogo = cli.get(base + '/datos').json['catalogo']
     peajes = next(c for c in catalogo if c['nombre'] == 'Peajes')
-    assert peajes['correo'] == {'ENTEL': False, 'CLARO': False, 'INTEGRATEL': False, 'PEXT': False}
+    assert peajes['correo'] == {'ENTEL': False, 'CLARO': False, 'INTEGRATEL': False, 'PEXT': False, 'CAJA CHICA': False, 'COMPRAS': False}
     peajes['correo'] = {'ENTEL': True, 'CLARO': False, 'INTEGRATEL': False, 'PEXT': False}
     peajes['cotizacion'] = {'ENTEL': False, 'CLARO': True, 'INTEGRATEL': False, 'PEXT': False}
     try:
