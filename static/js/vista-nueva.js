@@ -362,7 +362,7 @@
     const visibles = base();
     if (!visibles.length) { lista.append(el('p', 'cc-vacio', filas.length ? 'Ningún registro coincide con los filtros.' : 'No hay registros.')); return; }
     for (const f of visibles.slice(0, limite)) {
-      const fila = el('div', 'cc-card cc-resumen cc-fila-solicitud' + (esUsuarios ? ' vn-fila-usuario' : ''));
+      const fila = el('div', 'cc-card cc-resumen cc-fila-solicitud' + (esUsuarios ? ' vn-fila-usuario' : '') + (esDataper && esCesado(f) ? ' vn-fila-cesada' : ''));
       if (eliminar) {
         const celda = el('span', 'cc-seleccion');
         const check = Object.assign(el('input'), {type: 'checkbox', checked: seleccionadas.has(f.key)});

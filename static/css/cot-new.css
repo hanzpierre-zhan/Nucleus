@@ -326,6 +326,11 @@ body.dark-mode .cn-sla-rojo { color: #fca5a5; } body.dark-mode .cn-sla-ok { colo
 .vn-estado-activo { color: #15803d; background: #dcfce7; }
 .vn-estado-cesado { color: #991b1b; background: #fee2e2; }
 .vn-gestion .cc-tabla .vn-fila-usuario { padding-block: 6px; }
+/* Personal cesado: fondo rojo suave y barra a la izquierda. */
+.cc-tabla .cc-fila-solicitud.vn-fila-cesada { background: #fef2f2; box-shadow: inset 4px 0 0 #f87171; }
+.cc-tabla .cc-fila-solicitud.vn-fila-cesada:hover { background: #fee2e2; }
+body.dark-mode .cc-tabla .cc-fila-solicitud.vn-fila-cesada { background: rgba(248, 113, 113, .10); }
+body.dark-mode .cc-tabla .cc-fila-solicitud.vn-fila-cesada:hover { background: rgba(248, 113, 113, .16); }
 .vn-usuario-texto {
   display: block;
   min-width: 0;
