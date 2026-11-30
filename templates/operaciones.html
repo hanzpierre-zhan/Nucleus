@@ -4,7 +4,7 @@
 {# Seguimiento: cuadrillas (ticket actual y backlog por zona) y actividad por día de cada técnico. Reglas en services/operaciones.py. #}
 <link rel="stylesheet" href="/static/css/dashboard-integratel.css?v=7">
 <link rel="stylesheet" href="/static/css/analytics-comun.css?v=9">
-<link rel="stylesheet" href="/static/css/operaciones.css?v=4">
+<link rel="stylesheet" href="/static/css/operaciones.css?v=6">
 <section class="di-page op-page">
 <header class="op-cabecera">
   <div class="op-titulo">
@@ -14,8 +14,11 @@
       <button type="button" role="tab" class="op-vista" data-vista="actividad" aria-selected="false"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> Actividad</button>
     </nav>
     <nav class="op-proyectos" aria-label="Proyecto">
-      <span class="op-proy activo" aria-current="true">Claro</span>
-      <span class="op-proy" title="Próximamente">Entel</span><span class="op-proy" title="Próximamente">Integratel</span><span class="op-proy" title="Próximamente">PEXT</span>
+      {% for c, nombre, color, puede in proyectos_flm %}
+      {% if c == clave %}<span class="op-proy activo" aria-current="page" style="--proy: {{ color }}">{{ nombre }}</span>
+      {% elif puede %}<a class="op-proy" href="{{ url_for('operaciones.tablero', p=c) }}" style="--proy: {{ color }}">{{ nombre }}</a>
+      {% else %}<span class="op-proy op-proy-sin" title="No tienes acceso a este proyecto">{{ nombre }}</span>{% endif %}
+      {% endfor %}
     </nav>
     <span class="op-corte">{% if ultima_import %}<i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Última importación: <strong>{{ ultima_import.texto }}</strong> · {% endif %}Calculado {{ dashboard.corte }}</span>
   </div>
@@ -73,5 +76,5 @@
 </section>
 <datalist id="op-personas">{% for p in dashboard.personas %}<option value="{{ p.nombre }} · {{ p.documento }}">{{ p.cargo }}{{ ' · ' ~ p.proyecto if p.proyecto }}</option>{% endfor %}</datalist>
 <script id="op-data" type="application/json">{{ dashboard|tojson }}</script>
-<script src="/static/js/operaciones.js?v=5" data-csrf="{{ csrf }}"></script>
+<script src="/static/js/operaciones.js?v=7" data-csrf="{{ csrf }}"></script>
 {% endblock %}

@@ -182,6 +182,54 @@ def _estado(ticket):
     return 'Aceptado' if estado == 'accepted' else ('En sitio' if estado == 'inprocess' else 'Asignado')
 
 
+# Columnas de cada proyecto (se toma la primera que tenga dato) → nombre común que usa Seguimiento.
+COLUMNAS = {
+    'FLM - CLARO': {
+        'Assign To FME Full Name': ('Assign To FME Full Name',), 'Task Status': ('Task Status',), 'Dispatch Time': ('Dispatch Time',),
+        'Create Time': ('Create Time',), 'Arrive Time': ('Arrive Time',), 'Depart Time': ('Depart Time',), 'Complete Time': ('Complete Time',),
+        'FM  Office Site': ('FM  Office Site', 'FM Office Site', 'FM Office'), 'Site Name': ('Site Name', 'Site ID'), 'Ticket Id': ('Ticket Id',),
+        'Task Type': ('Task Type',), 'Platform Affected': ('Platform Affected',), 'Suspend State': ('Suspend State',),
+    },
+    'FLM - INTEGRATEL': {
+        'Assign To FME Full Name': ('Assign To Fme Full Name',), 'Task Status': ('Task Status',), 'Dispatch Time': ('Dispatch Time',),
+        'Create Time': ('Createtime', 'Create Time'), 'Arrive Time': ('Arrive Time',), 'Depart Time': ('Depart Time',),
+        'Complete Time': ('First Complete Time', 'Complete Time'), 'FM  Office Site': ('Fm Office',), 'Site Name': ('Site Id Name', 'Site Id'),
+        'Ticket Id': ('Task Id',), 'Task Type': ('Task Type',), 'Platform Affected': ('Com Fault Speciality',), 'Suspend State': ('Suspend State',),
+    },
+    'FLM - ENTEL': {
+        'Assign To FME Full Name': ('assign_to_fme', 'Nombre de personal FLM asignado'), 'Task Status': ('Ticket Status', 'Estado de la tarea (WO State)'),
+        'Dispatch Time': ('dispatch_time',), 'Create Time': ('CreateTime(create)', 'Fecha de creación (WO Creation date)'), 'Arrive Time': ('arrive_time',),
+        'Depart Time': ('depart_time',), 'Complete Time': ('SubmitTime(complete)', 'complete_time', 'Fecha y hora de WO a estado complete'),
+        'FM  Office Site': ('fm_office', 'Departamento'), 'Site Name': ('Site Name(create)', 'Nombre de Site'), 'Ticket Id': ('Task ID(create)', 'id', 'Ticket ID'),
+        'Task Type': (), 'Platform Affected': ('Alarm Name(create)', 'Alarma'), 'Suspend State': ('SLA Suspend State', 'Estado suspendido'),
+    },
+    'FLM - PEXT': {
+        'Assign To FME Full Name': ('Nombre de personal FLM asignado', 'TECNICO ASIGNADO'), 'Task Status': ('Estado de la tarea (WO State)', 'Estado de la tarea'),
+        'Dispatch Time': ('_fecha_dispatched', 'FECHA DE ASIGNACIÓN', 'Fecha de creación (WO Creation date)', 'Fecha de creacion'),
+        'Create Time': ('Fecha de creación (WO Creation date)', 'Fecha de creacion'), 'Arrive Time': (), 'Depart Time': (),
+        'Complete Time': ('Fecha y hora de WO a estado complete', 'Fecha y hora de WO a estado close'), 'FM  Office Site': ('Departamento',),
+        'Site Name': ('Nombre de Site', 'Código Site'), 'Ticket Id': ('Número de WO', 'Numero de WO'), 'Task Type': (),
+        'Platform Affected': ('Alarma',), 'Suspend State': ('Estado suspendido',),
+    },
+}
+
+
+def a_comun(fila, proyecto):
+    """Fila del proyecto → columnas comunes (las de Claro). Pausa: 'suspend' si el proyecto la marca (suspend / yes)."""
+    columnas = COLUMNAS.get(proyecto.upper(), COLUMNAS['FLM - CLARO'])
+    comun = {}
+    for nombre, origenes in columnas.items():
+        comun[nombre] = next((str(fila[o]).strip() for o in origenes if str(fila.get(o) or '').strip()), '')
+    if comun['Suspend State'].lower() in ('yes', 'si', 'sí', 'true'):
+        comun['Suspend State'] = 'suspend'
+    if comun['Task Status'].lower() in ('canceled', 'cancelled', 'rejected'):
+        comun['Task Status'] = 'canceled'
+    comun['_key'] = fila.get('_key', '')
+    if not comun['Ticket Id']:
+        comun['Ticket Id'] = str(fila.get('_key') or '')
+    return comun
+
+
 def indicadores(tickets, dataper, proyecto='FLM - CLARO', mapeo=None, ahora=None, cuadrillas=()):
     """Arma el tablero: una fila por técnico (o cuadrilla), alertas, backlog por zona y nombres sin cruzar."""
     ahora = ahora or ahora_peru()
@@ -216,6 +264,7 @@ def indicadores(tickets, dataper, proyecto='FLM - CLARO', mapeo=None, ahora=None
             fila_de(persona)
 
     for t in tickets:
+        t = a_comun(t, proyecto)
         nombre = str(t.get('Assign To FME Full Name') or '').strip()
         if not nombre:
             continue

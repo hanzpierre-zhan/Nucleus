@@ -181,6 +181,10 @@
       kpi('Promedio por técnico activo', activosDia ? num(tickets / activosDia, 1) : '0', '', 'tickets por día trabajado'));
     // Tabla
     const t = $('op-actividad'); t.replaceChildren();
+    // Anchos fijos: así las columnas fijas de la izquierda y cada día quedan alineados con su encabezado.
+    const anchos = [230, 170, 190, ...dias.map(() => 34), 70, 84, 64];
+    const cols = el('colgroup'); anchos.forEach(w => { const c = el('col'); c.style.width = w + 'px'; cols.append(c); });
+    t.append(cols); t.style.width = anchos.reduce((s, w) => s + w, 0) + 'px';
     const thead = el('thead'), rMes = el('tr', 'op-act-meses'), rDia = el('tr', 'op-act-dias');
     for (const [titulo, cls] of [['Técnico', 'op-col-tec'], ['Cargo', 'op-col-cargo'], ['Zona principal', 'op-col-zona']]) {
       const th = el('th', 'op-fijo ' + cls, titulo); th.rowSpan = 2; th.scope = 'col'; rMes.append(th);
@@ -243,7 +247,7 @@
   async function enviar(nombre, documento, boton) {
     boton.disabled = true;
     try {
-      const r = await fetch('/seguimiento/mapeo', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, body: JSON.stringify({nombre, documento})});
+      const r = await fetch('/seguimiento/mapeo', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, body: JSON.stringify({nombre, documento, proyecto: D.clave})});
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'No se pudo guardar. Actualiza la página e intenta de nuevo.');
       location.reload();

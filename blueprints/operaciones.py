@@ -1,4 +1,4 @@
-"""Analytics › Seguimiento (antes "Operaciones"): técnicos sin ticket y tickets abiertos demasiado tiempo (empieza con FLM Claro)."""
+"""Analytics › Seguimiento (antes "Operaciones"): cuadrillas y actividad de los técnicos de cada proyecto FLM."""
 import json
 import secrets
 
@@ -13,16 +13,29 @@ from services.utilidades import apply_data_restrictions, get_session_info
 bp = Blueprint('operaciones', __name__)
 
 PROYECTO = 'FLM - CLARO'
+# clave en la URL → (proyecto, nombre corto, color)
+PROYECTOS = {'claro': ('FLM - CLARO', 'Claro', '#dc2626'), 'entel': ('FLM - ENTEL', 'Entel', '#1d4ed8'),
+             'integratel': ('FLM - INTEGRATEL', 'Integratel', '#16a34a'), 'pext': ('FLM - PEXT', 'PEXT', '#ea580c')}
 CLAVE_MAPEO = 'operaciones_mapeo'
 
 
-def _proyecto_y_restricciones():
-    """Proyecto FLM Claro si el usuario tiene acceso; si no, None."""
+def _disponibles():
+    """Claves de los proyectos FLM que el usuario puede ver."""
     user_id, user_rol, _ = get_session_info()
     if user_rol in ('contrata', 'gestor'):
+        return []
+    nombres = {p.nombre.strip().upper() for p in get_menu_proyectos(user_id, user_rol)}
+    return [clave for clave, (nombre, _, _) in PROYECTOS.items() if nombre in nombres]
+
+
+def _proyecto_y_restricciones(clave='claro'):
+    """Proyecto FLM elegido si el usuario tiene acceso; si no, None."""
+    user_id, user_rol, _ = get_session_info()
+    if user_rol in ('contrata', 'gestor') or clave not in PROYECTOS:
         return None, None
+    nombre = PROYECTOS[clave][0]
     proyectos = get_menu_proyectos(user_id, user_rol)
-    proy = next((p for p in proyectos if p.nombre.strip().upper() == PROYECTO), None)
+    proy = next((p for p in proyectos if p.nombre.strip().upper() == nombre), None)
     if proy is None:
         return None, None
     restricciones = {}
@@ -68,17 +81,23 @@ def antes():
 @bp.route('/seguimiento')
 @login_required
 def tablero():
-    proy, restricciones = _proyecto_y_restricciones()
+    disponibles = _disponibles()
+    clave = request.args.get('p', '').lower()
+    if clave not in disponibles:
+        clave = 'claro' if 'claro' in disponibles else (disponibles[0] if disponibles else '')
+    proy, restricciones = _proyecto_y_restricciones(clave)
     if proy is None:
         return redirect(url_for('pages.analytics'))
+    nombre_proyecto = PROYECTOS[clave][0]
     dataper = Proyecto.query.filter_by(nombre='Dataper').first()
     cfg = _config(proy.id)
     mapeo = cargar_mapeo(cfg.valor if cfg else '')
     from models import AsistenciaCuadrilla
     from services.operaciones import ahora_peru
     cuadrillas = [{'documento': c.documento, 'junior_documento': c.junior_documento, 'junior_nombre': c.junior_nombre}
-                  for c in AsistenciaCuadrilla.query.filter_by(fecha=ahora_peru().date(), proyecto=PROYECTO).all()]
-    datos = indicadores(_filas(proy.id, restricciones), _filas(dataper.id) if dataper else (), PROYECTO, mapeo, cuadrillas=cuadrillas)
+                  for c in AsistenciaCuadrilla.query.filter_by(fecha=ahora_peru().date(), proyecto=nombre_proyecto).all()]
+    datos = indicadores(_filas(proy.id, restricciones), _filas(dataper.id) if dataper else (), nombre_proyecto, mapeo, cuadrillas=cuadrillas)
+    datos['clave'] = clave
     nombres = {p['documento']: p['nombre'] for p in datos['personas']}
     datos['mapeados'] = sorted(({'nombre': k, 'documento': v, 'persona': nombres.get(v, '')}
                                 for k, v in mapeo.items() if v != FUERA), key=lambda m: m['nombre'])
@@ -86,6 +105,7 @@ def tablero():
     from services.dashboard_dor import ultima_importacion
     user_id, user_rol, _ = get_session_info()
     return render_template('operaciones.html', dashboard=datos, ultima_import=ultima_importacion(proy.id),
+                           proyectos_flm=[(c, PROYECTOS[c][1], PROYECTOS[c][2], c in disponibles) for c in PROYECTOS], clave=clave,
                            csrf=_csrf(), proyectos_list=get_menu_proyectos(user_id, user_rol), proyecto_nombre=proy.nombre)
 
 
@@ -96,10 +116,10 @@ def guardar_mapeo():
     recibido = request.headers.get('X-CSRF-Token', '')
     if not session.get('operaciones_csrf') or not secrets.compare_digest(recibido, session['operaciones_csrf']):
         abort(403)
-    proy, _ = _proyecto_y_restricciones()
+    cuerpo = request.get_json(silent=True) or {}
+    proy, _ = _proyecto_y_restricciones(str(cuerpo.get('proyecto') or 'claro').lower())
     if proy is None:
         abort(403)
-    cuerpo = request.get_json(silent=True) or {}
     nombre = plano(cuerpo.get('nombre'))
     documento = str(cuerpo.get('documento') or '').strip()
     if not nombre:

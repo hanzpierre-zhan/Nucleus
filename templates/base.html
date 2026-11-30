@@ -79,7 +79,7 @@
                     <i class="fa-solid fa-stopwatch"></i> <span class="sidebar-link-text">SLA</span>
                 </a>
                 {# Seguimiento: qué hace cada técnico ahora (sin ticket o con tickets abiertos demasiado tiempo). #}
-                {% if proyectos_list | selectattr('nombre', 'equalto', 'FLM - CLARO') | list %}
+                {% if proyectos_list | selectattr('nombre', 'in', ['FLM - ENTEL','FLM - INTEGRATEL','FLM - CLARO','FLM - PEXT']) | list %}
                 <a href="/seguimiento" class="sidebar-link {% if request.path.startswith('/seguimiento') %}active{% endif %}" data-nav="/seguimiento" title="Seguimiento">
                     <i class="fa-solid fa-satellite-dish"></i> <span class="sidebar-link-text">Seguimiento</span>
                 </a>

@@ -137,3 +137,23 @@ def test_cuadrilla_junta_titular_y_junior_y_actividad_por_dia():
     act = {a['nombre']: a for a in d['actividad']}
     assert act['JUAN CARLOS PEREZ DIAZ']['dias'] == {'2026-11-29': 1, '2026-11-30': 1}
     assert act['PEDRO JUNIOR SOTO']['dias'] == {} and len(d['dias']) == 90 and d['dias'][-1] == '2026-11-30'
+
+
+def test_otros_proyectos_usan_sus_columnas(app, auth_client):
+    dataper = [{'DOCUMENTO': '777', 'TECNICO': 'ANA PEXT ROJAS', 'CARGO': 'TÉCNICO ESPECIALISTA', 'PROYECTO': 'FLM - PEXT', 'ESTADO': 'ACTIVO'},
+               {'DOCUMENTO': '888', 'TECNICO': 'LUIS ENTEL VEGA', 'CARGO': 'TÉCNICO JUNIOR', 'PROYECTO': 'FLM - ENTEL', 'ESTADO': 'ACTIVO'}]
+    pext = [{'Número de WO': 'WO-1', 'Nombre de personal FLM asignado': 'ANA PEXT ROJAS', 'Estado de la tarea (WO State)': 'inprocess',
+             '_fecha_dispatched': h(30), 'Departamento': 'lima', 'Nombre de Site': 'SITE P', 'Estado suspendido': 'YES', 'Alarma': 'Fibra cortada'},
+            {'Número de WO': 'WO-2', 'Nombre de personal FLM asignado': 'ANA PEXT ROJAS', 'Estado de la tarea (WO State)': 'closed',
+             'Fecha de creación (WO Creation date)': h(10), 'Fecha y hora de WO a estado complete': h(2), 'Departamento': 'lima'}]
+    d = indicadores(pext, dataper, 'FLM - PEXT', ahora=AHORA)
+    ana = d['filas'][0]
+    assert ana['ticket'] == 'WO-1' and ana['zona'] == 'Lima' and ana['suspendido'] is True and ana['alerta'] == '+24 h' and ana['hoy'] == 1
+    assert d['backlog']['Lima']['EN PAUSA'][0]['site'] == 'SITE P'
+    entel = [{'Task ID(create)': 'T-1', 'assign_to_fme': 'LUIS ENTEL VEGA', 'Ticket Status': 'Completed', 'dispatch_time': h(8),
+              'SubmitTime(complete)': h(1), 'fm_office': 'TRUJILLO_REGIÓN NORTE', 'Site Name(create)': 'SITE E'}]
+    d = indicadores(entel, dataper, 'FLM - ENTEL', ahora=AHORA)
+    luis = d['filas'][0]
+    assert luis['estado'] == 'Disponible' and luis['hoy'] == 1 and luis['zona'] == 'Trujillo Region Norte'
+    # La página acepta el proyecto en la URL.
+    assert auth_client.get('/seguimiento?p=pext').status_code == 200
