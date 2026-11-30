@@ -73,10 +73,24 @@ def _catalogo(config):
     return catalogo
 
 
+ROLES_SOLICITAR = ('zeno', 'suport')  # además de los depositantes, pueden agregar solicitudes
+
+
+def _puede_solicitar(uid=None):
+    """Depositante de Caja Chica, o usuario zeno / suport."""
+    uid = session.get('user_id') if uid is None else uid
+    if not uid:
+        return False
+    if uid in cc.depositantes():
+        return True
+    usuario = db.session.get(Usuario, uid)
+    return bool(usuario) and str(usuario.rol or '').strip().lower() in ROLES_SOLICITAR
+
+
 def _asignado():
     """Asignado de Caja Chica que entró a pedir desde Nucleus (no usa DNI: se identifica con su usuario)."""
     uid = session.get('cc_asignado')
-    if not uid or session.get('user_id') != uid or uid not in cc.depositantes():
+    if not uid or session.get('user_id') != uid or not _puede_solicitar(uid):
         return None
     usuario = db.session.get(Usuario, uid)
     if not usuario:
@@ -136,8 +150,8 @@ def portal():
 @bp.get('/caja-chica/solicitar')
 @login_required
 def solicitar_asignado():
-    """Botón + de la web (y del móvil): el asignado de Caja Chica abre el mismo formulario del técnico."""
-    if session.get('user_id') not in cc.depositantes():
+    """Botón + de la web (y del móvil): el asignado de Caja Chica (o zeno / suport) abre el formulario del técnico."""
+    if not _puede_solicitar():
         abort(403)
     session['cc_asignado'] = session['user_id']
     if request.args.get('ver') == 'mis':
@@ -439,7 +453,7 @@ def gestion_cotizacion_cliente():
 @login_required
 def gestion():
     alcance = _alcance()
-    es_asignado = session.get('user_id') in cc.depositantes()
+    es_asignado = _puede_solicitar()  # muestra el botón + para agregar solicitudes
     return render_template('caja_chica.html',
                            csrf=csrf(), es_asignado=es_asignado,
                            catalogo=_catalogo(_config_catalogo()[1]), bancos=BANCOS,
@@ -482,7 +496,7 @@ def gestion_movil():
     if rol in ('demo', 'contrata') or (session.get('user_id') not in cc.depositantes() and rol not in ROLES_TODO):
         abort(403)
     return render_template('caja_chica_movil.html', usuario=session.get('username') or '',
-                           es_asignado=session.get('user_id') in cc.depositantes())
+                           es_asignado=_puede_solicitar())
 
 
 @bp.route('/caja-chica/catalogo', methods=['GET', 'POST'])
