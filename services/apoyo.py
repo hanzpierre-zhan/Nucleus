@@ -282,11 +282,15 @@ def onedrive_eliminar(key, tipo, indice):
     return ok
 
 
-def _evidencia_aprobacion_bloquea(pid, key):
-    """El rol Contrata no puede subir/quitar evidencia en WOs (PEXT/FLM) ya enviados a aprobación."""
-    from services.sustento import bloqueado, registro_evidencia
+def _evidencia_aprobacion_bloquea(pid, key, cot_id=None):
+    """El rol Contrata no puede subir/quitar evidencia en WOs (PEXT/FLM) ya enviados a aprobación.
+
+    `cot_id` permite consultar desde una cotización: la marca de aprobación de
+    otra cotización no bloquea esta ficha (cada una sustenta sus propios ítems).
+    """
+    from services.sustento import bloqueado, bloqueado_para_cot, registro_evidencia
     registro=registro_evidencia(pid,str(key or ''))
-    if registro and bloqueado(json.loads(registro.data_json or '{}')):
+    if registro and bloqueado_para_cot(json.loads(registro.data_json or '{}'), cot_id):
         return True
     if registro and hasattr(registro,'cot') and bloqueado(json.loads(registro.cot.data_json or '{}')):
         return True

@@ -1280,6 +1280,8 @@
     const evid = el('section', 'cc-ficha');
     const h4 = el('h4', 'cc-ficha-titulo'); h4.append(icono('fa-list-check'), el('span', null, 'Evidencia de los ítems (' + (j.items || []).length + ')')); evid.append(h4);
     if (!editable && (puedeGestionar && (tab === 'sustentar' || enAtendido))) evid.append(avisoBloqueo(bloqueo));
+    else if (editable && bloqueo.motivo === 'otra_cotizacion') evid.append(el('p', 'cc-nota',
+      'Este WO también figura aprobado en la cotización ' + (bloqueo.cotizacion || 'de otra cotización') + '. Esta ficha se sustenta por separado.'));
     if (!(j.items || []).length) evid.append(el('p', 'cc-nota', 'La cotización no tiene ítems. Agrégalos al generar la cotización.'));
     const fotosItems = manual.item_photos || {}, detalles = manual.item_details || {}, lecturas = [];
     for (const item of (j.items || [])) {

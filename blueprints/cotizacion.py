@@ -38,7 +38,7 @@ from services import (
     _obtener_registro_cotizacion,
     _cotizacion_registro_pdf_response,
 )
-from services.sustento import bloqueado, efectivos, CAMPOS
+from services.sustento import bloqueado, bloqueado_para_cot, efectivos, CAMPOS
 
 
 bp = Blueprint('cotizacion', __name__)
@@ -1616,7 +1616,7 @@ def _leer_evidencia_wo(fila, datos=None):
     return fotos, bit
 
 
-def _motivo_bloqueo_sustento(cot_data, registro):
+def _motivo_bloqueo_sustento(cot_data, registro, cot_id=None):
     """Explica por qué la ficha de sustento se abre en solo lectura.
 
     Sin este detalle la pantalla no muestra el botón de subir fotos y el usuario
@@ -1640,7 +1640,8 @@ def _motivo_bloqueo_sustento(cot_data, registro):
             clave = otra.key_value if otra else ''
         except (TypeError, ValueError):
             pass
-        return {'motivo': 'otra_cotizacion', 'cotizacion': clave}
+        motivo = 'aprobado' if cot_id is not None and str(aprobado_cot) == str(cot_id) else 'otra_cotizacion'
+        return {'motivo': motivo, 'cotizacion': clave}
     if (str(detalle.get('_ENVIADO_APROBACION') or '').strip() == '1'
             and str(session.get('rol') or '').strip().lower() == 'contrata'):
         return {'motivo': 'enviado_aprobacion', 'cotizacion': ''}
@@ -1734,7 +1735,7 @@ def api_cotizacion_sustento():
         n = sum(len(v) for v in fotos.values())
         total += n
         try:
-            bloqueado = bool(_evidencia_aprobacion_bloquea(p.id, wf.key_value))
+            bloqueado = bool(_evidencia_aprobacion_bloquea(p.id, wf.key_value, fila.id))
         except Exception:
             bloqueado = False
         try:
@@ -1751,7 +1752,7 @@ def api_cotizacion_sustento():
             fotos_ubicacion = int(bool(manual.get('location_picture')))
             total += sum(sum(bool(u) for u in arr) for arr in fotos.values()) + fotos_items + fotos_ubicacion - n
             bloqueado = bloqueado or str(d.get('_SUSTENTO_APROBADO') or '') == '1'
-            bloqueo = _motivo_bloqueo_sustento(d, wf)
+            bloqueo = _motivo_bloqueo_sustento(d, wf, fila.id)
         except Exception:
             current_app.logger.exception('No se pudo leer el sustento de %s, WO %s', key, wo)
             return jsonify(error='No se pudo cargar el sustento completo. No se modificó ningún dato; vuelve a intentarlo.'),503
@@ -1801,7 +1802,7 @@ def _guardar_sustento(datos, finalizar=False):
     from services.cotizacion_ficha import usa_ficha
     if manual is not None and not usa_ficha(d,proyecto.nombre):return jsonify(error='FLM - PEXT conserva el formulario de sustento anterior.'),400
     actual=json.loads(fila.data_json or '{}')
-    if bloqueado(actual) or _evidencia_aprobacion_bloquea(proyecto.id,fila.key_value):return jsonify({'error':'El sustento de este WO ya fue aprobado o está bloqueado para tu rol.'}),403
+    if bloqueado_para_cot(actual, cot.id) or _evidencia_aprobacion_bloquea(proyecto.id,fila.key_value,cot.id):return jsonify({'error':'El sustento de este WO ya fue aprobado o está bloqueado para tu rol.'}),403
     nuevo=efectivos(d,actual,len(claves)==1)
     cambios=datos.get('evidencia') or {}
     if not isinstance(cambios,dict) or set(cambios)-set(CAMPOS):
@@ -1909,7 +1910,7 @@ def sustento_ubicacion_subir(item=False):
     origen,registro=_resolver_sustento_cot(cot,wo,d)
     from services.cotizacion_ficha import usa_ficha
     if not usa_ficha(d,origen.nombre):return jsonify(error='FLM - PEXT conserva el formulario de sustento anterior.'),400
-    if bloqueado(json.loads(registro.data_json or '{}')) or _evidencia_aprobacion_bloquea(origen.id,registro.key_value):return jsonify(error='El sustento está aprobado o bloqueado.'),403
+    if bloqueado_para_cot(json.loads(registro.data_json or '{}'), cot.id) or _evidencia_aprobacion_bloquea(origen.id,registro.key_value,cot.id):return jsonify(error='El sustento está aprobado o bloqueado.'),403
     item_key=request.form.get('item_key','')
     photo_index=None
     phase=request.form.get('phase','before')
@@ -1971,7 +1972,7 @@ def sustento_foto_eliminar():
     if not origen:return jsonify(error='Primero registra este WO en el FLM correspondiente.'),409
     from services.cotizacion_ficha import usa_ficha
     if not usa_ficha(d,origen.nombre):return jsonify(error='FLM - PEXT conserva el formulario de sustento anterior.'),400
-    if bloqueado(json.loads(registro.data_json or '{}')) or _evidencia_aprobacion_bloquea(origen.id,registro.key_value):return jsonify(error='El sustento está aprobado o bloqueado.'),403
+    if bloqueado_para_cot(json.loads(registro.data_json or '{}'), cot.id) or _evidencia_aprobacion_bloquea(origen.id,registro.key_value,cot.id):return jsonify(error='El sustento está aprobado o bloqueado.'),403
     item_key=str(datos.get('item_key') or '').strip()
     url=str(datos.get('url') or '').strip()
     ficha=d.get('_SUSTENTO_FICHAS',{}).get(wo.casefold(),{})

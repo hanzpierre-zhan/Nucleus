@@ -66,19 +66,34 @@ def test_bloqueo_explica_motivo_y_admin_repone_en_sustentar(app, auth_client, ca
     assert g['sustento_aprobado'] is False and not g['wos'][0]['bloqueado']
 
 
-def test_otra_cotizacion_aprobada_se_identifica(app, auth_client, caso):
-    """Un WO aprobado por otra cotización dice cuál lo bloquea."""
+def test_otra_cotizacion_aprobada_no_bloquea_mis_fotos(app, auth_client, caso):
+    """Un WO aprobado en otra cotización se puede sustentar aparte."""
+    from test_sustento_por_wo import foto
+    from test_sustento_flujo_completo import ITEMS
     _aprobar(app, auth_client, caso, 'WO-SUST-1')
-    otra = NucleusData(proyecto_id=caso['cot'], key_value='COT-SUST-B',
-                       data_json=json.dumps({'CLIENTE': 'CLARO', 'ESTADO COTIZACION': 'Aprobado', 'NUMERO WO': 'WO-SUST-1'}))
     with app.app_context():
+        otra = NucleusData(proyecto_id=caso['cot'], key_value='COT-SUST-B',
+                           data_json=json.dumps({'CLIENTE': 'CLARO', 'ESTADO COTIZACION': 'Aprobado',
+                                                 'NUMERO WO': 'WO-SUST-1', 'ITEMS_JSON': ITEMS}))
         db.session.add(otra); db.session.commit(); otra_id = otra.id
     try:
         auth_client.get('/switch_project/%s' % caso['cot'])
         g = auth_client.get('/api/cotizacion/sustento?key=COT-SUST-B').json
-        assert g['wos'][0]['bloqueado'] is True
+        assert g['wos'][0]['bloqueado'] is False
         assert g['wos'][0]['bloqueo'] == {'motivo': 'otra_cotizacion', 'cotizacion': 'COT-SUST-TEST'}
+        item = g['items'][0]['key']
+        r = auth_client.post('/api/cotizacion/sustento/item-foto', data={'key': 'COT-SUST-B', 'wo': 'WO-SUST-1',
+                             'item_key': item, 'phase': 'before', 'foto': (foto(), 'b.png')})
+        assert r.status_code == 200, r.json
+        assert len(r.json['photos']) == 1
+        r = auth_client.post('/api/cotizacion/sustento/wo', json={'key': 'COT-SUST-B', 'wo': 'WO-SUST-1',
+                             'evidencia': {'_BITACORA_INICIO': 'Texto de la 539'}})
+        assert r.status_code == 200, r.json
+        # La cotización que aprobó el WO sigue aprobada y bloqueada.
+        aprobada = auth_client.get('/api/cotizacion/sustento?key=COT-SUST-TEST').json
+        assert aprobada['sustento_aprobado'] is True and aprobada['wos'][0]['bloqueado'] is True
     finally:
         with app.app_context():
             db.session.delete(db.session.get(NucleusData, otra_id)); db.session.commit()
+
 

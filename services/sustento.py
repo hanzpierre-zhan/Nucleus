@@ -68,6 +68,21 @@ def registro_evidencia(pid,key):
 def bloqueado(datos):
     return any(str(datos.get(c) or '').strip() not in ('','0') for c in MARCAS)
 
+
+def bloqueado_para_cot(datos, cot_id=None):
+    """Bloqueo del WO visto desde una cotización concreta.
+
+    `_SUSTENTO_APROBADO` es la aprobación del propio WO (FLM) y bloquea siempre.
+    `_SUSTENTO_APROBADO_COT` dice qué cotización aprobó: solo bloquea a esa
+    cotización, no a otra que reutiliza el mismo WO para un servicio distinto.
+    """
+    if str(datos.get('_SUSTENTO_APROBADO') or '').strip() not in ('', '0'):
+        return True
+    marca = str(datos.get('_SUSTENTO_APROBADO_COT') or '').strip()
+    if not marca:
+        return False
+    return cot_id is None or str(marca) == str(cot_id)
+
 def cambio_bloqueado(datos,cambios):
     if any(k in cambios for k in ('_SUSTENTOS_ADICIONALES','_SUSTENTO_FICHAS','_SUSTENTO_ORIGENES','_SUSTENTO_MANUAL')):return True
     if any(c in cambios for c in MARCAS): return True
