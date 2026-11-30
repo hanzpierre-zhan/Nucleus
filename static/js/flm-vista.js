@@ -224,7 +224,9 @@
     });
   }
   const coincideFotos = fila => !fotos || tieneFotos(fila) === (fotos === 'con');
-  try { grupo = localStorage.getItem('fv-grupo') || ''; tipo = localStorage.getItem('fv-tipo') || ''; } catch (_) {}
+  // El tipo (CM / PM / PLM) se recuerda por proyecto: elegir PLM en Claro no debe vaciar Entel.
+  const claveTipo = 'fv-tipo:' + (document.querySelector('main.vista-flm')?.dataset.proyecto || '');
+  try { grupo = localStorage.getItem('fv-grupo') || ''; tipo = localStorage.getItem(claveTipo) || ''; } catch (_) {}
   // Tipo de ticket: Task Type (CM, PM o PLM); si no lo trae, el prefijo del N.º de ticket (CM-…, PM-…, PLM-…).
   const tipoDe = f => {
     const t = String(f['Task Type'] || '').trim().toUpperCase();
@@ -245,7 +247,7 @@
     const b = el('button', 'sla-tipo' + (tipo === t ? ' activo' : ''), t || 'Todos'); b.type = 'button'; b.dataset.tipo = t;
     b.setAttribute('aria-pressed', String(tipo === t));
     b.addEventListener('click', () => {
-      tipo = t; try { localStorage.setItem('fv-tipo', tipo); } catch (_) {}
+      tipo = t; try { localStorage.setItem(claveTipo, tipo); } catch (_) {}
       tipos.querySelectorAll('.sla-tipo').forEach(x => { x.classList.toggle('activo', x.dataset.tipo === tipo); x.setAttribute('aria-pressed', String(x.dataset.tipo === tipo)); });
       aplicar();
     });
