@@ -1,28 +1,68 @@
 {% extends 'base.html' %}
 {% block title %}Seguimiento · {{ dashboard.proyecto }}{% endblock %}
 {% block content %}
-{# Seguimiento: quién está sin ticket y qué ticket lleva demasiado tiempo. Reglas en services/operaciones.py. #}
+{# Seguimiento: cuadrillas (ticket actual y backlog por zona) y actividad por día de cada técnico. Reglas en services/operaciones.py. #}
 <link rel="stylesheet" href="/static/css/dashboard-integratel.css?v=7">
 <link rel="stylesheet" href="/static/css/analytics-comun.css?v=9">
-<link rel="stylesheet" href="/static/css/operaciones.css?v=1">
+<link rel="stylesheet" href="/static/css/operaciones.css?v=4">
 <section class="di-page op-page">
-<header class="dash-header dashboard-header">
-  <div class="dash-heading dashboard-title-line"><h1>Seguimiento</h1><span>Técnicos sin ticket y tickets abiertos demasiado tiempo</span></div>
-<div class="op-filtros">
-  <nav class="op-proyectos" aria-label="Proyecto">
-    <span class="op-proy activo" aria-current="true">Claro</span>
-    <span class="op-proy" title="Próximamente">Entel</span><span class="op-proy" title="Próximamente">Integratel</span><span class="op-proy" title="Próximamente">PEXT</span>
-  </nav>
-  <label class="op-campo"><span>Zona</span><select id="op-zona"><option value="">Todas</option></select></label>
-  <input type="search" id="op-buscar" placeholder="Técnico, ticket o site" aria-label="Buscar técnico, ticket o site">
-  <button type="button" class="op-toggle" id="op-solo-alertas" aria-pressed="false"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Solo alertas</button>
-  <button type="button" class="op-toggle" id="op-quitar-fuera" aria-pressed="false"><i class="fa-solid fa-user-slash" aria-hidden="true"></i> Quitar los que no están en Dataper</button>
-  <span class="op-corte">{% if ultima_import %}<i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Última importación: <strong>{{ ultima_import.texto }}</strong> · {% endif %}Calculado: {{ dashboard.corte }}</span>
-</div>
+<header class="op-cabecera">
+  <div class="op-titulo">
+    <h1>Seguimiento</h1>
+    <nav class="op-vistas" role="tablist" aria-label="Vista">
+      <button type="button" role="tab" class="op-vista" data-vista="cuadrillas" aria-selected="true"><i class="fa-solid fa-people-group" aria-hidden="true"></i> Cuadrillas</button>
+      <button type="button" role="tab" class="op-vista" data-vista="actividad" aria-selected="false"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> Actividad</button>
+    </nav>
+    <nav class="op-proyectos" aria-label="Proyecto">
+      <span class="op-proy activo" aria-current="true">Claro</span>
+      <span class="op-proy" title="Próximamente">Entel</span><span class="op-proy" title="Próximamente">Integratel</span><span class="op-proy" title="Próximamente">PEXT</span>
+    </nav>
+    <span class="op-corte">{% if ultima_import %}<i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Última importación: <strong>{{ ultima_import.texto }}</strong> · {% endif %}Calculado {{ dashboard.corte }}</span>
+  </div>
+  <div class="op-filtros" role="group" aria-label="Filtros">
+    <label class="op-campo"><span>Zona</span><select id="op-zona"><option value="">Todas</option></select></label>
+    <label class="op-campo"><span>Cargo</span><select id="op-cargo"><option value="">Todos</option></select></label>
+    <label class="op-campo op-solo-actividad"><span>Desde</span><input type="date" id="op-desde"></label>
+    <label class="op-campo op-solo-actividad"><span>Hasta</span><input type="date" id="op-hasta"></label>
+    <div class="op-rapidos op-solo-actividad" role="group" aria-label="Rango rápido">
+      <button type="button" data-rango="7">7 d</button><button type="button" data-rango="15">15 d</button><button type="button" data-rango="30">30 d</button><button type="button" data-rango="mes">Este mes</button>
+    </div>
+    <label class="op-campo op-buscar"><span>Buscar</span><input type="search" id="op-buscar" placeholder="Técnico, ticket o site"></label>
+    <button type="button" class="op-toggle op-solo-cuadrillas" id="op-solo-alertas" aria-pressed="false"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Solo alertas</button>
+    <button type="button" class="op-toggle op-solo-actividad" id="op-solo-sa" aria-pressed="false"><i class="fa-solid fa-user-clock" aria-hidden="true"></i> Solo con días SA</button>
+    <button type="button" class="op-toggle" id="op-quitar-fuera" aria-pressed="false"><i class="fa-solid fa-user-slash" aria-hidden="true"></i> Sin los que no están en Dataper</button>
+    <button type="button" class="op-limpiar" id="op-limpiar"><i class="fa-solid fa-filter-circle-xmark" aria-hidden="true"></i> Limpiar</button>
+  </div>
 </header>
 
-<div class="op-kpis" id="op-kpis"></div>
-<div class="op-graficos" id="op-graficos"></div>
+<div id="op-vista-cuadrillas">
+  <div class="op-graficos">
+    <article class="op-card op-grafico"><h2>Técnicos por supervisor</h2><div class="op-canvas"><canvas id="op-g-supervisor" role="img" aria-label="Técnicos por supervisor"></canvas></div></article>
+    <article class="op-card op-grafico"><h2>Técnicos por cargo</h2><div class="op-canvas"><canvas id="op-g-cargo" role="img" aria-label="Técnicos por cargo"></canvas></div></article>
+    <article class="op-card op-grafico"><h2>Backlog por estado</h2><div class="op-canvas"><canvas id="op-g-estado" role="img" aria-label="Backlog por estado"></canvas></div></article>
+    <article class="op-card op-grafico"><h2>Antigüedad del backlog</h2><div class="op-canvas"><canvas id="op-g-antiguedad" role="img" aria-label="Antigüedad del backlog"></canvas></div></article>
+    <article class="op-card op-grafico"><h2>Backlog por zona</h2><div class="op-canvas"><canvas id="op-g-zona" role="img" aria-label="Backlog por zona"></canvas></div></article>
+  </div>
+  <article class="op-card op-tabla-card">
+    <div class="op-tabla-scroll"><table class="op-tabla">
+      <thead><tr><th scope="col">Zona</th><th scope="col">Técnicos</th><th scope="col">Estatus</th><th scope="col">Ticket ID</th>
+        <th scope="col" class="op-c">Site 06:00–09:00</th><th scope="col" class="op-c op-ahora">Site {{ dashboard.hora }}</th>
+        <th scope="col">Alarma</th><th scope="col">Backlog por estado</th></tr></thead>
+      <tbody id="op-filas"></tbody>
+    </table></div>
+    <p class="op-nota"><span class="op-marca op-marca-24" aria-hidden="true">★</span> más de 24 h · <span class="op-marca op-marca-48" aria-hidden="true">●</span> más de 48 h abierto ·
+      Tiempo: ámbar ≥ {{ dashboard.umbral.lento }} h, rojo ≥ {{ dashboard.umbral.limite }} h desde el despacho · La pareja titular / junior es la de la asistencia de cuadrilla de hoy.</p>
+  </article>
+</div>
+
+<div id="op-vista-actividad" hidden>
+  <div class="op-kpis" id="op-act-kpis"></div>
+  <article class="op-card op-tabla-card">
+    <div class="op-tabla-scroll op-act-scroll"><table class="op-actividad" id="op-actividad"></table></div>
+    <p class="op-nota">Cada número son los tickets que el técnico cerró ese día (más oscuro, más tickets). <b class="op-sa-txt">SA</b> = sin actividad ese día.
+      En blanco: días antes de su primer ticket registrado. Datos de los últimos {{ dashboard.dias|length }} días.</p>
+  </article>
+</div>
 
 <article class="op-card op-mapeo" id="op-mapeo" {% if not dashboard.sin_cruzar and not dashboard.mapeados and not dashboard.ocultos %}hidden{% endif %}>
   <header><div><h2><i class="fa-solid fa-link" aria-hidden="true"></i> Técnicos de los tickets que no están en Dataper <span class="op-num" id="op-mapeo-n">{{ dashboard.sin_cruzar|length }}</span></h2>
@@ -30,17 +70,8 @@
     <button type="button" class="op-redondo" id="op-mapeo-plegar" aria-expanded="true" title="Mostrar u ocultar" aria-label="Mostrar u ocultar el mapeo"><i class="fa-solid fa-chevron-up" aria-hidden="true"></i></button></header>
   <div class="op-mapeo-cuerpo" id="op-mapeo-cuerpo"></div>
 </article>
-
-<article class="op-card">
-  <div class="op-tabla-scroll"><table class="op-tabla">
-    <thead><tr><th scope="col">Zona</th><th scope="col">Técnico</th><th scope="col">Cargo</th><th scope="col">Estado</th><th scope="col">Ticket actual / site</th>
-      <th scope="col">Tiempo</th><th scope="col">Abiertos</th><th scope="col">Hoy</th><th scope="col">Alerta</th></tr></thead>
-    <tbody id="op-filas"></tbody>
-  </table></div>
-  <p class="op-nota">Rojo: requiere acción · Ámbar: vigilar. Lento = ticket abierto ≥ {{ dashboard.umbral.lento }} h · +24 h = ticket abierto ≥ {{ dashboard.umbral.limite }} h · Sin trabajo = sin ticket abierto. El tiempo cuenta desde el despacho; si el ticket está suspendido se indica.</p>
-</article>
 </section>
 <datalist id="op-personas">{% for p in dashboard.personas %}<option value="{{ p.nombre }} · {{ p.documento }}">{{ p.cargo }}{{ ' · ' ~ p.proyecto if p.proyecto }}</option>{% endfor %}</datalist>
 <script id="op-data" type="application/json">{{ dashboard|tojson }}</script>
-<script src="/static/js/operaciones.js?v=2" data-csrf="{{ csrf }}"></script>
+<script src="/static/js/operaciones.js?v=5" data-csrf="{{ csrf }}"></script>
 {% endblock %}

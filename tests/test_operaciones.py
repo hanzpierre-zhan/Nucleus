@@ -48,7 +48,7 @@ def test_alertas_y_cruce_por_palabras():
     ana = filas['222']
     assert ana['estado'] == 'En ruta' and ana['alerta'] == 'Lento' and ana['zona'] == 'Ica'
     luis = filas['333']
-    assert luis['estado'] == 'Sin ticket' and luis['alerta'] == 'Sin trabajo' and luis['libre'] == '1 d 2 h' and luis['hoy'] == 0
+    assert luis['estado'] == 'Disponible' and luis['alerta'] == 'Sin trabajo' and luis['libre'] == '1 d 2 h' and luis['hoy'] == 0
     externo = filas['EXTERNO DESCONOCIDO']
     assert externo['en_dataper'] is False and d['sin_cruzar'] == ['EXTERNO DESCONOCIDO']
     # Primero las alertas más graves dentro de cada zona.
@@ -121,3 +121,19 @@ def test_dashboard_claro_zona_supervisor_hijo_y_recover():
     assert d['detalle_claro'] is True and d['plantilla'] == 1
     # Otros proyectos no cambian.
     assert 'zona' not in dor([dict(tickets[0], **{'Task Id': 'CM-A', 'Fm Office': 'X'})], 'INTEGRATEL')['rows'][0]
+
+
+def test_cuadrilla_junta_titular_y_junior_y_actividad_por_dia():
+    dataper = DATAPER + [{'DOCUMENTO': '666', 'TECNICO': 'PEDRO JUNIOR SOTO', 'PRIMER NOMBRE': 'PEDRO', 'APELLIDO PATERNO': 'SOTO',
+                          'CARGO': 'TÉCNICO JUNIOR', 'PROYECTO': 'FLM - CLARO', 'ESTADO': 'ACTIVO'}]
+    tickets = [ticket('CM-1', 'JUAN CARLOS PEREZ DIAZ', 'inprocess', h(3), **{'Arrive Time': h(2), 'Platform Affected': 'RADIO'}),
+               ticket('CM-2', 'JUAN CARLOS PEREZ DIAZ', 'completed', h(30), h(26)),
+               ticket('CM-3', 'JUAN CARLOS PEREZ DIAZ', 'completed', h(10), h(5))]
+    d = indicadores(tickets, dataper, ahora=AHORA, cuadrillas=[{'documento': '111', 'junior_documento': '666', 'junior_nombre': 'PEDRO JUNIOR SOTO'}])
+    juan = next(f for f in d['filas'] if f['documento'] == '111')
+    assert juan['acompanante'] == 'Pedro Soto' and juan['plataforma'] == 'RADIO' and juan['site_inicio'] == 'SITE CM-3'  # primer ticket del día
+    assert not any(f['documento'] == '666' for f in d['filas'])  # el junior va en la fila de su titular
+    assert d['backlog']['Lima Oeste']['EN ATENCIÓN'][0]['site'] == 'SITE CM-1'
+    act = {a['nombre']: a for a in d['actividad']}
+    assert act['JUAN CARLOS PEREZ DIAZ']['dias'] == {'2026-11-29': 1, '2026-11-30': 1}
+    assert act['PEDRO JUNIOR SOTO']['dias'] == {} and len(d['dias']) == 90 and d['dias'][-1] == '2026-11-30'

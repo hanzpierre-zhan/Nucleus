@@ -74,7 +74,11 @@ def tablero():
     dataper = Proyecto.query.filter_by(nombre='Dataper').first()
     cfg = _config(proy.id)
     mapeo = cargar_mapeo(cfg.valor if cfg else '')
-    datos = indicadores(_filas(proy.id, restricciones), _filas(dataper.id) if dataper else (), PROYECTO, mapeo)
+    from models import AsistenciaCuadrilla
+    from services.operaciones import ahora_peru
+    cuadrillas = [{'documento': c.documento, 'junior_documento': c.junior_documento, 'junior_nombre': c.junior_nombre}
+                  for c in AsistenciaCuadrilla.query.filter_by(fecha=ahora_peru().date(), proyecto=PROYECTO).all()]
+    datos = indicadores(_filas(proy.id, restricciones), _filas(dataper.id) if dataper else (), PROYECTO, mapeo, cuadrillas=cuadrillas)
     nombres = {p['documento']: p['nombre'] for p in datos['personas']}
     datos['mapeados'] = sorted(({'nombre': k, 'documento': v, 'persona': nombres.get(v, '')}
                                 for k, v in mapeo.items() if v != FUERA), key=lambda m: m['nombre'])

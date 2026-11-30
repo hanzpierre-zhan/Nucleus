@@ -10,10 +10,15 @@ Reglas:
 - Estado del ticket actual (el último despachado): Asignado, Aceptado, En ruta (Depart Time) o En sitio (Arrive Time).
 - Alertas: sin ticket abierto = Sin trabajo; ticket abierto ≥ 24 h = +24 h; ≥ 4 h = Lento.
 - Atendidos hoy: completed o closed con Complete Time de hoy (hora de Perú).
+- Cuadrilla: la pareja titular / junior sale de la asistencia de cuadrilla del día.
+- Site 06:00–09:00: el site del primer ticket que el técnico atendió hoy (llegada o despacho de hoy).
+- Backlog por estado (todos los abiertos de la zona): En cola (despachado sin aceptar), Aceptado,
+  En ruta (Depart Time), En atención (Arrive Time o inprocess) y En pausa (Suspend State = suspend).
 """
 import json
 import re
 import unicodedata
+from collections import Counter
 from datetime import datetime, timedelta
 
 ABIERTOS = ('dispatched', 'accepted', 'inprocess')
@@ -21,6 +26,7 @@ CERRADOS = ('completed', 'closed')
 HORAS_LENTO = 4
 HORAS_LIMITE = 24
 DIAS_RECIENTES = 30
+DIAS_ACTIVIDAD = 90  # la pestaña Actividad permite elegir fechas dentro de este rango
 FUERA = '__fuera__'  # mapeo: "no es personal nuestro", no se muestra
 
 
@@ -50,6 +56,22 @@ def ahora_peru():
 
 def es_tecnico(cargo):
     return 'TECNICO' in plano(cargo)
+
+
+def cargo_grupo(cargo, en_dataper=True):
+    """Cargo con un solo nombre por tipo (Dataper lo escribe con y sin tilde)."""
+    if not en_dataper:
+        return 'No figura en Dataper'
+    c = plano(cargo)
+    if 'SUPERVISOR' in c:
+        return 'Supervisor'
+    if 'JUNIOR' in c:
+        return 'Técnico junior'
+    if 'ESPECIALISTA' in c:
+        return 'Técnico especialista'
+    if 'TELECOMUNICACION' in c:
+        return 'Técnico de telecomunicaciones'
+    return c.capitalize() if c else 'Sin cargo'
 
 
 def zona(oficina):
@@ -109,8 +131,35 @@ def personas_dataper(filas):
             continue
         personas.append({'documento': documento, 'nombre': ' '.join(nombre.upper().split()), 'palabras': palabras(nombre),
                          'cargo': str(datos.get('CARGO') or '').strip(), 'proyecto': str(datos.get('PROYECTO') or '').strip(),
-                         'departamento': str(datos.get('DEPARTAMENTO') or '').strip().title()})
+                         'departamento': str(datos.get('DEPARTAMENTO') or '').strip().title(),
+                         'supervisor': ' '.join(str(datos.get('SUPERVISOR') or '').split()).title(),
+                         'contrata': ' '.join(str(datos.get('CONTRATA') or '').split()).upper(),
+                         'corto': nombre_corto(datos, nombre)})
     return personas
+
+
+def nombre_corto(datos, nombre):
+    """'FRANCIS ANDRES CUMPA DIAZ' → 'Francis A. Cumpa' (con las partes de Dataper; si faltan, el nombre tal cual)."""
+    primero = str(datos.get('PRIMER NOMBRE') or '').strip().title()
+    segundo = str(datos.get('SEGUNDO NOMBRE') or '').strip()
+    paterno = str(datos.get('APELLIDO PATERNO') or '').strip().title()
+    if primero and paterno:
+        return ' '.join(x for x in (primero, segundo[:1].upper() + '.' if segundo else '', paterno) if x)
+    return ' '.join(str(nombre).split()).title()
+
+
+def categoria_backlog(ticket):
+    estado = str(ticket.get('Task Status') or '').strip().lower()
+    if str(ticket.get('Suspend State') or '').strip().lower() == 'suspend':
+        return 'EN PAUSA'
+    if str(ticket.get('Arrive Time') or '').strip() or estado == 'inprocess':
+        return 'EN ATENCIÓN'
+    if str(ticket.get('Depart Time') or '').strip():
+        return 'EN RUTA'
+    return 'ACEPTADO' if estado == 'accepted' else 'EN COLA'
+
+
+CATEGORIAS_BACKLOG = ('EN COLA', 'ACEPTADO', 'EN RUTA', 'EN ATENCIÓN', 'EN PAUSA')
 
 
 def _duracion(horas):
@@ -133,15 +182,17 @@ def _estado(ticket):
     return 'Aceptado' if estado == 'accepted' else ('En sitio' if estado == 'inprocess' else 'Asignado')
 
 
-def indicadores(tickets, dataper, proyecto='FLM - CLARO', mapeo=None, ahora=None):
-    """Arma el tablero: una fila por técnico, alertas, resumen y nombres sin cruzar."""
+def indicadores(tickets, dataper, proyecto='FLM - CLARO', mapeo=None, ahora=None, cuadrillas=()):
+    """Arma el tablero: una fila por técnico (o cuadrilla), alertas, backlog por zona y nombres sin cruzar."""
     ahora = ahora or ahora_peru()
     hoy = ahora.date()
     desde = ahora - timedelta(days=DIAS_RECIENTES)
+    desde_actividad = datetime.combine(hoy - timedelta(days=DIAS_ACTIVIDAD - 1), datetime.min.time())
     personas = personas_dataper(dataper)
     cruce = Cruce(personas, mapeo)
 
     filas = {}  # documento o "?nombre" → fila
+    backlog = {}  # zona → estado → [sites]
 
     def fila_de(persona, nombre_ticket=''):
         clave = persona['documento'] if persona else '?' + plano(nombre_ticket)
@@ -152,7 +203,11 @@ def indicadores(tickets, dataper, proyecto='FLM - CLARO', mapeo=None, ahora=None
                 'cargo': persona['cargo'] if persona else '',
                 'en_dataper': bool(persona), 'nombre_ticket': '' if persona else plano(nombre_ticket),
                 'zona': '', '_zona_fecha': None, 'departamento': persona['departamento'] if persona else '',
-                'abiertos': [], 'hoy': 0, '_ultimo_cierre': None, 'recientes': 0,
+                'corto': persona['corto'] if persona else ' '.join(str(nombre_ticket).split()).title(),
+                'supervisor': (persona['supervisor'] if persona else '') or 'Sin supervisor',
+                'contrata': (persona['contrata'] if persona else '') or 'Sin contrata', 'acompanante': '',
+                'abiertos': [], 'hoy': 0, '_ultimo_cierre': None, 'recientes': 0, '_hoy': [],
+                '_dias': Counter(), '_oficinas': Counter(),
             }
         return filas[clave]
 
@@ -168,18 +223,34 @@ def indicadores(tickets, dataper, proyecto='FLM - CLARO', mapeo=None, ahora=None
         inicio = fecha(t.get('Dispatch Time')) or fecha(t.get('Create Time'))
         cierre = fecha(t.get('Complete Time')) if estado in CERRADOS else None
         abierto = estado in ABIERTOS
-        reciente = abierto or (inicio and inicio >= desde) or (cierre and cierre >= desde)
+        reciente = abierto or (inicio and inicio >= desde) or (cierre and cierre >= desde_actividad)
         if not reciente:
             continue
         persona, fuera = cruce.buscar(nombre)
         if fuera:
             continue
+        oficina = str(t.get('FM  Office Site') or t.get('FM Office Site') or '').strip()
+        site = str(t.get('Site Name') or t.get('Site ID') or '')
+        if abierto:
+            horas_t = (ahora - inicio).total_seconds() / 3600 if inicio else None
+            (backlog.setdefault(zona(oficina) or 'Sin zona', {}).setdefault(categoria_backlog(t), [])
+             .append({'site': site, 'ticket': str(t.get('Ticket Id') or ''), 'horas': horas_t}))
+        llegada = fecha(t.get('Arrive Time'))
+        for momento in (llegada, inicio):
+            if momento and momento.date() == hoy:
+                filas_hoy = (momento, site)
+                break
+        else:
+            filas_hoy = None
         if persona is None and not abierto and not (inicio and inicio >= desde):
             continue
         f = fila_de(persona, nombre)
         f['recientes'] += 1
+        if filas_hoy:
+            f['_hoy'].append(filas_hoy)
         cuando = inicio or cierre
-        oficina = str(t.get('FM  Office Site') or t.get('FM Office Site') or '').strip()
+        if oficina:
+            f['_oficinas'][oficina] += 1
         if oficina and cuando and (f['_zona_fecha'] is None or cuando > f['_zona_fecha']):
             f['zona'], f['_zona_fecha'] = zona(oficina), cuando
         if abierto:
@@ -187,28 +258,43 @@ def indicadores(tickets, dataper, proyecto='FLM - CLARO', mapeo=None, ahora=None
             f['abiertos'].append({'ticket': str(t.get('Ticket Id') or t.get('_key') or ''), 'site': str(t.get('Site Name') or t.get('Site ID') or ''),
                                   'tipo': str(t.get('Task Type') or ''), 'estado': _estado(t), 'horas': horas,
                                   'suspendido': str(t.get('Suspend State') or '').strip().lower() == 'suspend',
-                                  '_inicio': inicio})
+                                  'plataforma': str(t.get('Platform Affected') or '').strip(), '_inicio': inicio})
         if cierre:
+            if cierre >= desde_actividad:
+                f['_dias'][cierre.date().isoformat()] += 1
             if cierre.date() == hoy:
                 f['hoy'] += 1
             if f['_ultimo_cierre'] is None or cierre > f['_ultimo_cierre']:
                 f['_ultimo_cierre'] = cierre
 
+    # Actividad: cada persona por separado (sin juntar la cuadrilla), tickets cerrados por día.
+    actividad = []
+    for f in filas.values():
+        oficina = f['_oficinas'].most_common(1)[0][0] if f['_oficinas'] else ''
+        actividad.append({'nombre': f['nombre'], 'cargo': cargo_grupo(f['cargo'], f['en_dataper']), 'en_dataper': f['en_dataper'],
+                          'oficina': oficina.upper() or f['departamento'].upper() or 'SIN ZONA',
+                          'zona': zona(oficina) or f['departamento'] or 'Sin zona', 'dias': dict(f['_dias'])})
+    actividad.sort(key=lambda a: (a['zona'], a['nombre']))
+    dias = [(hoy - timedelta(days=n)).isoformat() for n in range(DIAS_ACTIVIDAD - 1, -1, -1)]
+
     resultado = []
     for f in filas.values():
+        f.pop('_dias'); f.pop('_oficinas')
         abiertos = sorted(f.pop('abiertos'), key=lambda a: a['_inicio'] or datetime.min, reverse=True)
         actual = abiertos[0] if abiertos else None
         horas_max = max((a['horas'] for a in abiertos if a['horas'] is not None), default=None)
         ultimo = f.pop('_ultimo_cierre')
         f.pop('_zona_fecha')
+        primeros = sorted(f.pop('_hoy'))
+        f['site_inicio'] = primeros[0][1] if primeros else ''
         f['zona'] = f['zona'] or f['departamento'] or 'Sin zona'
         if actual:
-            f.update(estado=actual['estado'], ticket=actual['ticket'], site=actual['site'], tipo=actual['tipo'],
+            f.update(estado=actual['estado'], ticket=actual['ticket'], site=actual['site'], tipo=actual['tipo'], plataforma=actual['plataforma'],
                      suspendido=actual['suspendido'], horas=actual['horas'], tiempo=_duracion(actual['horas']),
                      abiertos=len(abiertos), horas_max=horas_max, tiempo_max=_duracion(horas_max))
         else:
             libre = (ahora - ultimo).total_seconds() / 3600 if ultimo else None
-            f.update(estado='Sin ticket', ticket='', site='', tipo='', suspendido=False, horas=None, tiempo='',
+            f.update(estado='Disponible', ticket='', site='', tipo='', plataforma='', suspendido=False, horas=None, tiempo='',
                      abiertos=0, horas_max=None, tiempo_max='', libre=_duracion(libre) if libre is not None else '')
         if not actual:
             f['alerta'] = 'Sin trabajo'
@@ -219,7 +305,21 @@ def indicadores(tickets, dataper, proyecto='FLM - CLARO', mapeo=None, ahora=None
         else:
             f['alerta'] = ''
         f['ultimo_cierre'] = ultimo.strftime('%d/%m %H:%M') if ultimo else ''
+        f['cargo_grupo'] = cargo_grupo(f['cargo'], f['en_dataper'])
         resultado.append(f)
+
+    # Cuadrillas del día: el junior va en la misma fila que su titular (si el junior no tiene tickets propios).
+    por_doc = {f['documento']: f for f in resultado if f['documento']}
+    quitar = set()
+    for c in cuadrillas:
+        titular, junior = por_doc.get(str(c.get('documento') or '')), por_doc.get(str(c.get('junior_documento') or ''))
+        if titular and junior and junior is not titular and not junior['ticket']:
+            titular['acompanante'] = junior['corto']
+            titular['hoy'] += junior['hoy']
+            quitar.add(id(junior))
+        elif titular and not junior and c.get('junior_nombre'):
+            titular['acompanante'] = ' '.join(str(c['junior_nombre']).split()).title()
+    resultado = [f for f in resultado if id(f) not in quitar]
 
     prioridad = {'Sin trabajo': 0, '+24 h': 1, 'Lento': 2, '': 3}
     resultado.sort(key=lambda f: (f['zona'], prioridad[f['alerta']], -(f['horas_max'] or 0), f['nombre']))
@@ -234,6 +334,10 @@ def indicadores(tickets, dataper, proyecto='FLM - CLARO', mapeo=None, ahora=None
         'sin_cruzar': sin_cruzar,
         'personas': opciones,
         'umbral': {'lento': HORAS_LENTO, 'limite': HORAS_LIMITE},
+        'hora': ahora.strftime('%H:%M'),
+        'actividad': actividad, 'dias': dias,
+        'backlog': backlog,
+        'categorias': list(CATEGORIAS_BACKLOG),
     }
 
 

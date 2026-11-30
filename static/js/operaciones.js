@@ -1,4 +1,6 @@
-/* Seguimiento: tablero de técnicos (resumen, gráficos con su número fijo, tabla por zona y mapeo con Dataper). */
+/* Seguimiento: dos vistas con los mismos filtros (zona, cargo, búsqueda; fechas en Actividad).
+   - Cuadrillas: gráficos de resumen con su número fijo y tabla por zona con el ticket actual y el backlog de la zona.
+   - Actividad: tickets cerrados por técnico y por día (SA = sin actividad), como el control en Excel. */
 (() => {
   const D = JSON.parse(document.getElementById('op-data').textContent);
   const csrf = document.currentScript.dataset.csrf;
@@ -7,111 +9,234 @@
   const icono = nombre => { const i = el('i', 'fa-solid ' + nombre); i.setAttribute('aria-hidden', 'true'); return i; };
   const leer = (k, def) => { try { return localStorage.getItem(k) ?? def; } catch (_) { return def; } };
   const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
-
-  const ESTADOS = ['Sin ticket', 'Asignado', 'Aceptado', 'En ruta', 'En sitio'];
-  const CLASE_ESTADO = {'Sin ticket': 'rojo', 'Asignado': 'gris', 'Aceptado': 'azul', 'En ruta': 'azul', 'En sitio': 'verde'};
-  const CLASE_ALERTA = {'Sin trabajo': 'rojo', '+24 h': 'rojo', 'Lento': 'ambar'};
-  let soloAlertas = leer('op-solo-alertas', '0') === '1';
-  let quitarFuera = leer('op-quitar-fuera', '0') === '1';
-
-  // ── Filtros ──
-  const zonas = [...new Set(D.filas.map(f => f.zona))].sort((a, b) => a.localeCompare(b, 'es'));
-  zonas.forEach(z => $('op-zona').append(new Option(z, z)));
-  $('op-zona').value = leer('op-zona', '');
-  if (!zonas.includes($('op-zona').value)) $('op-zona').value = '';
-  const marcar = (b, v) => b.setAttribute('aria-pressed', String(v));
-  marcar($('op-solo-alertas'), soloAlertas); marcar($('op-quitar-fuera'), quitarFuera);
-  $('op-solo-alertas').addEventListener('click', () => { soloAlertas = !soloAlertas; guardar('op-solo-alertas', soloAlertas ? '1' : '0'); marcar($('op-solo-alertas'), soloAlertas); pintar(); });
-  $('op-quitar-fuera').addEventListener('click', () => { quitarFuera = !quitarFuera; guardar('op-quitar-fuera', quitarFuera ? '1' : '0'); marcar($('op-quitar-fuera'), quitarFuera); pintar(); });
-  $('op-zona').addEventListener('change', () => { guardar('op-zona', $('op-zona').value); pintar(); });
-  $('op-buscar').addEventListener('input', pintar);
-
-  const base = () => {
-    const zona = $('op-zona').value, q = $('op-buscar').value.trim().toUpperCase();
-    return D.filas.filter(f => (!zona || f.zona === zona) && (!quitarFuera || f.en_dataper)
-      && (!q || [f.nombre, f.ticket, f.site, f.cargo].join(' ').toUpperCase().includes(q)));
+  const num = (v, d = 0) => Number(v).toLocaleString('es-PE', {minimumFractionDigits: d, maximumFractionDigits: d});
+  const AZULES = ['#0b3c8c', '#1f5fbf', '#4a86d8', '#7fa9e6', '#a9c6ef', '#d0e0f7'];
+  const COLOR_ZONA = ['#f59e0b', '#2563eb', '#7c3aed', '#16a34a', '#db2777', '#0891b2', '#ea580c', '#64748b'];
+  const CLASE_ESTADO = {'EN COLA': 'ambar', 'ACEPTADO': 'azul', 'EN RUTA': 'azul', 'EN ATENCIÓN': 'verde', 'EN PAUSA': 'rojo'};
+  const DIA = ['Do', 'Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá'];
+  const MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Setiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  const fechaDe = d => new Date(d + 'T12:00:00');
+  const st = {
+    vista: leer('op-vista', 'cuadrillas') === 'actividad' ? 'actividad' : 'cuadrillas',
+    alertas: leer('op-solo-alertas', '0') === '1', sa: leer('op-solo-sa', '0') === '1', fuera: leer('op-quitar-fuera', '0') === '1',
   };
 
-  // ── Resumen ──
-  function kpis(filas) {
-    const n = filas.length, hoy = filas.reduce((t, f) => t + f.hoy, 0);
-    const cuenta = a => filas.filter(f => f.alerta === a).length;
-    const datos = [
-      ['Técnicos', n, ''], ['Sin trabajo', cuenta('Sin trabajo'), 'rojo'], ['Ticket +24 h', cuenta('+24 h'), 'rojo'],
-      ['Lento (≥ ' + D.umbral.lento + ' h)', cuenta('Lento'), 'ambar'], ['Atendidos hoy', hoy, 'verde'],
-      ['Promedio hoy por técnico', n ? (hoy / n).toFixed(1) : '0', ''],
-    ];
-    $('op-kpis').replaceChildren(...datos.map(([t, v, c]) => { const k = el('div', 'op-kpi ' + c); k.append(el('span', null, t), el('strong', null, String(v))); return k; }));
+  // ── Filtros (compartidos por las dos vistas) ──
+  const zonas = [...new Set([...D.filas.map(f => f.zona), ...D.actividad.map(a => a.zona), ...Object.keys(D.backlog || {})])].sort((a, b) => a.localeCompare(b, 'es'));
+  const cargos = [...new Set([...D.filas.map(f => f.cargo_grupo), ...D.actividad.map(a => a.cargo)])].filter(Boolean).sort((a, b) => a.localeCompare(b, 'es'));
+  const colorZona = z => COLOR_ZONA[Math.max(0, zonas.indexOf(z)) % COLOR_ZONA.length];
+  zonas.forEach(z => $('op-zona').add(new Option(z, z)));
+  cargos.forEach(c => $('op-cargo').add(new Option(c, c)));
+  const restaurar = (id, lista) => { const v = leer(id, ''); $(id).value = lista.includes(v) ? v : ''; };
+  restaurar('op-zona', zonas); restaurar('op-cargo', cargos);
+  const primerDia = D.dias[0], ultimoDia = D.dias[D.dias.length - 1];
+  const sumar = (d, n) => { const f = fechaDe(d); f.setDate(f.getDate() + n); return f.toISOString().slice(0, 10); };
+  for (const id of ['op-desde', 'op-hasta']) { $(id).min = primerDia; $(id).max = ultimoDia; }
+  function rango(n) {
+    $('op-hasta').value = ultimoDia;
+    $('op-desde').value = n === 'mes' ? ultimoDia.slice(0, 8) + '01' : sumar(ultimoDia, -(Number(n) - 1));
+    if ($('op-desde').value < primerDia) $('op-desde').value = primerDia;
   }
+  rango(30);
+  const marcar = (id, v) => $(id).setAttribute('aria-pressed', String(v));
+  marcar('op-solo-alertas', st.alertas); marcar('op-solo-sa', st.sa); marcar('op-quitar-fuera', st.fuera);
+  const alternar = (id, clave, guardado) => $(id).addEventListener('click', () => { st[clave] = !st[clave]; guardar(guardado, st[clave] ? '1' : '0'); marcar(id, st[clave]); pintarTodo(); });
+  alternar('op-solo-alertas', 'alertas', 'op-solo-alertas'); alternar('op-solo-sa', 'sa', 'op-solo-sa'); alternar('op-quitar-fuera', 'fuera', 'op-quitar-fuera');
+  $('op-zona').addEventListener('change', () => { guardar('op-zona', $('op-zona').value); pintarTodo(); });
+  $('op-cargo').addEventListener('change', () => { guardar('op-cargo', $('op-cargo').value); pintarTodo(); });
+  $('op-buscar').addEventListener('input', pintarTodo);
+  ['op-desde', 'op-hasta'].forEach(id => $(id).addEventListener('change', () => {
+    if ($('op-desde').value > $('op-hasta').value) [$('op-desde').value, $('op-hasta').value] = [$('op-hasta').value, $('op-desde').value];
+    document.querySelectorAll('[data-rango]').forEach(b => b.removeAttribute('aria-pressed')); pintarTodo();
+  }));
+  document.querySelectorAll('[data-rango]').forEach(b => b.addEventListener('click', () => {
+    rango(b.dataset.rango); document.querySelectorAll('[data-rango]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); pintarTodo();
+  }));
+  document.querySelector('[data-rango="30"]').setAttribute('aria-pressed', 'true');
+  $('op-limpiar').addEventListener('click', () => {
+    $('op-zona').value = $('op-cargo').value = $('op-buscar').value = ''; guardar('op-zona', ''); guardar('op-cargo', '');
+    st.alertas = st.sa = st.fuera = false; ['op-solo-alertas', 'op-solo-sa', 'op-quitar-fuera'].forEach(id => { marcar(id, false); guardar(id, '0'); });
+    rango(30); document.querySelectorAll('[data-rango]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.rango === '30'))); pintarTodo();
+  });
+  const q = () => $('op-buscar').value.trim().toUpperCase();
+  const pasaComun = (zona, cargo, enDataper) => (!$('op-zona').value || zona === $('op-zona').value) && (!$('op-cargo').value || cargo === $('op-cargo').value) && (!st.fuera || enDataper);
 
-  function barras(titulo, items, color) {
-    const card = el('article', 'op-card op-grafico');
-    card.append(el('h2', null, titulo));
-    const max = Math.max(1, ...items.map(i => i[1]));
-    const lista = el('div', 'op-barras');
-    items.forEach(([etiqueta, valor, clase]) => {
-      const fila = el('div', 'op-barra');
-      const pista = el('span', 'op-pista'), relleno = el('span', 'op-relleno ' + (clase || color || ''));
-      relleno.style.width = (valor / max * 100) + '%';
-      pista.append(relleno);
-      fila.append(el('span', 'op-etiqueta', etiqueta), pista, el('b', null, String(valor)));
-      lista.append(fila);
+  // ── Gráficos (Chart.js) con el número siempre visible ──
+  const tema = () => { const s = getComputedStyle(document.body); return {texto: s.getPropertyValue('--ios-label').trim() || '#1f2937', suave: s.getPropertyValue('--ios-secondary').trim() || '#6b7280'}; };
+  const numeros = {
+    id: 'numeros',
+    afterDatasetsDraw(ch) {
+      const ctx = ch.ctx, t = tema(), dona = ch.config.type === 'doughnut';
+      ctx.save(); ctx.font = '700 11px system-ui, -apple-system, Segoe UI, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ch.data.datasets.forEach((ds, i) => ch.getDatasetMeta(i).data.forEach((e, j) => {
+        const v = ds.data[j]; if (!v) return;
+        if (dona) { const p = e.tooltipPosition(); ctx.fillStyle = j > 2 ? '#0b2a5c' : '#fff'; ctx.fillText(String(v), p.x, p.y); }
+        else { ctx.fillStyle = t.texto; ctx.fillText(String(v), e.x, e.y - 8); }
+      }));
+      ctx.restore();
+    },
+  };
+  const graficos = {};
+  function grafico(id, tipo, etiquetas, valores, colores) {
+    graficos[id]?.destroy();
+    const t = tema(), dona = tipo === 'doughnut';
+    graficos[id] = new Chart($(id), {
+      type: tipo, plugins: [numeros],
+      data: {labels: etiquetas, datasets: [{data: valores, backgroundColor: colores, borderWidth: dona ? 2 : 0, borderColor: getComputedStyle(document.body).getPropertyValue('--ios-card-bg') || '#fff', borderRadius: dona ? 0 : 4, maxBarThickness: 30}]},
+      options: {responsive: true, maintainAspectRatio: false, animation: false, cutout: dona ? '55%' : undefined, layout: {padding: {top: dona ? 2 : 16}},
+        plugins: {legend: {display: dona, position: 'right', labels: {color: t.suave, boxWidth: 9, boxHeight: 9, font: {size: 10}}}, tooltip: {enabled: true}},
+        scales: dona ? {} : {x: {grid: {display: false}, ticks: {color: t.suave, font: {size: 9.5}, autoSkip: false, maxRotation: 40}},
+                              y: {beginAtZero: true, grid: {color: 'rgba(137,135,129,.14)'}, ticks: {color: t.suave, font: {size: 10}, precision: 0}}}},
     });
-    if (!items.length) lista.append(el('p', 'op-vacio', 'Sin datos.'));
-    card.append(lista);
-    return card;
+  }
+  const contar = (lista, campo) => { const c = {}; lista.forEach(x => { c[x[campo]] = (c[x[campo]] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1]); };
+  const backlogVisible = () => Object.entries(D.backlog || {}).filter(([z]) => !$('op-zona').value || z === $('op-zona').value);
+  function pintarGraficos(filas) {
+    const sup = contar(filas, 'supervisor'), car = contar(filas, 'cargo_grupo');
+    grafico('op-g-supervisor', 'doughnut', sup.map(x => x[0]), sup.map(x => x[1]), sup.map((_, i) => AZULES[i % AZULES.length]));
+    grafico('op-g-cargo', 'doughnut', car.map(x => x[0]), car.map(x => x[1]), car.map((_, i) => AZULES[i % AZULES.length]));
+    const tickets = backlogVisible().flatMap(([, cats]) => Object.entries(cats).flatMap(([c, l]) => l.map(x => ({...x, cat: c}))));
+    grafico('op-g-estado', 'bar', D.categorias, D.categorias.map(c => tickets.filter(x => x.cat === c).length), '#1f5fbf');
+    const h = x => x.horas ?? 0;
+    grafico('op-g-antiguedad', 'bar', ['< 24 h', '24–48 h', '> 48 h'],
+      [tickets.filter(x => h(x) < 24).length, tickets.filter(x => h(x) >= 24 && h(x) < 48).length, tickets.filter(x => h(x) >= 48).length], ['#4a86d8', '#f59e0b', '#dc2626']);
+    const porZona = backlogVisible().map(([z, cats]) => [z, Object.values(cats).reduce((s, l) => s + l.length, 0)]).sort((a, b) => b[1] - a[1]);
+    grafico('op-g-zona', 'bar', porZona.map(x => x[0]), porZona.map(x => x[1]), '#1f5fbf');
   }
 
-  function graficos(filas) {
-    const porEstado = ESTADOS.map(e => [e, filas.filter(f => f.estado === e).length, e === 'Sin ticket' ? 'rojo' : 'azul']);
-    const conTicket = filas.filter(f => f.horas_max != null);
-    const tiempos = [
-      ['Menos de ' + D.umbral.lento + ' h', conTicket.filter(f => f.horas_max < D.umbral.lento).length, 'verde'],
-      [D.umbral.lento + ' a ' + D.umbral.limite + ' h', conTicket.filter(f => f.horas_max >= D.umbral.lento && f.horas_max < D.umbral.limite).length, 'ambar'],
-      ['Más de ' + D.umbral.limite + ' h', conTicket.filter(f => f.horas_max >= D.umbral.limite).length, 'rojo'],
-    ];
-    const hoyZona = {};
-    filas.forEach(f => { hoyZona[f.zona] = (hoyZona[f.zona] || 0) + f.hoy; });
-    const zonasHoy = Object.entries(hoyZona).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es')).map(([z, v]) => [z, v, 'azul']);
-    $('op-graficos').replaceChildren(barras('Técnicos por estado', porEstado), barras('Ticket más antiguo abierto', tiempos), barras('Atendidos hoy por zona', zonasHoy));
+  // ── Cuadrillas: tabla por zona con el backlog de la zona a la derecha ──
+  function cajaBacklog(zona, filasZona) {
+    const td = el('td', 'op-backlog'), cats = D.backlog?.[zona] || {}, caja = el('div', 'op-bl');
+    caja.style.setProperty('--filas', String(Math.max(filasZona, 2)));
+    D.categorias.forEach(c => {
+      const lista = (cats[c] || []).slice().sort((a, b) => (b.horas ?? 0) - (a.horas ?? 0));
+      if (!lista.length) return;
+      const g = el('div', 'op-bl-grupo op-bl-' + CLASE_ESTADO[c]);
+      g.append(el('strong', null, c + ' (' + lista.length + ')'));
+      const chips = el('div', 'op-bl-chips');
+      lista.forEach(x => {
+        const chip = el('span', 'op-chip', x.site || x.ticket); chip.title = x.ticket + (x.horas != null ? ' · ' + Math.floor(x.horas) + ' h abierto' : '');
+        if (x.horas >= 48) chip.append(el('span', 'op-marca op-marca-48', '●'));
+        else if (x.horas >= 24) chip.append(el('span', 'op-marca op-marca-24', '★'));
+        chips.append(chip);
+      });
+      g.append(chips); caja.append(g);
+    });
+    if (!caja.children.length) caja.append(el('span', 'op-sin', 'Sin backlog'));
+    td.append(caja); return td;
   }
-
-  // ── Tabla por zona ──
-  const pastilla = (texto, clase) => el('span', 'op-pill ' + clase, texto);
-  function pintar() {
-    let filas = base();
-    kpis(filas); graficos(filas);
-    if (soloAlertas) filas = filas.filter(f => f.alerta);
-    const cuerpo = $('op-filas');
-    cuerpo.replaceChildren();
-    if (!filas.length) { const tr = el('tr'); const td = el('td', 'op-vacio', 'Ningún técnico coincide con los filtros.'); td.colSpan = 9; tr.append(td); cuerpo.append(tr); return; }
+  function pintarCuadrillas() {
+    let filas = D.filas.filter(f => pasaComun(f.zona, f.cargo_grupo, f.en_dataper) && (!q() || [f.nombre, f.acompanante, f.ticket, f.site, f.site_inicio].join(' ').toUpperCase().includes(q())));
+    pintarGraficos(filas);
+    if (st.alertas) filas = filas.filter(f => f.alerta);
+    const cuerpo = $('op-filas'); cuerpo.replaceChildren();
     const grupos = new Map();
     filas.forEach(f => { if (!grupos.has(f.zona)) grupos.set(f.zona, []); grupos.get(f.zona).push(f); });
+    if (!grupos.size) { const tr = el('tr'), td = el('td', 'op-vacio', 'Ninguna cuadrilla coincide con los filtros.'); td.colSpan = 8; tr.append(td); cuerpo.append(tr); return; }
     for (const [zona, lista] of grupos) {
       lista.forEach((f, i) => {
-        const tr = el('tr', (f.alerta ? 'op-alerta-' + CLASE_ALERTA[f.alerta] : '') + (i === 0 ? ' op-inicio-zona' : ''));
-        if (i === 0) { const z = el('th', 'op-zona', zona); z.scope = 'rowgroup'; z.rowSpan = lista.length; tr.append(z); }
-        const nombre = el('td', 'op-nombre');
-        nombre.append(el('span', null, f.nombre));
-        if (!f.en_dataper) nombre.append(pastilla('No está en Dataper', 'gris'));
-        const ticket = el('td');
+        const tr = el('tr', (i === 0 ? 'op-inicio-zona' : '') + (f.alerta ? ' op-con-alerta' : ''));
+        if (i === 0) { const z = el('th', 'op-zona'); z.scope = 'rowgroup'; z.rowSpan = lista.length; z.style.setProperty('--zona', colorZona(zona)); z.append(el('span', null, zona.toUpperCase())); tr.append(z); }
+        const tec = el('td', 'op-tecnicos');
+        tec.append(el('strong', null, f.corto), f.acompanante ? el('span', 'op-junior', ' / ' + f.acompanante) : '');
+        const sub = el('small', null, f.cargo_grupo + (f.en_dataper ? '' : ' · revisar mapeo')); tec.append(sub);
+        const estado = el('td'); estado.append(el('span', 'op-estado op-estado-' + f.estado.toLowerCase().replace(/\s+/g, '-'), f.estado));
+        const ticket = el('td', 'op-ticket'); ticket.append(el('span', null, f.ticket || 'SIN CM'));
+        if (f.abiertos > 1) ticket.append(el('small', null, '+' + (f.abiertos - 1) + ' abierto' + (f.abiertos > 2 ? 's' : '')));
+        const alarma = el('td', 'op-alarma');
         if (f.ticket) {
-          ticket.append(el('span', 'op-ticket', f.ticket), el('small', null, [f.tipo, f.site].filter(Boolean).join(' · ')));
-          if (f.suspendido) ticket.append(pastilla('Suspendido', 'gris'));
-        } else ticket.append(el('small', null, f.ultimo_cierre ? 'Último cierre: ' + f.ultimo_cierre : 'Sin tickets recientes'));
-        const tiempo = el('td', 'op-tiempo');
-        if (f.ticket) {
-          tiempo.append(el('span', f.horas >= D.umbral.limite ? 'rojo' : f.horas >= D.umbral.lento ? 'ambar' : '', f.tiempo));
-          if (f.abiertos > 1 && f.tiempo_max !== f.tiempo) tiempo.append(el('small', null, 'Más antiguo: ' + f.tiempo_max));
-        } else if (f.libre) tiempo.append(el('span', 'rojo', 'Libre ' + f.libre));
-        const alerta = el('td');
-        if (f.alerta) alerta.append(pastilla(f.alerta, CLASE_ALERTA[f.alerta]));
-        tr.append(nombre, el('td', 'op-cargo', f.cargo || '—'), (() => { const td = el('td'); td.append(pastilla(f.estado, CLASE_ESTADO[f.estado])); return td; })(),
-          ticket, tiempo, el('td', 'op-num-celda', String(f.abiertos)), el('td', 'op-num-celda', String(f.hoy)), alerta);
+          if (f.plataforma) alarma.append(el('span', 'op-plataforma', f.plataforma));
+          alarma.append(el('span', 'op-tiempo ' + (f.horas >= D.umbral.limite ? 'rojo' : f.horas >= D.umbral.lento ? 'ambar' : ''), f.tiempo));
+          if (f.suspendido) alarma.append(el('small', null, 'En pausa'));
+        } else alarma.append(el('span', 'op-tiempo rojo', f.libre ? 'Libre ' + f.libre : 'Sin tickets'));
+        tr.append(tec, estado, ticket, el('td', 'op-site', f.site_inicio || '—'), el('td', 'op-site op-ahora', f.site || '—'), alarma);
+        if (i === 0) { const b = cajaBacklog(zona, lista.length); b.rowSpan = lista.length; tr.append(b); }
         cuerpo.append(tr);
       });
     }
   }
+
+  // ── Actividad: técnico × día ──
+  const claseCargo = c => /Supervisor/.test(c) ? 'sup' : /junior/.test(c) ? 'jun' : /especialista/.test(c) ? 'esp' : /telecom/.test(c) ? 'tel' : 'fuera';
+  const nivel = n => n >= 4 ? 4 : n;
+  function pintarActividad() {
+    const desde = $('op-desde').value || primerDia, hasta = $('op-hasta').value || ultimoDia;
+    const dias = D.dias.filter(d => d >= desde && d <= hasta);
+    const datos = D.actividad.filter(a => pasaComun(a.zona, a.cargo, a.en_dataper) && (!q() || a.nombre.includes(q()))).map(a => {
+      const primero = D.dias.find(d => a.dias[d]);
+      const celdas = dias.map(d => a.dias[d] || (primero && d >= primero ? 'SA' : ''));
+      const total = celdas.reduce((s, v) => s + (typeof v === 'number' ? v : 0), 0);
+      return {...a, celdas, total, activos: celdas.filter(v => typeof v === 'number').length, sa: celdas.filter(v => v === 'SA').length};
+    }).filter(a => !st.sa || a.sa);
+    // Resumen del rango
+    const ultimo = dias.length - 1, conHoy = datos.filter(a => typeof a.celdas[ultimo] === 'number').length, saHoy = datos.filter(a => a.celdas[ultimo] === 'SA').length;
+    const tickets = datos.reduce((s, a) => s + a.total, 0), activosDia = datos.reduce((s, a) => s + a.activos, 0);
+    const kpi = (t, v, c, sub) => { const k = el('div', 'op-kpi ' + (c || '')); k.append(el('span', null, t), el('strong', null, v)); if (sub) k.append(el('small', null, sub)); return k; };
+    const etiquetaDia = dias.length ? fechaDe(dias[ultimo]).toLocaleDateString('es-PE', {day: '2-digit', month: '2-digit'}) : '';
+    $('op-act-kpis').replaceChildren(
+      kpi('Técnicos', num(datos.length)),
+      kpi('Con actividad el ' + etiquetaDia, num(conHoy), 'verde'),
+      kpi('Sin actividad el ' + etiquetaDia, num(saHoy), 'rojo'),
+      kpi('Tickets cerrados', num(tickets), '', dias.length + ' días'),
+      kpi('Promedio por técnico activo', activosDia ? num(tickets / activosDia, 1) : '0', '', 'tickets por día trabajado'));
+    // Tabla
+    const t = $('op-actividad'); t.replaceChildren();
+    const thead = el('thead'), rMes = el('tr', 'op-act-meses'), rDia = el('tr', 'op-act-dias');
+    for (const [titulo, cls] of [['Técnico', 'op-col-tec'], ['Cargo', 'op-col-cargo'], ['Zona principal', 'op-col-zona']]) {
+      const th = el('th', 'op-fijo ' + cls, titulo); th.rowSpan = 2; th.scope = 'col'; rMes.append(th);
+    }
+    let mes = -1, celdaMes = null;
+    dias.forEach(d => {
+      const f = fechaDe(d);
+      if (f.getMonth() !== mes) { mes = f.getMonth(); celdaMes = el('th', 'op-mes', MES[mes] + ' ' + f.getFullYear()); celdaMes.colSpan = 0; rMes.append(celdaMes); }
+      celdaMes.colSpan += 1;
+      const th = el('th', 'op-dia' + (f.getDay() === 0 ? ' op-domingo' : '')); th.append(el('small', null, DIA[f.getDay()]), el('b', null, d.slice(8, 10))); rDia.append(th);
+    });
+    for (const titulo of ['Tickets', 'Días activos', 'Días SA']) { const th = el('th', 'op-total', titulo); th.rowSpan = 2; rMes.append(th); }
+    thead.append(rMes, rDia); t.append(thead);
+    const tb = el('tbody');
+    const grupos = new Map(); datos.forEach(a => { if (!grupos.has(a.zona)) grupos.set(a.zona, []); grupos.get(a.zona).push(a); });
+    for (const [zona, lista] of grupos) {
+      const tz = el('tr', 'op-act-grupo'), cz = el('th', 'op-fijo op-col-tec'); cz.colSpan = 3; cz.scope = 'rowgroup';
+      cz.style.setProperty('--zona', colorZona(zona)); cz.append(el('span', null, zona.toUpperCase()), el('small', null, lista.length + ' técnico' + (lista.length === 1 ? '' : 's')));
+      tz.append(cz);
+      dias.forEach((d, i) => { const n = lista.reduce((s, a) => s + (typeof a.celdas[i] === 'number' ? a.celdas[i] : 0), 0); tz.append(el('td', 'op-act-suma' + (fechaDe(d).getDay() === 0 ? ' op-domingo' : ''), n ? String(n) : '')); });
+      tz.append(el('td', 'op-total', num(lista.reduce((s, a) => s + a.total, 0))), el('td', 'op-total'), el('td', 'op-total'));
+      tb.append(tz);
+      lista.forEach(a => {
+        const tr = el('tr');
+        const nombre = el('th', 'op-fijo op-col-tec', a.nombre); nombre.scope = 'row';
+        const cargo = el('td', 'op-fijo op-col-cargo'); cargo.append(el('span', 'op-cargo op-cargo-' + claseCargo(a.cargo), a.cargo));
+        tr.append(nombre, cargo, el('td', 'op-fijo op-col-zona', a.oficina));
+        a.celdas.forEach((v, i) => {
+          const td = el('td', 'op-celda' + (fechaDe(dias[i]).getDay() === 0 ? ' op-domingo' : ''));
+          if (v === 'SA') { td.textContent = 'SA'; td.classList.add('op-sa'); }
+          else if (v) { td.textContent = v; td.classList.add('op-n' + nivel(v)); }
+          td.title = a.nombre + ' · ' + fechaDe(dias[i]).toLocaleDateString('es-PE') + ' · ' + (v === 'SA' ? 'sin actividad' : v ? v + ' ticket' + (v > 1 ? 's' : '') : 'sin registro');
+          tr.append(td);
+        });
+        const pct = a.activos + a.sa ? a.activos / (a.activos + a.sa) : 0;
+        const dActivos = el('td', 'op-total'); dActivos.append(el('span', 'op-barra', ''), el('b', null, String(a.activos))); dActivos.firstChild.style.setProperty('--p', (pct * 100) + '%');
+        tr.append(el('td', 'op-total op-total-n', num(a.total)), dActivos, el('td', 'op-total' + (a.sa ? ' op-sa-txt' : ''), a.celdas.some(Boolean) ? String(a.sa) : '—'));
+        tb.append(tr);
+      });
+    }
+    if (!datos.length) { const tr = el('tr'), td = el('td', 'op-vacio', 'Ningún técnico coincide con los filtros.'); td.colSpan = dias.length + 6; tr.append(td); tb.append(tr); }
+    t.append(tb);
+    const scroll = t.parentElement; requestAnimationFrame(() => { scroll.scrollLeft = scroll.scrollWidth; });  // muestra primero los días más recientes
+  }
+
+  // ── Vistas ──
+  function pintarTodo() { st.vista === 'actividad' ? pintarActividad() : pintarCuadrillas(); }
+  function mostrarVista() {
+    document.querySelectorAll('.op-vista').forEach(b => b.setAttribute('aria-selected', String(b.dataset.vista === st.vista)));
+    $('op-vista-cuadrillas').hidden = st.vista !== 'cuadrillas'; $('op-vista-actividad').hidden = st.vista !== 'actividad';
+    document.querySelectorAll('.op-solo-actividad').forEach(x => { x.hidden = st.vista !== 'actividad'; });
+    document.querySelectorAll('.op-solo-cuadrillas').forEach(x => { x.hidden = st.vista !== 'cuadrillas'; });
+    pintarTodo();
+  }
+  document.querySelectorAll('.op-vista').forEach(b => b.addEventListener('click', () => { st.vista = b.dataset.vista; guardar('op-vista', st.vista); mostrarVista(); }));
+  new MutationObserver(() => { if (st.vista === 'cuadrillas') pintarCuadrillas(); }).observe(document.body, {attributes: true, attributeFilter: ['class']});
 
   // ── Mapeo con Dataper ──
   const porTexto = new Map(D.personas.map(p => [p.nombre + ' · ' + p.documento, p.documento]));
@@ -140,7 +265,7 @@
       });
       entrada.addEventListener('input', () => { error.textContent = ''; });
       const fuera = el('button', 'op-boton'); fuera.type = 'button'; fuera.append(icono('fa-user-slash'), ' No es nuestro');
-      fuera.addEventListener('click', () => { if (confirm(nombre + ' no volverá a salir en Operaciones. ¿Continuar?')) enviar(nombre, '__fuera__', fuera); });
+      fuera.addEventListener('click', () => { if (confirm(nombre + ' no volverá a salir en Seguimiento. ¿Continuar?')) enviar(nombre, '__fuera__', fuera); });
       fila.append(el('span', 'op-mapeo-nombre', nombre), entrada, ok, fuera, error);
       cuerpo.append(fila);
     });
@@ -168,5 +293,5 @@
   });
 
   mapeo();
-  pintar();
+  mostrarVista();
 })();
