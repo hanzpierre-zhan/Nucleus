@@ -198,9 +198,9 @@ COLUMNAS = {
     },
     'FLM - ENTEL': {
         'Assign To FME Full Name': ('assign_to_fme', 'Nombre de personal FLM asignado'), 'Task Status': ('Ticket Status', 'Estado de la tarea (WO State)'),
-        'Dispatch Time': ('dispatch_time',), 'Create Time': ('CreateTime(create)', 'Fecha de creación (WO Creation date)'), 'Arrive Time': ('arrive_time',),
-        'Depart Time': ('depart_time',), 'Complete Time': ('SubmitTime(complete)', 'complete_time', 'Fecha y hora de WO a estado complete'),
-        'FM  Office Site': ('fm_office', 'Departamento'), 'Site Name': ('Site Name(create)', 'Nombre de Site'), 'Ticket Id': ('Task ID(create)', 'id', 'Ticket ID'),
+        'Dispatch Time': ('dispatch_time', 'Fecha de creación (WO Creation date)'), 'Create Time': ('CreateTime(create)', 'Fecha de creación (WO Creation date)'), 'Arrive Time': ('arrive_time',),
+        'Depart Time': ('depart_time',), 'Complete Time': ('SubmitTime(complete)', 'complete_time', 'Fecha y hora de WO a estado complete', 'Fecha y hora de WO a estado close', 'Hora de Cierre del TT'),
+        'FM  Office Site': ('fm_office', 'Departamento'), 'Site Name': ('Site Name(create)', 'Nombre de Site'), 'Ticket Id': ('Task ID(create)', 'id', 'Ticket ID', 'Número de WO'),
         'Task Type': (), 'Platform Affected': ('Alarm Name(create)', 'Alarma'), 'Suspend State': ('SLA Suspend State', 'Estado suspendido'),
     },
     'FLM - PEXT': {

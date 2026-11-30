@@ -14,6 +14,8 @@ _CANCELADO = ('canceled', 'cancelled')
 
 # Línea base del backlog por región (nivel aceptable de tickets abiertos al cierre del día).
 LINEA_BASE = {'LIMA': 10, 'CENTRO': 24}
+# Objetivo de Entel (horas) por Fault Level, igual que blueprints/sla.py (OBJETIVO_ENTEL).
+OBJETIVO_ENTEL_HORAS = {'critica': 4, 'critical': 4, 'alta': 4, 'major': 4, 'media': 6, 'baja': 48, 'minor': 48, 'calidad': 720}
 META_SLA = 95
 META_EFICIENCIA = 2
 
@@ -95,11 +97,21 @@ CAMPOS = {
         'etiquetas': {'oficina': 'Fm Office', 'rm': '', 'causa': 'Com Fault Cause', 'familia': 'especialidad de la falla (Com Fault Speciality)'},
     },
     'ENTEL': {
-        'titulo': 'FLM - Entel', 'id': ('Task ID(create)', 'id', 'Ticket ID'), 'tipo': (), 'estado': ('Ticket Status', 'Estado de la tarea (WO State)'),
-        'creado': ('CreateTime(create)',), 'despacho': ('dispatch_time',), 'llegada': ('arrive_time',), 'cierre': ('SubmitTime(complete)', 'complete_time'),
-        'cancelacion': ('Cancel Time',), 'sla': ('SLA Status',), 'oficina': ('fm_office',), 'contrata': ('Contractor',),
-        'tecnico': ('assign_to_fme',), 'rm': ('Region Manager(create)',), 'site': ('Site ID(create)',),
-        'causa': ('Task Subcategory(create)',), 'familia': ('Task Category(create)',), 'parada': ('SLA Paused', 'yes'),
+        # Primero las columnas en inglés (export por Ticket ID) y luego las del formato en
+        # español (WOs All Entel.xlsx, clave Número de WO): sirve para registros de ambos.
+        'titulo': 'FLM - Entel', 'id': ('Task ID(create)', 'id', 'Ticket ID', 'Número de WO'), 'tipo': (),
+        'estado': ('Ticket Status', 'Estado de la tarea (WO State)'),
+        'creado': ('CreateTime(create)', 'Fecha de creación (WO Creation date)'),
+        'despacho': ('dispatch_time', 'Fecha de creación (WO Creation date)'), 'llegada': ('arrive_time',),
+        # Muchos WO cerrados del Excel no traen fecha de complete/close: último respaldo, cierre del TT.
+        'cierre': ('SubmitTime(complete)', 'complete_time', 'Fecha y hora de WO a estado complete', 'Fecha y hora de WO a estado close',
+                   'Hora de Cierre del TT'),
+        'cancelacion': ('Cancel Time', 'Fecha y hora de cancelación de WO', 'FECHA CAMBIO ESTADO'), 'sla': ('SLA Status',),
+        'oficina': ('fm_office', 'Departamento'), 'contrata': ('Contractor', 'CONTRATA'),
+        'tecnico': ('assign_to_fme', 'Nombre de personal FLM asignado', 'TECNICO ASIGNADO'), 'rm': ('Region Manager(create)', 'O&M asignado'),
+        'site': ('Site ID(create)', 'Código Site', 'Nombre de Site'),
+        'causa': ('Task Subcategory(create)', 'Causa raíz'), 'familia': ('Task Category(create)', 'Tipo tarea'),
+        'parada': (('SLA Paused', 'yes'), ('Estado suspendido', 'yes')), 'objetivo_nivel': ('Fault Level(create)', 'Fault Level'),
         'etiquetas': {'oficina': 'FM Office', 'rm': 'Regional Manager', 'causa': 'Task Subcategory', 'familia': 'categoría de la tarea (Task Category)'},
     },
     'PEXT': {
@@ -167,6 +179,13 @@ def indicadores(registros, operador='CLARO', dataper=None):
         cierre = instante(text('cierre')) if completado else None
         sla_txt = text('sla')
         sla = True if sla_txt.casefold() == 'normal' else False if sla_txt.casefold() in ('sla_violation', 'milestone_broken') else None
+        if operador == 'ENTEL' and sla is None and completado and creado and cierre:
+            # Formato en español: no trae SLA Status; cumple si se completó dentro del objetivo del Fault Level.
+            objetivo = OBJETIVO_ENTEL_HORAS.get(normalizar_texto(text('objetivo_nivel')).lower())
+            if objetivo:
+                from datetime import datetime
+                usado = (datetime.fromisoformat(cierre) - datetime.fromisoformat(despacho or creado)).total_seconds() / 3600
+                sla, sla_txt = usado <= objetivo, ('normal' if usado <= objetivo else 'sla_violation')
         if operador == 'PEXT' and completado and creado and cierre:
             # PEXT no trae SLA Status: cumple si se completó dentro de las horas de respuesta (Hrs Respuesta).
             objetivo = _horas(text('objetivo_horas'))
@@ -176,7 +195,9 @@ def indicadores(registros, operador='CLARO', dataper=None):
                 sla, sla_txt = usado <= objetivo, ('normal' if usado <= objetivo else 'sla_violation')
         oficina = text('oficina') or 'Sin oficina'
         causa = text('causa')
-        campo_parada, valor_parada = cfg['parada']
+        # 'parada' es (campo, valor) o, para Entel, varias opciones ((campo, valor), ...).
+        paradas = cfg['parada'] if isinstance(cfg['parada'][0], tuple) else (cfg['parada'],)
+        en_parada = any(str(d.get(normalizar(c)) or '').strip().casefold() == v for c, v in paradas)
         fam = (text('familia') or 'Sin dato') if cfg['familia'] else familia(causa)
         rows.append({
             'id': ticket, 'site': text('site'),
@@ -187,7 +208,7 @@ def indicadores(registros, operador='CLARO', dataper=None):
             # Si no trae fecha de cancelación se usa la del despacho para ubicarla en el tiempo.
             'cancelacion': (instante(text('cancelacion')) or despacho) if cancelado else None,
             'sla': sla, 'sla_texto': sla_txt,
-            'parada': str(d.get(normalizar(campo_parada)) or '').strip().casefold() == valor_parada,
+            'parada': en_parada,
             'causa': causa or '(sin causa)', 'familia': fam,
         })
         if claro:

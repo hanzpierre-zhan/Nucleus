@@ -36,12 +36,17 @@ CAMPOS = {
         'site': ('Site Id Name', 'Site Id'), 'asociado': (),
     },
     'ENTEL': {
-        'id': ('Task ID(create)', 'id', 'Ticket ID'), 'tipo': (), 'estado': ('Ticket Status', 'Estado de la tarea (WO State)'),
-        'creacion': ('CreateTime(create)',), 'despacho': ('dispatch_time',), 'cierre': ('SubmitTime(complete)', 'complete_time'),
-        'cancelacion': ('Cancel Time',),
-        'sla': ('SLA Status',), 'zona': ('fm_office',), 'proveedor': ('Contractor',),
-        'fme': ('assign_to_fme',), 'rm': ('Region Manager(create)',), 'categoria': ('Task Category(create)',),
-        'site': ('Site ID(create)',), 'asociado': ('Associate OrderId',),
+        # Inglés (export por Ticket ID) y, de respaldo, español (WOs All Entel.xlsx por Número de WO).
+        'id': ('Task ID(create)', 'id', 'Ticket ID', 'Número de WO'), 'tipo': (), 'estado': ('Ticket Status', 'Estado de la tarea (WO State)'),
+        'creacion': ('CreateTime(create)', 'Fecha de creación (WO Creation date)'),
+        'despacho': ('dispatch_time', 'Fecha de creación (WO Creation date)'),
+        'cierre': ('SubmitTime(complete)', 'complete_time', 'Fecha y hora de WO a estado complete', 'Fecha y hora de WO a estado close',
+                   'Hora de Cierre del TT'),
+        'cancelacion': ('Cancel Time', 'Fecha y hora de cancelación de WO', 'FECHA CAMBIO ESTADO'),
+        'sla': ('SLA Status',), 'zona': ('fm_office', 'Departamento'), 'proveedor': ('Contractor', 'CONTRATA'),
+        'fme': ('assign_to_fme', 'Nombre de personal FLM asignado', 'TECNICO ASIGNADO'), 'rm': ('Region Manager(create)', 'O&M asignado'),
+        'categoria': ('Task Category(create)', 'Tipo tarea'),
+        'site': ('Site ID(create)', 'Código Site', 'Nombre de Site'), 'asociado': ('Associate OrderId',),
     },
 }
 

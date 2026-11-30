@@ -40,12 +40,16 @@
   const CAMPO_ESTADO = esIntegratel ? 'Sla Status' : 'SLA Status';
   const PAUSAS = ['First', 'Second', 'Third', 'Fourth', 'Fifth'];
   const COLUMNAS_SLA = esEntel
-    ? ['Ticket Status', 'Fault Level(create)', 'dispatch_time', 'SubmitTime(complete)', 'Total SLA Pause Duration', 'SLA Status']
+    ? ['Ticket Status', 'Fault Level(create)', 'dispatch_time', 'SubmitTime(complete)', 'Total SLA Pause Duration', 'SLA Status',
+       // Formato en español (WOs All Entel.xlsx, clave Número de WO).
+       'Estado de la tarea (WO State)', 'Fault Level', 'Fecha de creación (WO Creation date)', 'Fecha y hora de WO a estado complete']
     : esIntegratel
       ? ['Task Type', 'Task Status', 'Dispatch Time', 'First Complete Time', 'Require Finish Time', 'Sla', 'Sla Status', 'Reject Counter',
          ...PAUSAS.flatMap(n => [n + ' Pause Time', n + ' Resume Time'])]
       : ['Task Type', 'Task Status', 'Dispatch Time', 'Arrive Time', 'SLA Hour', 'Complete Time', 'SLA Status', 'Schedule Operator'];
-  const estadoDe = f => f['Task Status'] ?? f['Ticket Status'];
+  // Primer valor con dato: inglés (Task/Ticket Status) o español (Estado de la tarea, Entel por Número de WO).
+  const estadoDe = f => ['Task Status', 'Ticket Status', 'Estado de la tarea (WO State)']
+    .map(c => f[c]).find(v => String(v ?? '').trim() !== '');
   const POR_VENCER = [0.25, 60];
   const fecha = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/); return m ? new Date(m[1], m[2] - 1, m[3], m[4], m[5], m[6] || 0) : null; };
   const duracion = min => { min = Math.max(0, Math.round(min)); const d = Math.floor(min / 1440), h = Math.floor(min % 1440 / 60), m = min % 60; return d ? d + 'd ' + h + 'h' : h ? h + 'h ' + m + 'm' : m + 'm'; };
@@ -88,10 +92,12 @@
   const objetivoEntel = f => OBJETIVO_ENTEL[plano(nivelEntel(f))] ?? null;
   const pausaEntel = f => { const s = Number(String(f['Total SLA Pause Duration'] ?? '').trim()); return s > 0 ? s / 60 : 0; };  // segundos → minutos
   // Minutos netos de SLA (sin la parada de reloj); fin = null si sigue abierto.
+  // Formato en español: no trae dispatch_time; se mide desde la creación hasta el paso a complete (o close).
   function medidaEntel(f) {
-    const inicio = fecha(f['dispatch_time']);
+    const inicio = fecha(f['dispatch_time'] || f['Fecha de creación (WO Creation date)']);
     if (!inicio) return null;
-    const fin = fecha(f['SubmitTime(complete)'] || f['complete_time']);
+    const fin = fecha(f['SubmitTime(complete)'] || f['complete_time']
+      || f['Fecha y hora de WO a estado complete'] || f['Fecha y hora de WO a estado close'] || f['Hora de Cierre del TT']);
     return {fin, neto: Math.max(0, ((fin || Date.now()) - inicio) / 60000 - pausaEntel(f))};
   }
   // SLA Cobra: "normal" si el tiempo neto no pasó el objetivo; "sla_violation" si lo pasó.
@@ -182,7 +188,7 @@
   function slaEntel(f) {
     if (/cancel/.test(plano(estadoDe(f)))) return null;
     const m = medidaEntel(f), horas = objetivoEntel(f);
-    if (!m) return {clase: 'fv-sla-gris', icono: 'fa-hourglass-start', texto: 'Sin inicio', ayuda: 'Falta dispatch_time'};
+    if (!m) return {clase: 'fv-sla-gris', icono: 'fa-hourglass-start', texto: 'Sin inicio', ayuda: 'Falta dispatch_time / Fecha de creación'};
     const pausa = pausaEntel(f) ? ' · parada de reloj ' + duracion(pausaEntel(f)) : '';
     if (!m.fin) {
       // Abierto: muestra el tiempo que va transcurriendo (sin la parada de reloj); el color dice cómo va.
@@ -223,7 +229,7 @@
   const tipoDe = f => {
     const t = String(f['Task Type'] || '').trim().toUpperCase();
     if (['CM', 'PM', 'PLM'].includes(t)) return t;
-    return (String(f._key || f['Ticket ID'] || '').toUpperCase().match(/^(CM|PLM|PM)/) || [])[1] || '';
+    return (String(f._key || f['Ticket ID'] || f['Número de WO'] || '').toUpperCase().match(/^(CM|PLM|PM)/) || [])[1] || '';
   };
 
   // ── Barra (mismo marcado que Caja Chica) ──
@@ -513,7 +519,7 @@
     const clave = col('_key');
     if (clave) Object.assign(clave, {minWidth: 200, width: Math.max(200, Number(clave.width) || 0)});
     // Estado como chip de color (solo cómo se ve).
-    ['Task Status', 'Ticket Status'].forEach(c => poner(c, {formatter: celda => {
+    ['Task Status', 'Ticket Status', 'Estado de la tarea (WO State)'].forEach(c => poner(c, {formatter: celda => {
       const v = celda.getValue(); return v ? el('span', 'fv-chip ' + (CHIP[grupoDe(v)] || ''), v) : '';
     }}));
     // SLA Status: normal en verde, sla_violation en rojo.

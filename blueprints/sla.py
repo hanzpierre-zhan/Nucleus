@@ -15,6 +15,8 @@ Entel (KPI OM Sitios):
 - Objetivo según Fault Level: Crítica/Critical 4 h · Alta/Major 4 h · Media 6 h · Baja/Minor 48 h · Calidad 30 días.
 - Cumplimiento según SLA Status; "SLA Cobra" es el cálculo propio para contrastarlo.
 - Técnico: assign_to_fme.
+- Formato en español (WOs All Entel.xlsx, clave Número de WO): Fecha de creación → Fecha y hora de WO
+  a estado complete (o close); estado en Estado de la tarea (WO State); técnico Nombre de personal FLM asignado.
 
 Integratel (coincide con su "Sla Status" en el 99 % de los CM):
 - CM: Dispatch Time → First Complete Time (primer cierre: si lo rechazan y se reabre, eso no cuenta),
@@ -79,15 +81,24 @@ def _fecha(texto):
         return None
 
 
+def _primero(d, *campos):
+    """Primer campo con dato (inglés del export por Ticket ID o español de WOs All Entel.xlsx)."""
+    return next((str(d.get(c)).strip() for c in campos if str(d.get(c) or '').strip()), '')
+
+
 def _caso_entel(d, clave):
-    """Un ticket de Entel con los mismos campos que usa la página para Claro."""
-    estado = str(d.get('Ticket Status') or '').strip()
+    """Un ticket de Entel con los mismos campos que usa la página para Claro.
+
+    Formato en español (clave Número de WO): no trae dispatch_time ni SLA Status; se mide
+    desde la Fecha de creación hasta el paso a complete (o close)."""
+    estado = _primero(d, 'Ticket Status', 'Estado de la tarea (WO State)')
     if 'cancel' in estado.lower():
         return None
-    nivel = str(d.get('Fault Level(create)') or d.get('Fault Level') or '').strip()
+    nivel = _primero(d, 'Fault Level(create)', 'Fault Level')
     horas = OBJETIVO_ENTEL.get(_plano(nivel))
-    inicio = str(d.get('dispatch_time') or '').strip()[:19]
-    fin = str(d.get('SubmitTime(complete)') or d.get('complete_time') or '').strip()[:19]
+    inicio = _primero(d, 'dispatch_time', 'Fecha de creación (WO Creation date)')[:19]
+    fin = _primero(d, 'SubmitTime(complete)', 'complete_time', 'Fecha y hora de WO a estado complete',
+                   'Fecha y hora de WO a estado close', 'Hora de Cierre del TT')[:19]
     try:
         pausa = max(0.0, float(str(d.get('Total SLA Pause Duration') or '0').strip() or 0)) / 60
     except ValueError:
@@ -100,14 +111,15 @@ def _caso_entel(d, clave):
     if cerrado and ini_d and fin_d and objetivo:
         neto = (fin_d - ini_d).total_seconds() / 60 - pausa
         cobra = 'sla_violation' if neto > objetivo else 'normal'
-    tecnico = str(d.get('assign_to_fme') or '').strip()
+    tecnico = _primero(d, 'assign_to_fme', 'Nombre de personal FLM asignado', 'TECNICO ASIGNADO')
     return {
-        'ticket': str(d.get('Ticket ID') or clave), 'tipo': _tipo(d, clave) or 'CM', 'site': str(d.get('Site Name(create)') or ''),
+        'ticket': _primero(d, 'Ticket ID', 'Número de WO') or clave, 'tipo': _tipo(d, clave) or 'CM',
+        'site': _primero(d, 'Site Name(create)', 'Nombre de Site'),
         'tecnico': tecnico, 'tecnico_nombre': '', 'fme': tecnico, 'estado_ticket': estado, 'fm_office': _fm_office(d),
         'inicio': inicio, 'fin': fin if cerrado else '', 'cerrado': cerrado,
         'dispatch': inicio, 'arrive': str(d.get('arrive_time') or '').strip()[:19],
         'sla_hour': (nivel + ' · ' + (f'{horas // 24} días' if horas and horas >= 720 else f'{horas} h')) if horas else (nivel or ''),
-        'categoria': str(d.get('Task Category(create)') or '').strip(), 'sla_status_original': str(d.get('SLA Status') or '').strip(),
+        'categoria': _primero(d, 'Task Category(create)', 'Category'), 'sla_status_original': str(d.get('SLA Status') or '').strip(),
         'objetivo': objetivo, 'sla_status': str(d.get('SLA Status') or '').strip().lower(),
         'prioridad': nivel, 'pausa': round(pausa, 1), 'sla_cobra': cobra,
     }
