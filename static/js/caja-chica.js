@@ -1518,13 +1518,15 @@
   }).then(r => { if (!r.ok) avisar('No se pudo guardar el orden de columnas.'); })
     .catch(() => avisar('No se pudo guardar el orden de columnas.'));
   // Ancho de cada columna: el que el usuario fijó arrastrando o, si no, el automático.
+  // Sustento y Archivado llevan dos botones y el tiempo: se da espacio para verlos en una sola fila.
+  const anchoAcciones = () => ['sustento', 'archivado'].includes(tab) ? 170 : 108;
   const plantilla = () => {
     // Ancho mínimo de la tabla = suma de columnas + espacios; si no cabe, se desplaza a lo ancho.
     const minimo = columnas.reduce((s, c) => s + (anchos[c] || parseInt(COLUMNAS[c].ancho.slice(7), 10)), 0)
-      + 12 * columnas.length + 140 + 52;
+      + 12 * columnas.length + anchoAcciones() + 52;
     $('cc-tabla').style.setProperty('--cc-min', minimo + 'px');
     const medidas = columnas.map(c => anchos[c] ? anchos[c] + 'px' : COLUMNAS[c].ancho);
-    return ['40px', '108px', ...medidas].join(' ');  // la casilla de selección es para todos
+    return ['40px', anchoAcciones() + 'px', ...medidas].join(' ');  // la casilla de selección es para todos
   };
   // Nucleus aplica zoom al área principal: factor para pasar px de pantalla a px CSS.
   const escala = () => { const t = $('cc-tabla'); return t.getBoundingClientRect().width / t.offsetWidth || 1; };

@@ -176,3 +176,7 @@ html body:not(#pl) .dashboard-switch-bar .dash-switch-item:hover { background: v
 html body:not(#pl) .dashboard-switch-bar .dash-switch-item.is-active { background: var(--ios-blue, #173E76); color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.18); }
 html body:not(#pl) .dashboard-switch-bar .dash-switch-item.is-active i { opacity: 1; }
 @media (max-width: 700px) { html body:not(#pl) .dash-switch-grupo-titulo, html body:not(#pl) .dash-switch-sep { display: none; } }
+
+/* Caja Chica: en Acciones, botones y tiempo en una sola fila. */
+html body:not(#pl) .cc-tabla .cc-acciones-rapidas.cc-col-acciones { flex-wrap: nowrap; gap: 6px; justify-content: flex-start; }
+html body:not(#pl) .cc-tabla .cc-acciones-rapidas.cc-col-acciones > .cc-sla { margin-left: 2px; }

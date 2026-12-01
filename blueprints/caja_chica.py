@@ -6,7 +6,7 @@ import re
 from collections import defaultdict
 from decimal import Decimal
 
-from flask import (Blueprint, Response, abort, g, jsonify, redirect, render_template,
+from flask import (Blueprint, Response, abort, current_app, g, jsonify, redirect, render_template,
                    request, send_file, session, url_for)
 from sqlalchemy.orm import selectinload
 
@@ -368,6 +368,8 @@ def foto(sid, nombre):
     try:
         contenido = cc.leer_foto(sol, nombre)
     except Exception:
+        # Queda en el registro del servidor por qué no se pudo leer (p. ej. B2 sin acceso o archivo inexistente).
+        current_app.logger.exception('Caja Chica: no se pudo leer la foto %s de la solicitud %s', nombre, sid)
         abort(404)
     respuesta = Response(contenido, mimetype=mimetypes.guess_type(nombre)[0] or 'image/jpeg')
     respuesta.headers['Cache-Control'] = 'private, max-age=3600'
@@ -575,6 +577,8 @@ def gestion_correo(sid):
     try:
         contenido = cc.leer_foto(sol, nombre)
     except Exception:
+        # Queda en el registro del servidor por qué no se pudo leer (p. ej. B2 sin acceso o archivo inexistente).
+        current_app.logger.exception('Caja Chica: no se pudo leer la foto %s de la solicitud %s', nombre, sid)
         abort(404)
     respuesta = send_file(io.BytesIO(contenido), as_attachment=True, max_age=0,
                           download_name='correo-validacion' + nombre[nombre.rfind('.'):],
