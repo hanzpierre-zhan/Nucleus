@@ -256,7 +256,7 @@ def indicadores(tickets, dataper, proyecto='FLM - CLARO', mapeo=None, ahora=None
                 'supervisor': (persona['supervisor'] if persona else '') or 'Sin supervisor',
                 'contrata': (persona['contrata'] if persona else '') or 'Sin contrata', 'acompanante': '',
                 'abiertos': [], 'hoy': 0, '_ultimo_cierre': None, 'recientes': 0, '_hoy': [],
-                '_dias': Counter(), '_oficinas': Counter(),
+                '_dias': Counter(), '_dias_completed': Counter(), '_dias_otros': Counter(), '_oficinas': Counter(),
             }
         return filas[clave]
 
@@ -273,7 +273,8 @@ def indicadores(tickets, dataper, proyecto='FLM - CLARO', mapeo=None, ahora=None
         inicio = fecha(t.get('Dispatch Time')) or fecha(t.get('Create Time'))
         cierre = fecha(t.get('Complete Time')) if estado in CERRADOS else None
         abierto = estado in ABIERTOS
-        reciente = abierto or (inicio and inicio >= desde) or (cierre and cierre >= desde_actividad)
+        dia_actividad = (cierre if estado == 'completed' else (cierre or inicio))
+        reciente = abierto or (inicio and inicio >= desde) or (dia_actividad and dia_actividad >= desde_actividad)
         if not reciente:
             continue
         persona, fuera = cruce.buscar(nombre)
@@ -292,7 +293,7 @@ def indicadores(tickets, dataper, proyecto='FLM - CLARO', mapeo=None, ahora=None
                 break
         else:
             filas_hoy = None
-        if persona is None and not abierto and not (inicio and inicio >= desde):
+        if persona is None and not abierto and not (inicio and inicio >= desde) and not (dia_actividad and dia_actividad >= desde_actividad):
             continue
         f = fila_de(persona, nombre)
         f['recientes'] += 1
@@ -309,6 +310,9 @@ def indicadores(tickets, dataper, proyecto='FLM - CLARO', mapeo=None, ahora=None
                                   'tipo': str(t.get('Task Type') or ''), 'estado': _estado(t), 'horas': horas,
                                   'suspendido': str(t.get('Suspend State') or '').strip().lower() == 'suspend',
                                   'plataforma': str(t.get('Platform Affected') or '').strip(), '_inicio': inicio})
+        if dia_actividad and dia_actividad >= desde_actividad:
+            contador = '_dias_completed' if estado == 'completed' else '_dias_otros'
+            f[contador][dia_actividad.date().isoformat()] += 1
         if cierre:
             if cierre >= desde_actividad:
                 f['_dias'][cierre.date().isoformat()] += 1
@@ -323,13 +327,16 @@ def indicadores(tickets, dataper, proyecto='FLM - CLARO', mapeo=None, ahora=None
         oficina = f['_oficinas'].most_common(1)[0][0] if f['_oficinas'] else ''
         actividad.append({'nombre': f['nombre'], 'cargo': cargo_grupo(f['cargo'], f['en_dataper']), 'en_dataper': f['en_dataper'],
                           'oficina': oficina.upper() or f['departamento'].upper() or 'SIN ZONA',
-                          'zona': zona(oficina) or f['departamento'] or 'Sin zona', 'dias': dict(f['_dias'])})
+                          'zona': zona(oficina) or f['departamento'] or 'Sin zona',
+                          'dias': dict(f['_dias']), 'dias_completed': dict(f['_dias_completed']),
+                          'dias_otros': dict(f['_dias_otros'])})
     actividad.sort(key=lambda a: (a['zona'], a['nombre']))
     dias = [(hoy - timedelta(days=n)).isoformat() for n in range(DIAS_ACTIVIDAD - 1, -1, -1)]
 
     resultado = []
     for f in filas.values():
-        f.pop('_dias'); f.pop('_oficinas')
+        for campo in ('_dias', '_dias_completed', '_dias_otros', '_oficinas'):
+            f.pop(campo)
         abiertos = sorted(f.pop('abiertos'), key=lambda a: a['_inicio'] or datetime.min, reverse=True)
         actual = abiertos[0] if abiertos else None
         horas_max = max((a['horas'] for a in abiertos if a['horas'] is not None), default=None)

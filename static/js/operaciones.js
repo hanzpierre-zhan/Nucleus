@@ -17,6 +17,7 @@
   const MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Setiembre', 'Octubre', 'Noviembre', 'Diciembre'];
   const fechaDe = d => new Date(d + 'T12:00:00');
   const st = {
+    completed: leer('op-completed', '1') === '1',
     vista: leer('op-vista', 'cuadrillas') === 'actividad' ? 'actividad' : 'cuadrillas',
     alertas: leer('op-solo-alertas', '0') === '1', sa: leer('op-solo-sa', '0') === '1', fuera: leer('op-quitar-fuera', '0') === '1',
   };
@@ -39,6 +40,15 @@
   }
   rango(30);
   const marcar = (id, v) => $(id).setAttribute('aria-pressed', String(v));
+  marcar('op-completed', st.completed);
+  alternarCompleted();
+  function alternarCompleted() {
+    $('op-completed').addEventListener('click', () => {
+      st.completed = !st.completed;
+      guardar('op-completed', st.completed ? '1' : '0');
+      pintarTodo();
+    });
+  }
   marcar('op-solo-alertas', st.alertas); marcar('op-solo-sa', st.sa); marcar('op-quitar-fuera', st.fuera);
   const alternar = (id, clave, guardado) => $(id).addEventListener('click', () => { st[clave] = !st[clave]; guardar(guardado, st[clave] ? '1' : '0'); marcar(id, st[clave]); pintarTodo(); });
   alternar('op-solo-alertas', 'alertas', 'op-solo-alertas'); alternar('op-solo-sa', 'sa', 'op-solo-sa'); alternar('op-quitar-fuera', 'fuera', 'op-quitar-fuera');
@@ -54,6 +64,7 @@
   }));
   document.querySelector('[data-rango="30"]').setAttribute('aria-pressed', 'true');
   $('op-limpiar').addEventListener('click', () => {
+    st.completed = true; guardar('op-completed', '1');
     $('op-zona').value = $('op-cargo').value = $('op-buscar').value = ''; guardar('op-zona', ''); guardar('op-cargo', '');
     st.alertas = st.sa = st.fuera = false; ['op-solo-alertas', 'op-solo-sa', 'op-quitar-fuera'].forEach(id => { marcar(id, false); guardar(id, '0'); });
     rango(30); document.querySelectorAll('[data-rango]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.rango === '30'))); pintarTodo();
@@ -160,11 +171,14 @@
   const claseCargo = c => /Supervisor/.test(c) ? 'sup' : /junior/.test(c) ? 'jun' : /especialista/.test(c) ? 'esp' : /telecom/.test(c) ? 'tel' : 'fuera';
   const nivel = n => n >= 4 ? 4 : n;
   function pintarActividad() {
+    marcar('op-completed', st.completed);
+    $('op-completed').querySelector('span').textContent = st.completed ? 'Solo Completed' : 'Sin Completed';
     const desde = $('op-desde').value || primerDia, hasta = $('op-hasta').value || ultimoDia;
     const dias = D.dias.filter(d => d >= desde && d <= hasta);
     const datos = D.actividad.filter(a => pasaComun(a.zona, a.cargo, a.en_dataper) && (!q() || a.nombre.includes(q()))).map(a => {
-      const primero = D.dias.find(d => a.dias[d]);
-      const celdas = dias.map(d => a.dias[d] || (primero && d >= primero ? 'SA' : ''));
+      const conteos = st.completed ? a.dias_completed : a.dias_otros;
+      const primero = D.dias.find(d => conteos[d]);
+      const celdas = dias.map(d => conteos[d] || (primero && d >= primero ? 'SA' : ''));
       const total = celdas.reduce((s, v) => s + (typeof v === 'number' ? v : 0), 0);
       return {...a, celdas, total, activos: celdas.filter(v => typeof v === 'number').length, sa: celdas.filter(v => v === 'SA').length};
     }).filter(a => !st.sa || a.sa);
@@ -177,7 +191,7 @@
       kpi('Técnicos', num(datos.length)),
       kpi('Con actividad el ' + etiquetaDia, num(conHoy), 'verde'),
       kpi('Sin actividad el ' + etiquetaDia, num(saHoy), 'rojo'),
-      kpi('Tickets cerrados', num(tickets), '', dias.length + ' días'),
+      kpi(st.completed ? 'Tickets Completed' : 'Tickets sin Completed', num(tickets), '', dias.length + ' días'),
       kpi('Promedio por técnico activo', activosDia ? num(tickets / activosDia, 1) : '0', '', 'tickets por día trabajado'));
     // Tabla
     const t = $('op-actividad'); t.replaceChildren();
