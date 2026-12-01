@@ -261,6 +261,17 @@ def pagina():
                            por_vencer={'porcentaje': POR_VENCER_PORCENTAJE, 'minutos': POR_VENCER_MINUTOS})
 
 
+def renderizar_proyecto(clave, proyecto_id):
+    """SLA de un solo proyecto, dentro del proyecto FLM (Tickets · Cuadrillas · Actividad · SLA)."""
+    permitidos = [p for p in _permitidos() if p[0] == clave]
+    if not permitidos:
+        abort(403)
+    return render_template('sla.html', proyectos=permitidos, con_criterios=sorted(CON_CRITERIOS),
+                           proyectos_list=get_menu_proyectos(session.get('user_id'), session.get('rol')),
+                           por_vencer={'porcentaje': POR_VENCER_PORCENTAJE, 'minutos': POR_VENCER_MINUTOS},
+                           vista_operativa='sla', proyecto_vista_id=proyecto_id)
+
+
 @bp.get('/api/sla/<familia>')
 @login_required
 def datos(familia):

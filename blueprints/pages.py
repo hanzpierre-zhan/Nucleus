@@ -227,6 +227,9 @@ def index():
         proyecto_operativo, restricciones_operativas = _proyecto_y_restricciones(clave_operativa)
         vistas_operativas_flm = proyecto_operativo is not None
         vista_operativa = request.args.get('vista', '')
+        if vistas_operativas_flm and vista_operativa == 'sla':
+            from blueprints.sla import renderizar_proyecto
+            return renderizar_proyecto(clave_operativa.upper(), proyecto_operativo.id)
         if vistas_operativas_flm and vista_operativa in ('cuadrillas', 'actividad'):
             return renderizar_tablero(proyecto_operativo, restricciones_operativas, clave_operativa,
                                       vista_operativa=vista_operativa)

@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}SLA — Nucleus{% endblock %}
+{% block title %}SLA{% if vista_operativa %} · {{ proyectos[0][1] }}{% endif %} — Nucleus{% endblock %}
 {% block content %}
 {# SLA con el diseño de Caja Chica: pestañas por proyecto, indicadores, casos abiertos por urgencia y cumplimiento por técnico. #}
 <link rel="stylesheet" href="/static/css/caja-chica.css?v=103">
@@ -7,7 +7,8 @@
 <section class="cc-gestion sla-gestion" aria-label="SLA">
   <div class="cc-barra">
     <input type="search" id="cc-buscar" placeholder="Buscar ticket, site o técnico" aria-label="Buscar">
-    <nav class="cc-tabs" role="tablist" aria-label="Proyecto">
+    {% if vista_operativa %}{% include '_flm_selector_vista.html' %}{% endif %}
+    <nav class="cc-tabs" role="tablist" aria-label="Proyecto"{% if vista_operativa %} hidden{% endif %}>
       {% for clave, nombre_modulo, nombre, color in proyectos %}
       <button type="button" role="tab" class="cc-tab sla-proyecto" data-proyecto="{{ clave }}" style="--cc-color: {{ color }}">
         <span class="cc-tab-fila"><i class="fa-solid fa-tower-cell" aria-hidden="true"></i> {{ nombre }} <span class="cc-cuenta" data-cuenta="{{ clave }}">…</span></span>

@@ -52,9 +52,9 @@
   });
 
   // Secciones del menú (Indicadores, Operación FLM, Personal…): el título las contrae o despliega.
-  // Empiezan contraídas, salvo la que tiene la página actual; se recuerda lo que abre cada usuario.
+  // Empiezan contraídas, salvo la de la página actual e Indicadores / Operación FLM; se recuerda lo que abre o cierra cada usuario.
   let secciones = {};
-  try { secciones = JSON.parse(leer('nucleus-sb-secciones', '{}')) || {}; } catch (_) {}
+  try { secciones = JSON.parse(leer('nucleus-sb-secciones-2', '{}')) || {}; } catch (_) {}
   const nav = barra.querySelector('.sidebar-nav');
   if (nav) [...nav.querySelectorAll(':scope > .sidebar-section-label')].forEach(titulo => {
     const items = document.createElement('div'); items.className = 'sb-seccion-items';
@@ -66,12 +66,14 @@
     const flecha = document.createElement('i'); flecha.className = 'fa-solid fa-chevron-down sb-seccion-flecha'; flecha.setAttribute('aria-hidden', 'true');
     titulo.append(flecha); titulo.classList.add('sb-seccion-btn');
     titulo.setAttribute('role', 'button'); titulo.tabIndex = 0;
-    const abierta = Boolean(items.querySelector('.sidebar-link.active')) || secciones[clave] === true;
+    // Indicadores y Operación FLM se ven abiertas por defecto (si el usuario no las cerró).
+    const abiertaPorDefecto = /^(indicadores|operaci[oó]n flm)$/.test(clave);
+    const abierta = Boolean(items.querySelector('.sidebar-link.active')) || (clave in secciones ? secciones[clave] === true : abiertaPorDefecto);
     const poner = abrir => { titulo.setAttribute('aria-expanded', String(abrir)); items.classList.toggle('sb-seccion-cerrada', !abrir); };
     poner(abierta);
     const alternar = () => {
       const abrir = titulo.getAttribute('aria-expanded') !== 'true';
-      poner(abrir); secciones[clave] = abrir; guardar('nucleus-sb-secciones', JSON.stringify(secciones));
+      poner(abrir); secciones[clave] = abrir; guardar('nucleus-sb-secciones-2', JSON.stringify(secciones));
     };
     titulo.addEventListener('click', alternar);
     titulo.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar(); } });

@@ -35,7 +35,7 @@
     <link rel="stylesheet" href="/static/css/flm-tabla.css?v=30">
     {% block pulido %}<link rel="stylesheet" href="/static/css/pulido.css?v=2"><script src="/static/js/pulido.js?v=1"></script>{% endblock %}
     {# Estándar visual común (barras y acciones por fila); va al final para ordenar todos los módulos. #}
-    <link rel="stylesheet" href="/static/css/pulcro.css?v=12">
+    <link rel="stylesheet" href="/static/css/pulcro.css?v=13">
 </head>
 <body data-options-role="{{ session.get('rol', '') }}" data-options-user="{{ session.get('user_id', '') }}">
     <script>
@@ -83,12 +83,6 @@
                 <a href="/analytics" class="sidebar-link {% if request.path.startswith('/analytics') or request.path == '/dashboard' %}active{% endif %}" data-nav="/analytics" title="Dashboard">
                     <i class="fa-solid fa-chart-pie"></i> <span class="sidebar-link-text">Dashboard</span>
                 </a>
-                {% if _ve_flm %}
-                {# SLA: cumplimiento de los tickets FLM. #}
-                <a href="/sla/" class="sidebar-link {% if request.path.startswith('/sla') %}active{% endif %}" data-nav="/sla/" title="SLA">
-                    <i class="fa-solid fa-stopwatch"></i> <span class="sidebar-link-text">SLA</span>
-                </a>
-                {% endif %}
                 {% endif %}
 
                 {# Operación FLM: proyectos a la vista (con su logo) y Sites con su mapa. #}
@@ -267,7 +261,7 @@
     </script>
     <script src="{{ url_for('static', filename='js/api-response.js') }}?v=2"></script>
     <script src="/static/js/toast.js?v=1"></script>
-    <script src="/static/js/sidebar.js?v=6"></script>
+    <script src="/static/js/sidebar.js?v=7"></script>
     <script src="{{ url_for('static', filename='js/catalogos-autocomplete.js') }}?v=1"></script>
 
     {# FLM: antes de la tabla, para que ajuste sus columnas antes del primer dibujo. #}

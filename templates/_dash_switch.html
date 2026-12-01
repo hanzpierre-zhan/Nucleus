@@ -1,17 +1,29 @@
-{# Mantener aquí el orden común al incorporar nuevos dashboards. #}
-{% set _dashboards = [
-    ('/analytics/entel', 'fa-gauge-high', 'FLM - Entel'),
-    ('/analytics/claro', 'fa-calendar-day', 'FLM - Claro'),
-    ('/analytics/integratel', 'fa-chart-line', 'FLM - Integratel'),
-    ('/analytics/pext', 'fa-chart-simple', 'FLM - PEXT'),
-    ('/analytics/cotizaciones', 'fa-file-invoice-dollar', 'Cotizaciones'),
-    ('/analytics/rendicion', 'fa-money-bill-transfer', 'Caja Chica')
+{# Mantener aquí el orden común al incorporar nuevos dashboards: primero Finanzas, luego Operación FLM. #}
+{% set _grupos = [
+    ('Finanzas', [
+        ('/analytics/cotizaciones', 'fa-file-invoice-dollar', 'Cotizaciones'),
+        ('/analytics/rendicion', 'fa-wallet', 'Caja Chica'),
+    ]),
+    ('Operación FLM', [
+        ('/analytics/entel', 'fa-tower-cell', 'Entel'),
+        ('/analytics/claro', 'fa-tower-cell', 'Claro'),
+        ('/analytics/integratel', 'fa-tower-cell', 'Integratel'),
+        ('/analytics/pext', 'fa-network-wired', 'PEXT'),
+    ]),
 ] %}
 <nav class="dash-switch" aria-label="Elegir dashboard">
-    {% for url, icon, label in _dashboards %}
-    {% set activo = request.path == url %}
-    <a href="{{ url }}" class="dash-switch-item{% if activo %} is-active{% endif %}"{% if activo %} aria-current="page"{% endif %}>
-        <i class="fa-solid {{ icon }}" aria-hidden="true"></i> {{ label }}
-    </a>
+    {% for titulo, items in _grupos %}
+    {% if not loop.first %}<span class="dash-switch-sep" aria-hidden="true"></span>{% endif %}
+    <div class="dash-switch-grupo" role="group" aria-label="{{ titulo }}">
+        <span class="dash-switch-grupo-titulo" aria-hidden="true">{{ titulo }}</span>
+        <div class="dash-switch-pista">
+            {% for url, icon, label in items %}
+            {% set activo = request.path == url %}
+            <a href="{{ url }}" class="dash-switch-item{% if activo %} is-active{% endif %}"{% if activo %} aria-current="page"{% endif %}>
+                <i class="fa-solid {{ icon }}" aria-hidden="true"></i> {{ label }}
+            </a>
+            {% endfor %}
+        </div>
+    </div>
     {% endfor %}
 </nav>
