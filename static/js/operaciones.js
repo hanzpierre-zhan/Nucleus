@@ -18,7 +18,7 @@
   const fechaDe = d => new Date(d + 'T12:00:00');
   const st = {
     completed: leer('op-completed', '1') === '1',
-    vista: leer('op-vista', 'cuadrillas') === 'actividad' ? 'actividad' : 'cuadrillas',
+    vista: (document.currentScript.dataset.vistaInicial || leer('op-vista', 'cuadrillas')) === 'actividad' ? 'actividad' : 'cuadrillas',
     alertas: leer('op-solo-alertas', '0') === '1', sa: leer('op-solo-sa', '0') === '1', fuera: leer('op-quitar-fuera', '0') === '1',
   };
 
@@ -185,18 +185,22 @@
     // Resumen del rango
     const ultimo = dias.length - 1, conHoy = datos.filter(a => typeof a.celdas[ultimo] === 'number').length, saHoy = datos.filter(a => a.celdas[ultimo] === 'SA').length;
     const tickets = datos.reduce((s, a) => s + a.total, 0), activosDia = datos.reduce((s, a) => s + a.activos, 0);
-    const kpi = (t, v, c, sub) => { const k = el('div', 'op-kpi ' + (c || '')); k.append(el('span', null, t), el('strong', null, v)); if (sub) k.append(el('small', null, sub)); return k; };
+    const kpi = (t, v, c, sub, ico) => {
+      const k = el('div', 'op-kpi ' + (c || '')), txt = el('div', 'op-kpi-txt');
+      txt.append(el('span', null, t), el('strong', null, v)); if (sub) txt.append(el('small', null, sub));
+      const ic = el('span', 'op-kpi-ico'); ic.append(icono(ico)); k.append(ic, txt); return k;
+    };
     const etiquetaDia = dias.length ? fechaDe(dias[ultimo]).toLocaleDateString('es-PE', {day: '2-digit', month: '2-digit'}) : '';
     $('op-act-kpis').replaceChildren(
-      kpi('Técnicos', num(datos.length)),
-      kpi('Con actividad el ' + etiquetaDia, num(conHoy), 'verde'),
-      kpi('Sin actividad el ' + etiquetaDia, num(saHoy), 'rojo'),
-      kpi(st.completed ? 'Tickets Completed' : 'Tickets sin Completed', num(tickets), '', dias.length + ' días'),
-      kpi('Promedio por técnico activo', activosDia ? num(tickets / activosDia, 1) : '0', '', 'tickets por día trabajado'));
+      kpi('Técnicos', num(datos.length), 'azul', 'en el filtro', 'fa-users'),
+      kpi('Con actividad el ' + etiquetaDia, num(conHoy), 'verde', datos.length ? Math.round(conHoy / datos.length * 100) + '% de los técnicos' : '', 'fa-user-check'),
+      kpi('Sin actividad el ' + etiquetaDia, num(saHoy), 'rojo', datos.length ? Math.round(saHoy / datos.length * 100) + '% de los técnicos' : '', 'fa-user-clock'),
+      kpi(st.completed ? 'Tickets Completed' : 'Tickets sin Completed', num(tickets), 'morado', 'en ' + dias.length + ' días', 'fa-ticket'),
+      kpi('Promedio por día trabajado', activosDia ? num(tickets / activosDia, 1) : '0', 'ambar', 'tickets por técnico', 'fa-chart-line'));
     // Tabla
     const t = $('op-actividad'); t.replaceChildren();
     // Anchos fijos: así las columnas fijas de la izquierda y cada día quedan alineados con su encabezado.
-    const anchos = [230, 170, 190, ...dias.map(() => 34), 70, 84, 64];
+    const anchos = [240, 150, 170, ...dias.map(() => 36), 70, 88, 64];
     const cols = el('colgroup'); anchos.forEach(w => { const c = el('col'); c.style.width = w + 'px'; cols.append(c); });
     t.append(cols); t.style.width = anchos.reduce((s, w) => s + w, 0) + 'px';
     const thead = el('thead'), rMes = el('tr', 'op-act-meses'), rDia = el('tr', 'op-act-dias');
@@ -206,8 +210,9 @@
     let mes = -1, celdaMes = null;
     dias.forEach(d => {
       const f = fechaDe(d);
-      if (f.getMonth() !== mes) { mes = f.getMonth(); celdaMes = el('th', 'op-mes', MES[mes] + ' ' + f.getFullYear()); celdaMes.colSpan = 0; rMes.append(celdaMes); }
-      celdaMes.colSpan += 1;
+      // colSpan no admite 0 (el navegador lo deja en 1): el primer día del mes empieza en 1 y los siguientes suman.
+      if (f.getMonth() !== mes) { mes = f.getMonth(); celdaMes = el('th', 'op-mes', MES[mes] + ' ' + f.getFullYear()); celdaMes.colSpan = 1; rMes.append(celdaMes); }
+      else celdaMes.colSpan += 1;
       const th = el('th', 'op-dia' + (f.getDay() === 0 ? ' op-domingo' : '')); th.append(el('small', null, DIA[f.getDay()]), el('b', null, d.slice(8, 10))); rDia.append(th);
     });
     for (const titulo of ['Tickets', 'Días activos', 'Días SA']) { const th = el('th', 'op-total', titulo); th.rowSpan = 2; rMes.append(th); }
@@ -257,7 +262,6 @@
   new MutationObserver(() => { if (st.vista === 'cuadrillas') pintarCuadrillas(); }).observe(document.body, {attributes: true, attributeFilter: ['class']});
 
   // ── Mapeo con Dataper ──
-  const porTexto = new Map(D.personas.map(p => [p.nombre + ' · ' + p.documento, p.documento]));
   async function enviar(nombre, documento, boton) {
     boton.disabled = true;
     try {
@@ -272,19 +276,20 @@
     cuerpo.replaceChildren();
     D.sin_cruzar.forEach(nombre => {
       const fila = el('div', 'op-mapeo-fila');
-      const entrada = Object.assign(el('input'), {type: 'search', placeholder: 'Buscar persona en Dataper'});
-      entrada.setAttribute('list', 'op-personas'); entrada.setAttribute('aria-label', 'Persona de Dataper para ' + nombre);
-      const error = el('small', 'op-error');
-      const ok = el('button', 'op-boton verde'); ok.type = 'button'; ok.append(icono('fa-link'), ' Mapear');
-      ok.addEventListener('click', () => {
-        const doc = porTexto.get(entrada.value.trim());
-        if (!doc) { error.textContent = 'Elige una persona de la lista.'; entrada.focus(); return; }
-        enviar(nombre, doc, ok);
-      });
-      entrada.addEventListener('input', () => { error.textContent = ''; });
-      const fuera = el('button', 'op-boton'); fuera.type = 'button'; fuera.append(icono('fa-user-slash'), ' No es nuestro');
-      fuera.addEventListener('click', () => { if (confirm(nombre + ' no volverá a salir en Seguimiento. ¿Continuar?')) enviar(nombre, '__fuera__', fuera); });
-      fila.append(el('span', 'op-mapeo-nombre', nombre), entrada, ok, fuera, error);
+      const quien = el('div', 'op-mapeo-quien');
+      const ini = el('span', 'op-mapeo-ini', nombre.split(/\s+/).slice(0, 2).map(p => p[0] || '').join(''));
+      ini.setAttribute('aria-hidden', 'true');
+      quien.append(ini, el('span', 'op-mapeo-nombre', nombre));
+      // Si es personal nuestro y no está: se registra en Dataper con el nombre ya puesto.
+      const registrar = el('a', 'op-boton verde', null);
+      registrar.href = '/vista/dataper/?nuevo=' + encodeURIComponent(nombre) + '&proyecto=' + encodeURIComponent(D.proyecto || '');
+      registrar.target = '_blank'; registrar.rel = 'noopener';
+      registrar.append(icono('fa-user-plus'), ' Registrar en Dataper');
+      // Si no es de Cobra: deja de salir en Seguimiento y en sus datos.
+      const fuera = el('button', 'op-boton rojo'); fuera.type = 'button'; fuera.append(icono('fa-user-slash'), ' No pertenece a Cobra');
+      fuera.addEventListener('click', () => { if (confirm(nombre + ' no pertenece a Cobra: no volverá a salir en Seguimiento ni en sus datos. ¿Continuar?')) enviar(nombre, '__fuera__', fuera); });
+      const acciones = el('div', 'op-mapeo-acciones'); acciones.append(registrar, fuera);
+      fila.append(quien, acciones);
       cuerpo.append(fila);
     });
     if (!D.sin_cruzar.length) cuerpo.append(el('p', 'op-vacio', 'Todos los técnicos de los tickets están en Dataper.'));
@@ -293,7 +298,7 @@
       const det = el('details', 'op-mapeo-extra');
       det.append(el('summary', null, titulo + ' (' + items.length + ')'));
       items.forEach(item => {
-        const fila = el('div', 'op-mapeo-fila');
+        const fila = el('div', 'op-mapeo-fila op-mapeo-fila-simple');
         const b = el('button', 'op-boton'); b.type = 'button'; b.append(icono('fa-rotate-left'), ' ' + accion);
         b.addEventListener('click', () => enviar(item.nombre || item, '', b));
         fila.append(el('span', 'op-mapeo-nombre', texto(item)), b);
@@ -301,8 +306,8 @@
       });
       cuerpo.append(det);
     };
-    extra('Ya mapeados', D.mapeados, m => m.nombre + ' → ' + (m.persona || m.documento), 'Quitar mapeo');
-    extra('Marcados como no nuestros', D.ocultos, n => n, 'Volver a mostrar');
+    extra('Ya vinculados', D.mapeados, m => m.nombre + ' → ' + (m.persona || m.documento), 'Quitar vínculo');
+    extra('No pertenecen a Cobra', D.ocultos, n => n, 'Volver a mostrar');
   }
   $('op-mapeo-plegar').addEventListener('click', e => {
     const b = e.currentTarget, abierto = b.getAttribute('aria-expanded') === 'true';

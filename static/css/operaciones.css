@@ -171,3 +171,70 @@ body.dark-mode .op-cargo-tel { background: rgba(45,212,191,.14); color: #5eead4;
 /* Jefe de cuadrilla (TL), cargo de PEXT. */
 .op-cargo-jefe { background: #fde7ef; color: #9d174d; }
 body.dark-mode .op-cargo-jefe { background: rgba(244,114,182,.16); color: #f9a8d4; }
+
+.op-cambio-vista { position: relative; }
+.op-cambio-vista summary {
+  display: grid; place-items: center; width: 34px; height: 34px; list-style: none;
+  border: 1px solid var(--ios-hairline); border-radius: 9px;
+  background: var(--ios-card-bg); color: var(--ios-secondary); cursor: pointer;
+}
+.op-cambio-vista summary::-webkit-details-marker { display: none; }
+.op-cambio-vista summary:hover, .op-cambio-vista[open] summary { background: var(--ios-fill); }
+.op-cambio-vista nav {
+  position: absolute; inset: calc(100% + 5px) auto auto 0; z-index: 30;
+  display: grid; min-width: 154px; padding: 5px;
+  border: 1px solid var(--ios-hairline); border-radius: 10px;
+  background: var(--ios-card-bg); box-shadow: var(--shadow-soft);
+}
+.op-cambio-vista a {
+  display: flex; align-items: center; gap: 8px; padding: 8px;
+  border-radius: 6px; text-decoration: none; color: var(--ios-label); font-size: 12px;
+}
+.op-cambio-vista a:hover, .op-cambio-vista a[aria-current="page"] { background: var(--ios-fill); }
+
+/* ── Cuadrillas / Actividad dentro del proyecto FLM: misma barra que Tickets ── */
+.op-barra-flm { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--ios-hairline); border-radius: 14px; background: var(--ios-card-bg); }
+.op-barra-flm input[type="search"] { flex: 0 1 345px; height: 32px; padding: 0 14px; border: 1px solid var(--ios-hairline); border-radius: 999px;
+  background: var(--ios-fill); color: var(--ios-label); font: inherit; font-size: 12.5px; }
+.op-barra-flm .flm-selector-vista { margin-left: auto; }
+.op-corte-filtros { align-self: center; }
+.op-filtros .op-limpiar + .op-corte-filtros { margin-left: 0; }
+
+/* ── Actividad: resumen más claro ── */
+.op-kpi { flex-direction: row; align-items: center; gap: 12px; --k: var(--op-azul); --k-f: var(--op-azul-f); }
+.op-kpi.verde { --k: var(--op-verde); --k-f: var(--op-verde-f); } .op-kpi.rojo { --k: var(--op-rojo); --k-f: var(--op-rojo-f); }
+.op-kpi.ambar { --k: var(--op-ambar); --k-f: var(--op-ambar-f); } .op-kpi.morado { --k: #7c3aed; --k-f: #f1eafd; }
+body.dark-mode .op-kpi.morado { --k: #c4b5fd; --k-f: rgba(167,139,250,.16); }
+.op-kpi-ico { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 11px; background: var(--k-f); color: var(--k); font-size: 16px; }
+.op-kpi-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.op-kpi-txt strong { font-size: 24px; color: var(--k) !important; }
+.op-kpi:not(.verde):not(.rojo) .op-kpi-txt strong { color: var(--ios-label) !important; }
+
+/* ── Actividad: tabla más ordenada ── */
+.op-col-tec { width: 240px; min-width: 240px; max-width: 240px; }
+.op-col-cargo { left: 240px; width: 150px; min-width: 150px; max-width: 150px; }
+.op-col-zona { left: 390px; width: 170px; min-width: 170px; max-width: 170px; }
+.op-actividad td, .op-actividad tbody th { height: 32px; }
+.op-actividad tbody tr:not(.op-act-grupo):nth-child(even) > :not(.op-n1):not(.op-n2):not(.op-n3):not(.op-n4):not(.op-sa):not(.op-total) { background-color: color-mix(in srgb, var(--ios-label) 2.5%, var(--ios-card-bg)); }
+.op-actividad td.op-celda { border-right: 1px solid color-mix(in srgb, var(--op-borde) 60%, transparent); }
+.op-act-grupo > * { height: 34px !important; border-top: 8px solid var(--ios-bg, #f4f6fa); }
+.op-actividad tbody tr.op-act-grupo:first-child > * { border-top: 0; }
+.op-act-grupo th.op-fijo span { font-size: 11.5px; }
+
+/* ── Técnicos que no están en Dataper ── */
+.op-mapeo-fila { grid-template-columns: minmax(200px, 1fr) auto; gap: 12px; padding: 10px 4px; }
+.op-mapeo-fila-simple { grid-template-columns: 1fr auto; }
+.op-mapeo-quien { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.op-mapeo-ini { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--op-ambar-f); color: var(--op-ambar); font-size: 11px; font-weight: 800; }
+.op-mapeo-vincular { display: flex; gap: 6px; min-width: 0; }
+.op-mapeo-vincular input { flex: 1; min-width: 0; }
+.op-mapeo-acciones { display: flex; gap: 6px; justify-content: flex-end; }
+a.op-boton { text-decoration: none !important; }
+.op-boton.verde:hover { filter: brightness(1.06); }
+.op-boton.azul { background: var(--op-azul-f); border-color: transparent; color: var(--op-azul); font-weight: 600; }
+.op-boton.rojo { background: var(--op-rojo-f); border-color: transparent; color: var(--op-rojo); font-weight: 600; }
+.op-error { grid-column: 1 / -1; }
+@media (max-width: 700px) { .op-mapeo-fila { grid-template-columns: 1fr; } .op-mapeo-acciones { justify-content: flex-start; flex-wrap: wrap; } }
+html body:not(#pl) .op-mapeo .op-boton.azul { background: var(--op-azul-f); border-color: transparent; color: var(--op-azul); }
+html body:not(#pl) .op-mapeo .op-boton.rojo { background: var(--op-rojo-f); border-color: transparent; color: var(--op-rojo); }
+html body:not(#pl) .op-mapeo .op-boton.azul i, html body:not(#pl) .op-mapeo .op-boton.rojo i { color: inherit; }

@@ -1,0 +1,8 @@
+<nav id="flm-selector-vista" class="flm-selector-vista" aria-label="Cambiar vista del proyecto">
+  {% for clave, nombre, icono in [('tickets', 'Tickets', 'fa-list'), ('cuadrillas', 'Cuadrillas', 'fa-people-group'), ('actividad', 'Actividad', 'fa-calendar-days')] %}
+  {% set destino = url_for('pages.index') if clave == 'tickets' else url_for('pages.index', vista=clave) %}
+  <a href="{{ url_for('auth.switch_project', pid=proyecto_vista_id, next=destino) }}"{% if clave == (vista_operativa or 'tickets') %} aria-current="page"{% endif %}>
+    <i class="fa-solid {{ icono }}" aria-hidden="true"></i> {{ nombre }}
+  </a>
+  {% endfor %}
+</nav>

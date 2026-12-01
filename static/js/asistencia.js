@@ -14,7 +14,9 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
     guardando = false,
     cambios = new Map(),
     elegidos = new Set(),
-    orden = { campo: "nombre", direccion: 1 };
+    orden = { campo: "nombre", direccion: 1 },
+    filtro = "",
+    ordenarPendientes = true;
   const el = (tag, text) => {
     const n = document.createElement(tag);
     n.textContent = text;
@@ -28,6 +30,11 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
       personal: $("as-personal").value,
     });
   const api = crearApi(csrf);
+  const marcaDe = (p, d) => cambios.get(clave(p, d)) ||
+    p.marcas[d] || { estado: "PENDIENTE", observacion: "", version: 0 };
+  const porValidar = (marca) => marca.movil?.validacion === "PENDIENTE";
+  const diasDelMes = () => Array.from({ length: planilla.dias }, (_, i) => i + 1);
+  const ordenPorAntiguedad = () => filtro === "movil" && ordenarPendientes;
   const dialogoFalta = $("as-falta-automatica");
   let faltaEnRevision;
   dialogoFalta.addEventListener("close", () => {
@@ -58,7 +65,7 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
     );
     fijo.setAttribute(
       "aria-sort",
-      orden.campo === "nombre"
+      !ordenPorAntiguedad() && orden.campo === "nombre"
         ? orden.direccion === 1
           ? "ascending"
           : "descending"
@@ -94,7 +101,7 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
       th.append(ordenarBoton(d, `día ${d}`));
       th.setAttribute(
         "aria-sort",
-        orden.campo === d
+        !ordenPorAntiguedad() && orden.campo === d
           ? orden.direccion === 1
             ? "ascending"
             : "descending"
@@ -107,7 +114,24 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
     const filas = visibles(),
       body = document.createDocumentFragment(),
       totales = Object.fromEntries(Object.keys(siglas).map((s) => [s, 0]));
+    let pendientes = 0, proyectoAnterior;
+    const encontradas = buscarPersonal();
+    for (const persona of encontradas) {
+      for (const dia of diasDelMes()) {
+        const marca = marcaDe(persona, dia);
+        totales[marca.estado]++;
+        if (porValidar(marca)) pendientes++;
+      }
+    }
     for (const p of filas) {
+      if ($("as-agrupar").checked && p.proyecto !== proyectoAnterior) {
+        const grupo = el("tr", ""), celda = el("td", p.proyecto);
+        grupo.className = "attendance-project-row";
+        celda.colSpan = planilla.dias + 1;
+        grupo.append(celda);
+        body.append(grupo);
+        proyectoAnterior = p.proyecto;
+      }
       const tr = el("tr", ""),
         nombre = el("td", "");
       const check = el("input", "");
@@ -126,11 +150,9 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
       nombre.title = `${p.nombre} · ${p.proyecto}`;
       tr.append(nombre);
       for (let d = 1; d <= planilla.dias; d++) {
-        const marca = cambios.get(clave(p, d)) ||
-            p.marcas[d] || { estado: "PENDIENTE", observacion: "", version: 0 },
+        const marca = marcaDe(p, d),
           td = el("td", ""),
           b = el("button", siglas[marca.estado]);
-        totales[marca.estado]++;
         b.type = "button";
         b.dataset.state = marca.estado;
         b.title = `${d}/${mes}/${anio}: ${contexto.estados[marca.estado]}${marca.observacion ? " · " + marca.observacion : ""}`;
@@ -153,6 +175,7 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
             ({ PENDIENTE: "?", VALIDADA: "✓", OBSERVADA: "!", RECHAZADA: "!" }[movil.validacion] || "");
           b.title = `${d}/${mes}/${anio}: marcó en Mobile a las ${movil.hora} · ${movil.a_pie ? "a pie" : "vehículo " + movil.placa} · ${movil.companero ? "con " + movil.companero : "solo"} · ${{ PENDIENTE: "falta validar", VALIDADA: "validada", OBSERVADA: "rechazada", RECHAZADA: "rechazada" }[movil.validacion]}. Clic para ver foto y recorrido.`;
           b.disabled = false;
+          b.setAttribute("aria-label", b.title);
           b.onclick = () => abrirMovil(movil.id, api, cargar);
         } else if (marca.auto && !cambios.has(clave(p, d))) {
           b.classList.add("auto");
@@ -176,24 +199,44 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
     }
     if (!filas.length) {
       const tr = el("tr", ""),
-        td = el("td", "Sin personal para esta selección.");
+      td = el("td", filtro === "movil" ? "No hay marcaciones por validar en esta selección." : "Sin personal para esta selección.");
       td.colSpan = planilla.dias + 1;
       tr.append(td);
       body.append(tr);
     }
     $("as-filas").replaceChildren(body);
+    const focoFiltro = document.activeElement?.closest("#as-totales") ? document.activeElement.dataset.filter : undefined;
     const cards = document.createDocumentFragment();
-    for (const [s, n] of Object.entries(siglas)) {
-      const c = el("div", "");
+    const filtros = [
+      ["", "Todos", encontradas.length, ""],
+      ["movil", "Por validar", pendientes, "?"],
+      ...Object.entries(siglas).map(([s, n]) => [s, contexto.estados[s], totales[s], n]),
+    ];
+    for (const [s, etiqueta, cantidad, sigla] of filtros) {
+      const c = el("button", "");
       c.className = "attendance-stat";
-      const chip = el("em", n);
-      chip.dataset.state = s;
-      c.append(chip, el("b", totales[s]), el("span", contexto.estados[s]));
+      c.type = "button";
+      c.dataset.filter = s;
+      c.setAttribute("aria-pressed", String(filtro === s));
+      if (sigla) {
+        const chip = el("em", sigla);
+        chip.dataset.state = s;
+        c.append(chip);
+      }
+      c.append(el("span", etiqueta), el("b", cantidad));
+      c.onclick = () => {
+        filtro = s;
+        ordenarPendientes = true;
+        dibujar();
+      };
       cards.append(c);
     }
     $("as-totales").replaceChildren(cards);
+    if (focoFiltro !== undefined) {
+      [...$("as-totales").children].find((b) => b.dataset.filter === focoFiltro)?.focus();
+    }
     $("as-estado").textContent =
-      `${filas.length} personas · ${mesCargado} · Cada celda es un día. Pulsa una sigla para marcar. Con ? = marcó en Mobile, falta validar. F punteada = falta automática.`;
+      `${filas.length} personas · ${mesCargado} · F punteada = falta automática.`;
     botones();
   }
   async function cargar() {
@@ -222,7 +265,7 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
   function ordenarBoton(campo, nombre) {
     const b = el(
       "button",
-      orden.campo === campo ? (orden.direccion === 1 ? "↑" : "↓") : "↕",
+      !ordenPorAntiguedad() && orden.campo === campo ? (orden.direccion === 1 ? "↑" : "↓") : "↕",
     );
     b.type = "button";
     b.className = "attendance-sort";
@@ -230,14 +273,15 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
     b.setAttribute("aria-label", b.title);
     b.onclick = () => {
       orden =
-        orden.campo === campo
+        !ordenPorAntiguedad() && orden.campo === campo
           ? { campo, direccion: -orden.direccion }
           : { campo, direccion: 1 };
+      ordenarPendientes = false;
       dibujar();
     };
     return b;
   }
-  function visibles() {
+  function buscarPersonal() {
     return filtrarYOrdenar(
       planilla.registros,
       $("as-buscar").value,
@@ -245,6 +289,23 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
       contexto.estados,
       cambios,
     );
+  }
+  function visibles() {
+    const dias = diasDelMes();
+    const filas = buscarPersonal().filter((p) => !filtro || dias.some((d) => {
+      const marca = marcaDe(p, d);
+      return filtro === "movil" ? porValidar(marca) : marca.estado === filtro;
+    }));
+    if (ordenPorAntiguedad()) {
+      const primera = (p) => {
+        const dia = dias.find((d) => porValidar(marcaDe(p, d)));
+        return String(dia).padStart(2, "0") + " " + (marcaDe(p, dia).movil.hora || "");
+      };
+      filas.sort((a, b) => primera(a).localeCompare(primera(b), "es", { numeric: true }));
+    }
+    if ($("as-agrupar").checked)
+      filas.sort((a, b) => a.proyecto.localeCompare(b.proyecto, "es"));
+    return filas;
   }
   function vigente() {
     if (
@@ -257,6 +318,7 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
     return !guardando;
   }
   function botones() {
+    $("as-guardar").closest(".attendance-save-group").hidden = cambios.size === 0;
     $("as-guardar").disabled = !cambios.size || guardando;
     $("as-guardar").title = cambios.size
       ? `Guardar ${cambios.size} marcas`
@@ -366,6 +428,7 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
   });
   $("as-consultar").onclick = cargar;
   $("as-buscar").oninput = dibujar;
+  $("as-agrupar").onchange = dibujar;
   for (const id of ["as-mes", "as-anio", "as-proyecto", "as-personal"])
     $(id).onchange = () => {
       $("as-estado").textContent =

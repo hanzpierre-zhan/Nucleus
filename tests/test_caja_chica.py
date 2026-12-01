@@ -658,7 +658,7 @@ def test_resumen_para_el_menu(auth_client, tecnico):
     assert auth_client.get('/api/caja-chica/resumen').json['por_validar'] == antes + 1
     pagina = auth_client.get('/caja-chica/').get_data(as_text=True)
     # El número del menú se quitó a pedido: el menú no muestra el contador.
-    assert 'id="sb-cc-pendientes"' not in pagina and 'data-grupo="flm"' in pagina
+    assert 'id="sb-cc-pendientes"' not in pagina and 'Operación FLM' in pagina
 
 
 def test_solicitud_migrada_muestra_las_fotos_de_rendicion(app, auth_client, tecnico, monkeypatch):

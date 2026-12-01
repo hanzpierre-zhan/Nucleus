@@ -51,6 +51,32 @@
     });
   });
 
+  // Secciones del menú (Indicadores, Operación FLM, Personal…): el título las contrae o despliega.
+  // Empiezan contraídas, salvo la que tiene la página actual; se recuerda lo que abre cada usuario.
+  let secciones = {};
+  try { secciones = JSON.parse(leer('nucleus-sb-secciones', '{}')) || {}; } catch (_) {}
+  const nav = barra.querySelector('.sidebar-nav');
+  if (nav) [...nav.querySelectorAll(':scope > .sidebar-section-label')].forEach(titulo => {
+    const items = document.createElement('div'); items.className = 'sb-seccion-items';
+    let sig = titulo.nextElementSibling;
+    while (sig && !sig.classList.contains('sidebar-section-label')) { const actual = sig; sig = sig.nextElementSibling; items.append(actual); }
+    if (!items.children.length) { titulo.remove(); return; }
+    titulo.after(items);
+    const clave = titulo.textContent.trim().toLowerCase();
+    const flecha = document.createElement('i'); flecha.className = 'fa-solid fa-chevron-down sb-seccion-flecha'; flecha.setAttribute('aria-hidden', 'true');
+    titulo.append(flecha); titulo.classList.add('sb-seccion-btn');
+    titulo.setAttribute('role', 'button'); titulo.tabIndex = 0;
+    const abierta = Boolean(items.querySelector('.sidebar-link.active')) || secciones[clave] === true;
+    const poner = abrir => { titulo.setAttribute('aria-expanded', String(abrir)); items.classList.toggle('sb-seccion-cerrada', !abrir); };
+    poner(abierta);
+    const alternar = () => {
+      const abrir = titulo.getAttribute('aria-expanded') !== 'true';
+      poner(abrir); secciones[clave] = abrir; guardar('nucleus-sb-secciones', JSON.stringify(secciones));
+    };
+    titulo.addEventListener('click', alternar);
+    titulo.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar(); } });
+  });
+
   // Menú del usuario
   const usuario = document.getElementById('sb-usuario-btn'), menuUsuario = document.getElementById('sb-usuario-menu');
   const cerrarUsuario = () => { menuUsuario.hidden = true; usuario.setAttribute('aria-expanded', 'false'); };

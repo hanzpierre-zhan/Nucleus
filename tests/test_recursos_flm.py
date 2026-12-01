@@ -212,3 +212,34 @@ def test_personal_diez_claro_mas_diez_integratel(app, client, rol):
             AccesoProyecto.query.filter_by(usuario_id=uid).delete()
             NucleusData.query.filter(NucleusData.id.in_(creados)).delete(synchronize_session=False)
             Usuario.query.filter_by(id=uid).delete();db.session.commit()
+
+
+def test_vinculos_de_tickets_respetan_proyecto_y_referencias(app, recursos):
+    from models import CajaChicaSolicitud
+    from services.recursos_flm import vinculos_tickets
+
+    with app.app_context():
+        def cotizacion(numero, proyecto, wo):
+            return NucleusData(proyecto_id=recursos['Cotizaciones'], key_value=numero,
+                data_json=json.dumps({'CLIENTE': proyecto, 'NUMERO WO': wo, 'N° COTIZACION': numero}))
+
+        def solicitud(proyecto, eventos, estado='DEPOSITADO'):
+            return CajaChicaSolicitud(proyecto=proyecto, historial=json.dumps(eventos), estado=estado,
+                documento='99999999', tecnico='Prueba', motivo='', banco='', cuenta='', total=1)
+
+        db.session.add_all([
+            cotizacion('TEST-COT-CL', 'Claro', 'FLM-TEST-1; flm-test-2'),
+            cotizacion('TEST-COT-EN', 'Entel', 'FLM-TEST-3'),
+            solicitud('CLARO', [{'formulario': {'wo': 'FLM-TEST-3'}},
+                {'formulario': {'wo': 'FLM-TEST-2'}}, {'revision': {'cotizacion': 'TEST-COT-CL'}}]),
+            solicitud('ENTEL', [{'formulario': {'wo': 'FLM-TEST-3'}}]),
+            solicitud('CLARO', [{'formulario': {'wo': 'FLM-TEST-4'}}], 'ELIMINADO'),
+        ])
+        try:
+            db.session.flush()
+            tickets = {'FLM-TEST-1', 'FLM-TEST-2', 'FLM-TEST-3', 'FLM-TEST-4'}
+            enlazados = {'FLM-TEST-1', 'FLM-TEST-2'}
+            assert vinculos_tickets('FLM - CLARO', tickets, True, True) == (enlazados, enlazados)
+            assert vinculos_tickets('FLM - CLARO', tickets, False, True) == (set(), {'FLM-TEST-2'})
+        finally:
+            db.session.rollback()

@@ -1769,6 +1769,7 @@
     document.querySelectorAll('[data-plata]').forEach(p => {
       const suma = delProyecto().filter(s => s.etapas.includes(p.dataset.plata)).reduce((t, s) => t + Number(importeEtapa(s, p.dataset.plata)), 0);
       p.textContent = 'S/ ' + suma.toLocaleString('es-PE', {minimumFractionDigits: suma >= 1000 || !suma ? 0 : 2, maximumFractionDigits: suma >= 1000 ? 0 : 2});
+      p.classList.toggle('cc-plata-cero', suma === 0);
       p.title = 'Total acumulado: ' + dinero(suma);
     });
     pintarEncabezado();

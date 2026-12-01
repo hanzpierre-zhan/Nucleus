@@ -52,7 +52,7 @@
     <tbody>
       {% for id, datos in generadores.items() %}
       <tr data-ab-fila>
-        <td><a class="cn-redondo cn-azul" href="{{ url_for('vistas_nuevas.abastecimiento', estado='generadores', editar=id) }}" title="Editar generador" aria-label="Editar generador {{ datos.get('QR ASIGNADO', id) }}"><i class="fa-solid fa-pen" aria-hidden="true"></i></a></td>
+        <td><div class="cc-acciones-rapidas"><a class="cn-redondo cn-azul" href="{{ url_for('vistas_nuevas.abastecimiento', estado='generadores', editar=id) }}" title="Editar generador" aria-label="Editar generador {{ datos.get('QR ASIGNADO', id) }}"><i class="fa-solid fa-pen" aria-hidden="true"></i></a></div></td>
         {% for campo in campos %}<td>{{ datos.get(campo) or (datos.get('Proyecto') if campo == 'PROYECTO' else '') or '—' }}</td>{% endfor %}
       </tr>
       {% endfor %}

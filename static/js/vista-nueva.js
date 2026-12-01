@@ -10,6 +10,15 @@
   const cfg = JSON.parse($('vn-config').textContent);
   const esUsuarios = cfg.slug === 'usuarios';
   const esDataper = cfg.slug === 'dataper';
+  const esMaterial = cfg.slug === 'material';
+  const etiquetasMaterial = {COD_MATERIAL: 'Código de material', DESCRIPCION_MATERIAL: 'Descripción', PROYECTO: 'Proyecto', UM: 'Unidad de medida', TIPO: 'Tipo de material'};
+  const etiquetaCampo = c => esMaterial ? etiquetasMaterial[c] || c : c;
+  const seccionesDataper = [
+    ['Identificación', 'fa-id-card', ['DOCUMENTO', 'TECNICO', 'PRIMER NOMBRE', 'SEGUNDO NOMBRE', 'APELLIDO PATERNO', 'APELLIDO MATERNO', 'FECHA DE NACIMIENTO']],
+    ['Datos de trabajo', 'fa-briefcase', ['PROYECTO', 'CARGO', 'SUPERVISOR', 'CONTRATA', 'ESTADO', 'USUARIO AUTIN']],
+    ['Contacto', 'fa-address-book', ['CELULAR', 'CORREO CORPORATIVO', 'NÚMERO DE EMERGENCIA', 'CONTACTO DE EMERGENCIA']],
+    ['Ubicación', 'fa-location-dot', ['DEPARTAMENTO', 'PROVINCIA', 'DISTRITO']],
+  ];
   const esCesado = f => String(f.datos.ESTADO || '').trim().toUpperCase() === 'CESADO';
   const coincidePestana = (f, clave) => !clave || (
     cfg.slug === 'dataper' && clave === 'CESADOS' ? esCesado(f) : f.pestana === clave
@@ -57,7 +66,7 @@
       const filtrar = el('button', 'cc-th-btn' + (filtros[id] ? ' activo' : '')); filtrar.type = 'button';
       filtrar.append(icono('fa-filter')); filtrar.title = 'Filtrar ' + id;
       filtrar.addEventListener('click', e => { e.stopPropagation(); abrirFiltro(id, filtrar); });
-      fila.append(el('span', 'cc-th-nombre', id), ordenar, filtrar);
+      fila.append(el('span', 'cc-th-nombre', etiquetaCampo(id)), ordenar, filtrar);
       const buscar = el('input', 'cc-th-buscar'); buscar.dataset.buscar = id;
       Object.assign(buscar, {type: 'search', value: busquedas[id] || '', placeholder: 'Buscar…'});
       buscar.addEventListener('input', () => { if (buscar.value.trim()) busquedas[id] = buscar.value; else delete busquedas[id]; limite = POR_PAGINA; pintar(); });
@@ -204,7 +213,7 @@
     }
     if (!cfg.editar) control.disabled = true;
     control.dataset.campo = nombre; control.dataset.inicial = actual ?? '';
-    fila.append(el('span', null, nombre), control);
+    fila.append(el('span', null, etiquetaCampo(nombre)), control);
     return fila;
   }
   function tarjetaDerecha(f, nuevo) {
@@ -213,7 +222,12 @@
     if (cfg.slug === 'dataper' && !nuevo) {
       titulo('Clave del portal', 'fa-key');
       caja.append(el('p', 'cc-nota', 'El técnico entra al portal con su documento y su clave. Si la olvidó, restablécela: volverá a ser su documento ' + f.key + ' y deberá cambiarla al ingresar.'));
-      if (cfg.clave_portal) { const b = redondo('Restablecer clave', 'cn-naranja', 'fa-key', () => restablecerClave(f), true); const p = el('div', 'vn-centro'); p.append(b, el('span', null, 'Restablecer clave')); caja.append(p); }
+      if (cfg.clave_portal) {
+        const boton = redondo('Restablecer clave', 'cn-naranja', 'fa-key', () => restablecerClave(f), true);
+        boton.className = 'vn-restablecer-clave';
+        boton.append('Restablecer clave');
+        caja.append(boton);
+      }
       return caja;
     }
     if (cfg.slug === 'sites' && !nuevo) {
@@ -239,42 +253,95 @@
     $('cc-solicitud-titulo').textContent = nuevo ? 'Nuevo registro · ' + cfg.titulo : [cfg.titulo, f.key, f.datos.TECNICO || f.datos.DESCRIPCION_MATERIAL || f.datos.Site || ''].filter(Boolean).join(' · ');
     const accionesCab = $('cn-dialogo-acciones');
     accionesCab.querySelectorAll('.cn-redondo').forEach(b => b.remove());
-    const form = el('form', 'cc-ficha vn-form'); form.noValidate = true;
+    const form = el('form', esDataper ? 'vn-ficha-personal' : 'cc-ficha vn-form'); form.noValidate = true;
     const cab = el('h4', 'cc-ficha-titulo'); cab.append(icono('fa-file-lines'), el('span', null, nuevo ? 'Datos del nuevo registro' : 'Datos'));
-    form.append(cab);
-    if (nuevo && esDataper) {
-      form.autocomplete = 'off';
-      form.append(el('p', 'cc-nota', 'Ingresa el documento y el proyecto. Puedes completar más adelante el correo, el usuario Autin y otros datos pendientes.'));
-    }
-    if (nuevo) form.append(campoEdicion(cfg.clave + ' (clave)', '', null));
+    if (!esDataper) form.append(cab);
+    if (esDataper) form.autocomplete = 'off';
+    const campoClave = nuevo ? campoEdicion(esDataper || esMaterial ? cfg.clave : cfg.clave + ' (clave)', '', null) : null;
+    if (campoClave && !esDataper) form.append(campoClave);
     const campos = [...new Set([...columnasBase, ...Object.keys(f.datos)])]
-      .filter(c => !['EDITADO POR', 'REVISIÓN DEL NOMBRE'].includes(c));
+      .filter(c => !['EDITADO POR', 'REVISIÓN DEL NOMBRE'].includes(c) &&
+        (!(esDataper && nuevo || esMaterial) || c !== cfg.clave));
     // Campos con valores fijos: se eligen de una lista (p. ej. ESTADO en Dataper).
-    for (const c of campos) {
+    function crearCampo(c) {
       const opciones = LISTAS[c];
       let inicial = '';
       if (nuevo && opciones?.length) {
-        if (!esDataper) inicial = opciones[0][0];
+        if (esMaterial) inicial = c === 'PROYECTO' ? (opciones.find(([p]) => p === 'FLM - ' + tab)?.[0] || (opciones.length === 1 ? opciones[0][0] : '')) : '';
+        else if (!esDataper) inicial = opciones[0][0];
         else if (c === 'ESTADO') inicial = 'ACTIVO';
         else if (c === 'PROYECTO' && opciones.length === 1) inicial = opciones[0][0];
       }
-      form.append(campoEdicion(c, f.datos[c] ?? inicial, opciones));
+      return campoEdicion(c, f.datos[c] ?? inicial, opciones);
+    }
+    if (esDataper) {
+      const restantes = new Set(campos);
+      const seccion = (titulo, simbolo, nombres) => {
+        const panel = el('section', 'cc-ficha vn-ficha-seccion');
+        const heading = el('h4', 'cc-ficha-titulo');
+        heading.append(icono(simbolo), titulo);
+        panel.append(heading);
+        for (const c of nombres) {
+          if (nuevo && c === cfg.clave) panel.append(campoClave);
+          else if (restantes.delete(c)) panel.append(crearCampo(c));
+        }
+        if (panel.children.length > 1) form.append(panel);
+      };
+      seccionesDataper.forEach(args => seccion(...args));
+      if (restantes.size) seccion('Otros datos', 'fa-file-lines', [...restantes]);
+    } else {
+      if (esMaterial && !nuevo) {
+        const codigo = campoEdicion(cfg.clave, f.datos[cfg.clave] || f.key, null);
+        codigo.querySelector('input').readOnly = true;
+        form.append(codigo);
+      }
+      for (const c of campos) form.append(crearCampo(c));
     }
     if (!nuevo && f.datos['EDITADO POR']) form.append(el('p', 'cc-nota', 'Última edición: ' + f.datos['EDITADO POR']));
-    const derecha = tarjetaDerecha(f, nuevo);
-    const contenedor = el('div', 'cc-validacion-columnas' + (derecha ? '' : ' cc-una-columna'));
+    const derecha = esMaterial && nuevo ? ejemplosMaterial(form) : tarjetaDerecha(f, nuevo);
+    const contenedor = el('div', 'cc-validacion-columnas' + (derecha && !esDataper ? '' : ' cc-una-columna'));
     contenedor.append(form); if (derecha) contenedor.append(derecha);
     if (cfg.editar) accionesCab.prepend(redondo(nuevo ? 'Crear registro' : 'Guardar cambios', 'cn-verde', 'fa-floppy-disk', () => guardar(f, form, nuevo), true));
     if (cfg.editar && cfg.slug === 'dataper' && !nuevo) accionesCab.prepend(botonEstado(f, true));
     $('cc-solicitud-contenido').replaceChildren(contenedor);
     if (!dialogo.open) dialogo.showModal();
   }
+  function ejemplosMaterial(form) {
+    const ejemplos = {
+      'FLM - ENTEL': [['Patch cord de fibra óptica LC–LC', 'UN'], ['Cable UTP categoría 6', 'MT']],
+      'FLM - CLARO': [['Conector RJ45 categoría 6', 'UN'], ['Cable de puesta a tierra', 'MT']],
+      'FLM - INTEGRATEL': [['Fusible para tablero DC', 'UN'], ['Terminal de compresión para cable de potencia', 'UN']],
+      'FLM - PEXT': [['Pigtail de fibra óptica SC/APC', 'UN'], ['Fibra óptica monomodo para planta externa', 'MT']],
+    };
+    const panel = el('section', 'cc-ficha');
+    const titulo = el('h4', 'cc-ficha-titulo');
+    titulo.append(icono('fa-boxes-stacked'), 'Materiales de ejemplo');
+    panel.append(titulo, el('p', 'cc-nota', 'Elige un ejemplo para completar la descripción, el proyecto y la unidad. Ingresa el código real del material.'));
+    const lista = el('div', 'vn-material-ejemplos');
+    for (const [proyecto] of LISTAS.PROYECTO || []) {
+      for (const [descripcion, unidad] of ejemplos[proyecto] || []) {
+        const opcion = el('button', 'vn-material-ejemplo');
+        opcion.type = 'button';
+        opcion.append(el('strong', null, descripcion), el('small', null, proyecto + ' · ' + unidad));
+        opcion.onclick = () => {
+          for (const [campo, valor] of Object.entries({DESCRIPCION_MATERIAL: descripcion, PROYECTO: proyecto, UM: unidad})) {
+            form.querySelector('[data-campo="' + campo + '"]').value = valor;
+          }
+          form.querySelector('[data-campo="COD_MATERIAL"]').focus();
+        };
+        lista.append(opcion);
+      }
+    }
+    panel.append(lista);
+    return panel;
+  }
   async function guardar(f, form, nuevo) {
     const controles = [...form.querySelectorAll('[data-campo]')];
     if (nuevo) {
       const clave = controles.shift().value.trim();
-      if (!clave) throw Error('Escribe ' + cfg.clave + '.');
+      if (!clave) throw Error(esMaterial ? 'Ingresa el código de material.' : 'Escribe ' + cfg.clave + '.');
       const datos = Object.fromEntries(controles.filter(c => c.value.trim()).map(c => [c.dataset.campo, c.value.trim()]));
+      if (esMaterial && !datos.DESCRIPCION_MATERIAL) throw Error('Ingresa la descripción del material.');
       const r = await fetch('/api/vista/' + cfg.slug + '/agregar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: clave, data: datos})});
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.error) throw Error(j.error || 'No se pudo crear el registro.');
@@ -313,6 +380,8 @@
     const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-layer-group'), el('span', null, 'Módulos con acceso')); derecha.append(h);
     const lista = el('div', 'vn-modulos');
     const asignados = new Set(u.proyectos);
+    const visibles = new Set(cfg.proyectos.map(p => p.id));
+    const accesosOcultos = [...asignados].filter(id => !visibles.has(id));
     for (const p of cfg.proyectos) {
       const l = el('label'), c = Object.assign(el('input'), {type: 'checkbox', value: p.id, checked: asignados.has(p.id)});
       l.append(c, el('span', null, p.nombre)); lista.append(l);
@@ -332,7 +401,7 @@
       // Campo por su etiqueta; vacío si no existe (el formulario ya no tiene "Nombre": se arma con los datos personales).
       const v = n => (form.querySelector('[data-campo="' + n + '"]')?.value || '').trim();
       const cuerpo = {username: v('Usuario'), rol: v('Rol'), password: clave.querySelector('input').value,
-                      proyectos: [...lista.querySelectorAll('input:checked')].map(c => Number(c.value))};
+                      proyectos: [...accesosOcultos, ...[...lista.querySelectorAll('input:checked')].map(c => Number(c.value))]};
       if (!nuevo) cuerpo.id = u.id;
       for (const [key, label] of personales) cuerpo[key] = v(label);
       cuerpo.nombre = [cuerpo.primer_nombre, cuerpo.segundo_nombre, cuerpo.apellido_paterno, cuerpo.apellido_materno].filter(Boolean).join(' ');
@@ -476,5 +545,13 @@
     columnas = Array.isArray(guardadas) && guardadas.length === columnasBase.length && columnasBase.every(c => guardadas.includes(c)) ? guardadas : [...columnasBase];
     pintar();
   }
-  cargar();
+  // Desde Seguimiento: "Registrar en Dataper" abre el formulario nuevo con el nombre del ticket ya puesto.
+  const pedido = new URLSearchParams(location.search);
+  cargar().then(() => {
+    if (!esDataper || !cfg.editar || !pedido.get('nuevo')) return;
+    const datos = {TECNICO: pedido.get('nuevo').trim().toUpperCase()};
+    if (pedido.get('proyecto')) datos.PROYECTO = pedido.get('proyecto');
+    verDetalle({key: '', datos}, true);
+    history.replaceState(null, '', location.pathname);
+  });
 })();

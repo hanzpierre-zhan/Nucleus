@@ -39,3 +39,40 @@ def test_controles_y_recorrido(auth_client, servidor, tmp_path):
             assert not errors, errors
         finally:
             browser.close()
+
+
+def test_asistencia_filtra_y_ordena_marcaciones_pendientes(auth_client, servidor):
+    auth_client.post('/api/perfil-personal', json=dict(primer_nombre='Ana', segundo_nombre='',
+        apellido_paterno='Pérez', apellido_materno='Rojas', fecha_nacimiento='1990-01-02'))
+    estados = dict(PRESENTE='Presente', FALTA='Falta', DESCANSO='Descanso', PERMISO='Permiso',
+                  LICENCIA='Licencia', VACACIONES='Vacaciones', PENDIENTE='Sin marcar')
+
+    def persona(personal_id, nombre, proyecto, dia=None):
+        marcas = {str(dia): dict(estado='PRESENTE', version=1, movil=dict(
+            id=personal_id, hora='08:00', validacion='PENDIENTE'))} if dia else {}
+        return dict(personal_id=personal_id, proyecto_id=personal_id, nombre=nombre,
+                    proyecto=proyecto, documento=str(personal_id), editar=True, activo=True, marcas=marcas)
+
+    with pw.sync_playwright() as p:
+        browser = p.chromium.launch(channel='chrome')
+        context = browser.new_context()
+        cookie = auth_client.get_cookie('session')
+        context.add_cookies([dict(name='session', value=cookie.value, domain='127.0.0.1', path='/')])
+        page = context.new_page()
+        page.route('**/api/asistencia/contexto', lambda r: r.fulfill(json=dict(
+            hoy='2026-12-01', estados=estados, proyectos=[dict(id=1, nombre='Claro')])))
+        page.route('**/api/asistencia/planilla?*', lambda r: r.fulfill(json=dict(
+            mes='2026-12', dias=31, registros=[persona(1, 'Ana', 'Claro', 8),
+                persona(2, 'Zoe', 'Entel', 2), persona(3, 'Luis', 'Claro')])))
+        try:
+            page.goto(servidor+'/personal/asistencia')
+            page.get_by_role('button', name='? Por validar 2', exact=True).click()
+            assert page.locator('#as-filas td strong').all_text_contents() == ['Zoe', 'Ana']
+            assert page.locator('#as-filas .movil-pendiente').count() == 2
+            page.get_by_role('button', name='Ordenar Personal A–Z / Z–A').click()
+            assert page.locator('#as-filas td strong').all_text_contents() == ['Ana', 'Zoe']
+            page.get_by_label('Agrupar por proyecto').check()
+            assert page.locator('.attendance-project-row').all_text_contents() == ['Claro', 'Entel']
+            pw.expect(page.locator('#as-guardar')).to_be_hidden()
+        finally:
+            browser.close()

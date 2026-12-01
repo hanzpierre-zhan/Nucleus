@@ -5,7 +5,7 @@
 {% block content %}
 <link rel="stylesheet" href="/static/css/caja-chica.css?v=107">
 <link rel="stylesheet" href="/static/css/cot-new.css?v=45">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/abastecimiento.css', v=30) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/abastecimiento.css', v=32) }}">
 <section class="cc-gestion cn-gestion" aria-label="Abastecimiento">
   <div class="cc-barra">
     <nav class="cc-tabs" aria-label="Secciones de Abastecimiento">
@@ -15,11 +15,11 @@
       </a>
       {% endfor %}
     </nav>
-    {% if estado == 'generadores' %}
-    <a href="{{ url_for('vistas_nuevas.abastecimiento', estado='generadores', nuevo=1, _anchor='ab-form-generador') }}" class="cn-redondo cn-verde" aria-label="Registrar generador" title="Registrar generador"><i class="fa-solid fa-plus" aria-hidden="true"></i></a>
-    {% endif %}
     {% if puede_probar %}
-    <a id="ab-abrir-prueba" href="{{ url_for('abastecimiento.prueba_tecnico') }}" class="cn-redondo cn-azul" aria-haspopup="dialog" aria-label="Registrar pedido de prueba" title="Registrar pedido de prueba"><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i></a>
+    <a id="ab-abrir-prueba" href="{{ url_for('abastecimiento.prueba_tecnico') }}" class="cn-redondo cn-azul" aria-haspopup="dialog"><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i> Vista del técnico</a>
+    {% endif %}
+    {% if estado == 'generadores' %}
+    <a href="{{ url_for('vistas_nuevas.abastecimiento', estado='generadores', nuevo=1, _anchor='ab-form-generador') }}" class="cn-redondo cn-verde cc-nuevo" aria-label="Registrar generador"><i class="fa-solid fa-plus" aria-hidden="true"></i> Nuevo generador</a>
     {% endif %}
   </div>
   {% if estado == 'generadores' %}
@@ -33,7 +33,7 @@
       <tbody>
       {% for sol in filas %}
         <tr data-ab-fila>
-          <td><button type="button" class="cn-redondo cn-azul" data-ab-detalle="ab-pedido-{{ sol.id }}" title="Ver pedido {{ sol.codigo }}" aria-label="Ver pedido {{ sol.codigo }}" aria-haspopup="dialog"><i class="fa-solid {{ 'fa-pen' if estado == 'gestora' else 'fa-eye' }}" aria-hidden="true"></i></button></td>
+          <td><div class="cc-acciones-rapidas"><button type="button" class="cn-redondo cn-azul" data-ab-detalle="ab-pedido-{{ sol.id }}" title="Ver pedido {{ sol.codigo }}" aria-label="Ver pedido {{ sol.codigo }}" aria-haspopup="dialog"><i class="fa-solid {{ 'fa-pen' if estado == 'gestora' else 'fa-eye' }}" aria-hidden="true"></i></button></div></td>
           <td><strong>{{ sol.codigo }}</strong>{% if sol.tecnico_id < 0 %} <small>PRUEBA</small>{% endif %}</td>
           <td>{{ sol.datos.fecha }}</td>
           <td>{{ sol.datos.tecnico }}</td>

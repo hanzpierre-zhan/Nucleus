@@ -238,9 +238,12 @@ def api_admin_usuario():
                 u.rol = rol
                 
             if proyectos is not None:
-                AccesoProyecto.query.filter_by(usuario_id=uid).delete()
-                for pid in proyectos:
-                    db.session.add(AccesoProyecto(usuario_id=uid, proyecto_id=int(pid), restricciones='{}'))
+                seleccionados = {int(pid) for pid in proyectos}
+                existentes = {a.proyecto_id: a for a in AccesoProyecto.query.filter_by(usuario_id=uid)}
+                for pid in existentes.keys() - seleccionados:
+                    db.session.delete(existentes[pid])
+                for pid in seleccionados - existentes.keys():
+                    db.session.add(AccesoProyecto(usuario_id=uid, proyecto_id=pid, restricciones='{}'))
                 
             db.session.commit()
             return jsonify({'success': True})

@@ -84,7 +84,17 @@ def test_pagina_y_guardar_mapeo(app, auth_client):
         assert auth_client.get('/analytics/operaciones').status_code == 302
         html = r.get_data(as_text=True)
         assert 'TECNICO PRUEBA OPERACIONES' in html and 'NOMBRE RARO OPERACIONES' in html
-        assert 'href="/seguimiento" class="sidebar-link active"' in html  # en el menú, dentro de Analytics
+        assert 'data-nav="/seguimiento"' not in html
+        for proyecto in ('FLM - CLARO', 'FLM - ENTEL', 'FLM - INTEGRATEL', 'FLM - PEXT'):
+            with app.app_context():
+                pid = Proyecto.query.filter_by(nombre=proyecto).one().id
+            tickets = auth_client.get(f'/switch_project/{pid}?next=/', follow_redirects=True).text
+            assert 'Cambiar vista' in tickets and 'vista%3Dactividad' in tickets
+            for vista in ('cuadrillas', 'actividad'):
+                respuesta = auth_client.get(f'/?vista={vista}')
+                assert respuesta.status_code == 200
+                assert f'data-vista-inicial="{vista}"' in respuesta.text
+                assert 'class="op-barra-flm"' in respuesta.text and 'flm-selector-vista' in respuesta.text  # misma barra que Tickets
         with auth_client.session_transaction() as s:
             token = s['operaciones_csrf']
         assert auth_client.post('/seguimiento/mapeo', json={'nombre': 'NOMBRE RARO OPERACIONES', 'documento': 'OP-999'}).status_code == 403

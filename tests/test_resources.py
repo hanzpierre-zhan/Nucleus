@@ -9,7 +9,9 @@ def test_resources_page_loads_assets(auth_client):
     assert b'js/resources.js' in response.data
     assert b'render-runtime' in response.data
     assert b'technical-resources' not in response.data
-    assert b'US$ 1.86' in response.data
+    assert b'US$ 1.86' not in response.data
+    assert b'Sin monitoreo autom' in response.data
+    assert b'data-health-url="/healthz"' in response.data
     assert b'data-gauge-fill' in response.data
     assert b'flm-resource-menu' not in response.data
     assert b'APPLICATION / INVENTARIO' not in response.data

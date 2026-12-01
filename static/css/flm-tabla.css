@@ -219,14 +219,13 @@ body .excel-main.vista-flm #data-grid .tabulator-col[tabulator-field="_fv_accion
 
 /* FLM - CLARO: tiempo del SLA en Acciones (mismos colores que la página SLA y Caja Chica). */
 .excel-main.vista-flm .fv-acciones-celda { display: inline-flex; align-items: center; justify-content: flex-start; gap: 8px; }
-.excel-main.vista-flm .fv-sla { --sla: #8e8e93; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px; border-radius: 999px; background: var(--sla); color: #fff; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 2px 6px color-mix(in srgb, var(--sla) 30%, transparent); }
-.excel-main.vista-flm .fv-sla i { color: #fff; font-size: 11px; }
-.excel-main.vista-flm .fv-sla-vacio { background: transparent; color: var(--ios-secondary, #8e8e93); box-shadow: none; font-weight: 500; }
-.excel-main.vista-flm .fv-sla-azul { --sla: #2563eb; }
-.excel-main.vista-flm .fv-sla-verde { --sla: #16a34a; }
-.excel-main.vista-flm .fv-sla-ambar { --sla: #ea8a0c; }
-.excel-main.vista-flm .fv-sla-rojo { --sla: #dc2626; }
-.excel-main.vista-flm .fv-sla-gris { --sla: #8e8e93; }
+.excel-main.vista-flm .fv-sla { --sla: var(--ios-secondary, #475569); display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 7px; border-radius: 7px; border: 1px solid color-mix(in srgb, var(--sla) 24%, transparent); background: color-mix(in srgb, var(--sla) 9%, transparent); color: var(--sla); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.excel-main.vista-flm .fv-sla i { color: inherit; font-size: 11px; }
+.excel-main.vista-flm .fv-sla-vacio { background: transparent; border-color: transparent; font-weight: 500; }
+.excel-main.vista-flm .fv-sla-azul { --sla: var(--pl-azul, #1d4ed8); }
+.excel-main.vista-flm .fv-sla-verde { --sla: var(--pl-verde, #217346); }
+.excel-main.vista-flm .fv-sla-ambar { --sla: var(--pl-ambar, #b45309); }
+.excel-main.vista-flm .fv-sla-rojo { --sla: var(--pl-rojo, #c0262d); }
 
 /* El cronómetro identifica las columnas de SLA. */
 body .excel-main.vista-flm #data-grid .tabulator-col.fv-col-sla .tabulator-col-title::before { content: "\f2f2"; font-family: "Font Awesome 6 Free"; font-weight: 900; margin-right: 5px; font-size: 11px; }
@@ -272,7 +271,8 @@ body .vista-flm .fv-tipos .sla-tipo.activo { background: #1d4ed8 !important; col
 .fv-lista-dialogo textarea { width: 100%; box-sizing: border-box; min-height: 220px; resize: vertical; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--ios-hairline);
   background: var(--ios-fill); color: var(--ios-label); font: 12.5px/1.6 ui-monospace, Consolas, monospace; }
 .fv-lista-ayuda { display: block; margin-top: 6px; font-size: 11.5px; color: var(--ios-secondary); }
-.fv-lista-aviso { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0 0 8px; padding: 8px 12px; border-radius: 10px;
+.fv-lista-aviso[hidden] { display: none; }
+.fv-lista-aviso:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0 0 8px; padding: 8px 12px; border-radius: 10px;
   border: 1px solid rgba(37, 99, 235, .35); background: rgba(37, 99, 235, .08); font-size: 12.5px; color: var(--ios-label); }
 .fv-lista-faltan { color: #dc2626; } body.dark-mode .fv-lista-faltan { color: #f87171; }
 .fv-lista-faltan strong { font-family: ui-monospace, Consolas, monospace; font-weight: 600; }
@@ -328,3 +328,17 @@ body .vista-flm .fv-tipos .sla-tipo.activo { background: #1d4ed8 !important; col
 .fv-orden-acciones { display: flex; gap: 2px; }
 .fv-orden-btn { width: 26px; height: 26px; border-radius: 6px; border: 0; background: transparent; color: var(--ios-secondary); cursor: pointer; }
 .fv-orden-btn:hover { background: var(--ios-fill); color: var(--ios-label); }
+
+/* Filtros de vínculos del ticket, junto a las acciones de la barra. */
+.vista-flm .fv-filtros-vinculos { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; max-width: 100%; }
+.vista-flm .fv-filtro-vinculo {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 31px; padding: 4px 8px;
+  border: 1px solid var(--ios-hairline); border-radius: 8px; background: var(--ios-card-bg);
+  color: var(--ios-secondary); white-space: nowrap; font-size: 11px; cursor: pointer;
+}
+.vista-flm .fv-filtro-vinculo:hover { background: var(--ios-fill); color: var(--ios-label); }
+.vista-flm .fv-filtro-vinculo[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--pl-marca) 14%, var(--ios-card-bg));
+  color: var(--ios-label); border-color: var(--pl-marca);
+}
+.vista-flm .fv-filtro-vinculo:focus-visible { outline: 2px solid var(--pl-marca); outline-offset: 2px; }

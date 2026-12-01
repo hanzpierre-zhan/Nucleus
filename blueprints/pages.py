@@ -220,6 +220,16 @@ def index():
     # autocompleta desde el mapa generador->TIPO, TECNICO ASIGNADO lista los técnicos.
     proy_actual = db.session.get(Proyecto, pid)
     proy_actual_nombre = proy_actual.nombre.strip() if proy_actual and proy_actual.nombre else ''
+    vistas_operativas_flm = False
+    if proy_actual_nombre in FLM_NOMBRES and not contexto_recursos():
+        from blueprints.operaciones import _proyecto_y_restricciones, renderizar_tablero
+        clave_operativa = proy_actual_nombre.removeprefix('FLM - ').lower()
+        proyecto_operativo, restricciones_operativas = _proyecto_y_restricciones(clave_operativa)
+        vistas_operativas_flm = proyecto_operativo is not None
+        vista_operativa = request.args.get('vista', '')
+        if vistas_operativas_flm and vista_operativa in ('cuadrillas', 'actividad'):
+            return renderizar_tablero(proyecto_operativo, restricciones_operativas, clave_operativa,
+                                      vista_operativa=vista_operativa)
     if proy_actual_nombre == 'Dataper':
         from services.personal import configurar
         manual_cols_data = configurar(manual_cols_data)
@@ -472,7 +482,8 @@ def index():
             pass
 
     # Layout de columnas definido por el admin (orden + visibilidad) para todos los usuarios.
-    layout_cfg = AppConfig.query.filter_by(proyecto_id=pid, clave='column_layout').first()
+    clave_layout = 'column_layout__flm_compacta' if proy_actual_nombre in FLM_NOMBRES else 'column_layout'
+    layout_cfg = AppConfig.query.filter_by(proyecto_id=pid, clave=clave_layout).first()
     column_layout = json.loads(layout_cfg.valor) if layout_cfg and layout_cfg.valor else []
     # En Rendicion cada hoja guarda su propia vista: column_layout__depositos, etc.
     column_layout_vistas = {}
@@ -492,6 +503,20 @@ def index():
     puede_coti = puede_cotizaciones(user_id, user_rol, session.get('current_proyecto_nombre'))
     # Exportar / Sincronizar y botones del flujo: para quien tenga Rendicion.
     puede_rend = puede_rendicion(user_id, user_rol, session.get('current_proyecto_nombre'))
+    filtros_flm = []
+    if proy_actual_nombre in FLM_NOMBRES:
+        from services.recursos_flm import vinculos_tickets
+        puede_caja = any(p.nombre == 'Caja Chica' for p in proyectos)
+        filtros_flm = [tipo for tipo, permitido in (('cotizacion', puede_coti), ('caja', puede_caja)) if permitido]
+        if filtros_flm:
+            tickets = {str(f['_key']).strip().upper() for f in data}
+            cotizaciones, caja = vinculos_tickets(proy_actual_nombre, tickets, puede_coti, puede_caja)
+            for fila in data:
+                clave = str(fila['_key']).strip().upper()
+                if clave in cotizaciones:
+                    fila['_fv_tiene_cotizacion'] = True
+                if clave in caja:
+                    fila['_fv_tiene_caja'] = True
 
     # El HTML solo necesita el TEXTO del JSON. Se serializa aquí y se inserta
     # con un marcador único en vez de pasar el string gigante a Jinja: si se
@@ -520,7 +545,8 @@ def index():
                           proyecto_id=pid,
                           proyectos_list=proyectos,
                           puede_cotizaciones=puede_coti,
-                          puede_rendicion=puede_rend)
+                          puede_rendicion=puede_rend,
+                          filtros_flm=filtros_flm, vistas_operativas_flm=vistas_operativas_flm)
 
     return html.replace(_MARCADOR_DATOS_TABLA, datos_json)
 

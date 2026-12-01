@@ -1,117 +1,96 @@
 {% extends "base.html" %}
 {% block title %}Resources · Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/resources.css') }}?v=8">
-<div class="resources" id="resources-monitor" data-url="{{ url_for('admin.api_salud') }}">
-<header class="resources-header"><div><h1>Resources</h1><p class="muted">Consumo y facturación · Capturas de referencia de noviembre de 2026</p></div></header>
-{% macro gauge(label, percent=none, value=none, limit=none, runtime=none) %}
-<div class="usage-quota" {% if runtime %}data-runtime="{{ runtime }}"{% endif %}
-     data-level="{{ 'critical' if percent is not none and percent > 80 else 'warning' if percent is not none and percent > 50 else 'normal' }}">
-  <p class="gauge-label">{{ label }}</p>
-  <div class="usage-gauge">
-    <svg viewBox="0 0 112 60" aria-hidden="true" focusable="false">
-      <path class="gauge-track" d="M 8 55 A 48 48 0 0 1 104 55"/>
-      <path class="gauge-fill" data-gauge-fill d="M 8 55 A 48 48 0 0 1 104 55"
-            pathLength="100" stroke-dasharray="{{ percent or 0 }} 100"/>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/resources.css', v=13) }}">
+{% macro metric(label, key) %}
+<div><dt>{{ label }}</dt><dd data-live="{{ key }}">—</dd></div>
+{% endmacro %}
+{% macro gauge(key, label) %}
+<div class="health-gauge" data-runtime="{{ key }}">
+  <h4>{{ label }}</h4>
+  <div class="health-dial">
+    <svg viewBox="0 0 220 128" aria-hidden="true">
+      <path class="gauge-track" d="M14 110 A96 96 0 0 1 206 110"/>
+      <path class="gauge-fill" data-gauge-fill d="M14 110 A96 96 0 0 1 206 110" pathLength="100" stroke-dasharray="0 100"/>
     </svg>
-    <strong data-percent>{{ '—' if percent is none else percent ~ '%' }}</strong>
+    <strong data-percent>—</strong>
   </div>
-  <p class="gauge-detail" data-detail>{% if value is none %}Consultando…{% else %}{{ value }} <small>/ {{ limit }}</small>{% endif %}</p>
+  <small data-detail>Consultando…</small>
 </div>
 {% endmacro %}
-<section class="usage-total panel" aria-label="Gasto acumulado">
-  <div>
-    <p class="eyebrow">GASTO ACUMULADO · NOVIEMBRE</p>
-    <strong class="usage-total-value">US$ 1.86</strong>
-    <p class="muted">Total de los cargos mensuales disponibles en las capturas.</p>
-  </div>
-  <dl>
-    <div><dt>Render</dt><dd>US$ 1.04</dd></div>
-    <div><dt>Neon</dt><dd>US$ 0.82</dd></div>
-    <div><dt>B2 · solo dato del día</dt><dd>US$ 0.00</dd></div>
-  </dl>
-</section>
-<div class="usage-grid">
-  <section class="panel usage-panel">
-    <div class="card-head"><h2>Render</h2><a href="https://dashboard.render.com/" target="_blank" rel="noopener noreferrer">Abrir Render ↗</a></div>
-    <div class="usage-totals">
-      <div><span>Acumulado de noviembre</span><strong>US$ 1.04</strong></div>
-      <div><span>Proyección de noviembre</span><strong>US$ 21.97</strong></div>
+<div class="resources" id="resources-monitor" data-url="{{ url_for('admin.api_salud') }}" data-health-url="{{ url_for('pages.healthz') }}">
+  <section class="health-hero" aria-label="Salud de Nucleus">
+    <div>
+      <p class="health-label"><i class="fa-solid fa-heart-pulse" aria-hidden="true"></i> Nucleus</p>
+      <h2 data-live="app-status" role="status">Comprobando…</h2>
+      <p class="health-note" data-live="app-note">Consultando la respuesta del servidor.</p>
+      <dl class="health-metrics">
+        {{ metric('Tiempo de respuesta', 'app-latency') }}
+        {{ metric('Última comprobación', 'app-time') }}
+        {{ metric('Versión desplegada', 'app-commit') }}
+      </dl>
     </div>
-    <div class="usage-gauges usage-gauges-three">
-      {{ gauge('Ancho de banda incluido', 39.8, '1.99 GB', '5 GB') }}
-      {{ gauge('Horas de instancias gratuitas', 11.6, '87.35 h', '750 h') }}
-      {{ gauge('Minutos de compilación', 5, '25 min', '500 min') }}
-    </div>
-    <section class="usage-runtime" id="render-runtime" data-url="{{ url_for('admin.api_salud', scope='render-runtime') }}">
-      <p class="eyebrow">INSTANCIA · EN VIVO</p>
-      <div class="usage-gauges">
-        {% for key, label in [('memory', 'Memoria RAM'), ('cpu', 'CPU')] %}
-        {{ gauge(label, runtime=key) }}
-        {% endfor %}
+    <figure class="health-chart">
+      <figcaption><strong>Latencia del servidor</strong><small>Lecturas de esta sesión · cada 30 s</small></figcaption>
+      <div class="health-plot">
+        <div class="health-axis" aria-hidden="true"><span data-chart-max></span><span data-chart-mid></span><span>0 ms</span></div>
+        <svg viewBox="0 0 300 96" preserveAspectRatio="none" aria-hidden="true">
+          <path class="health-gridline" d="M0 1H300 M0 48H300 M0 95H300"/>
+          <path class="health-area" data-chart-area/>
+          <path class="health-line" data-chart-line/>
+          <circle class="health-line-end" data-chart-dot r="3" visibility="hidden"/>
+        </svg>
+        <p data-chart-empty>Sin lecturas de latencia disponibles.</p>
       </div>
-      <p class="muted" data-runtime-note></p>
-    </section>
-    <details class="usage-details">
-      <summary>Desglose de tráfico y cargos</summary>
-      <dl>
-        <div><dt>Respuestas HTTP</dt><dd>1.99 GB</dd></div>
-        <div><dt>Respuestas WebSocket</dt><dd>0 MB</dd></div>
-        <div><dt>Tráfico iniciado por servicios</dt><dd>0 MB</dd></div>
-        <div><dt>Tráfico por Private Link</dt><dd>0 MB</dd></div>
-        <div><dt>Cargos de servicios</dt><dd>US$ 1.04</dd></div>
-        <div><dt>Cargos de compilación</dt><dd>US$ 0.00</dd></div>
-      </dl>
-    </details>
+      <small data-chart-summary></small>
+    </figure>
   </section>
-  <section class="panel usage-panel">
-    <div class="card-head"><h2>Neon</h2><a href="https://console.neon.tech/" target="_blank" rel="noopener noreferrer">Abrir Neon ↗</a></div>
-    <div class="usage-totals"><div><span>Cargos acumulados</span><strong>US$ 0.82</strong></div></div>
-    <dl class="usage-readings">
-      <div><dt>Cómputo</dt><dd>7.78 CU-h</dd></div>
-      <div><dt>Almacenamiento</dt><dd>0.47 GB</dd></div>
-      <div><dt>Historial</dt><dd>0 GB</dd></div>
-      <div><dt>Transferencia de red</dt><dd>14.86 GB</dd></div>
+
+  <h2 class="health-section-title">Servicios conectados</h2>
+  <div class="health-services">
+    <section class="health-card health-render">
+      <header><span class="health-icon"><i class="fa-solid fa-server" aria-hidden="true"></i></span><div><h3>Render</h3><p>Alojamiento</p></div><a href="https://dashboard.render.com/" target="_blank" rel="noopener noreferrer">Abrir <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a></header>
+      <span class="health-status" data-live="render-status">Consultando…</span>
+      <dl class="health-metrics">{{ metric('Plan y región', 'render-plan') }}</dl>
+      <div id="render-runtime" data-url="{{ url_for('admin.api_salud', scope='render-runtime') }}">
+        <div class="health-dials">
+          {{ gauge('memory', 'Memoria RAM') }}
+          {{ gauge('cpu', 'CPU') }}
+        </div>
+        <p class="health-note" data-runtime-note></p>
+      </div>
+      <p class="health-note" data-live="render-note"></p>
+    </section>
+    <section class="health-card health-neon">
+      <header><span class="health-icon"><i class="fa-solid fa-database" aria-hidden="true"></i></span><div><h3>Neon</h3><p>Base de datos</p></div><a href="https://console.neon.tech/" target="_blank" rel="noopener noreferrer">Abrir <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a></header>
+      <span class="health-status" data-live="neon-status">Consultando…</span>
+      <dl class="health-metrics">
+        {{ metric('Tamaño de la base', 'neon-size') }}
+        {{ metric('Conexiones', 'neon-connections') }}
+        {{ metric('Tiempo de consulta', 'neon-latency') }}
+      </dl>
+      <p class="health-note" data-live="neon-note"></p>
+    </section>
+    <section class="health-card health-b2">
+      <header><span class="health-icon"><i class="fa-solid fa-box-archive" aria-hidden="true"></i></span><div><h3>Backblaze B2</h3><p>Almacenamiento de archivos</p></div><a href="https://secure.backblaze.com/b2_buckets.htm" target="_blank" rel="noopener noreferrer">Abrir <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a></header>
+      <span class="health-status" data-live="b2-status">Consultando…</span>
+      <dl class="health-metrics">
+        {{ metric('Archivos visibles', 'b2-files') }}
+        {{ metric('Tamaño con versiones', 'b2-size') }}
+      </dl>
+      <p class="health-note" data-live="b2-note"></p>
+    </section>
+  <details class="health-coverage" open>
+    <summary>Sin monitoreo automático</summary>
+    <dl>
+      <div><dt>Nucleus</dt><dd>Disponibilidad externa, historial de caídas y alertas.</dd></div>
+      <div><dt>Render</dt><dd>Facturación, ancho de banda y cuotas de compilación e instancia.</dd></div>
+      <div><dt>Neon</dt><dd>Facturación, consumo de cómputo y transferencia de la cuenta.</dd></div>
+      <div><dt>Backblaze B2</dt><dd>Facturación, descargas y topes de la cuenta.</dd></div>
     </dl>
-    <section class="usage-runtime">
-      <p class="eyebrow">BASE CONECTADA · LECTURA AUTOMÁTICA</p>
-      <dl class="usage-readings">
-        <div><dt>Tamaño de la base</dt><dd data-live="neon-size">—</dd></div>
-        <div><dt>Conexiones</dt><dd data-live="neon-connections">—</dd></div>
-      </dl>
-      <p class="muted" data-live="neon-note">Consultando…</p>
-    </section>
-    <details class="usage-details">
-      <summary>Desglose de cargos</summary>
-      <dl>
-        <div><dt>Cómputo</dt><dd>US$ 0.81</dd></div>
-        <div><dt>Almacenamiento de ramas raíz · 0.02 GB-mes</dt><dd>US$ 0.01</dd></div>
-      </dl>
-    </details>
-  </section>
-  <section class="panel usage-panel">
-    <div class="card-head"><h2>Backblaze B2</h2><a href="https://secure.backblaze.com/b2_buckets.htm" target="_blank" rel="noopener noreferrer">Abrir B2 ↗</a></div>
-    <p class="muted">Bucket Nuc13us</p>
-    <div class="usage-totals">
-      <div><span>Archivos actuales</span><strong>11,799</strong></div>
-      <div><span>Tamaño actual</span><strong>2.1 GB</strong></div>
-    </div>
-    <p class="muted">Topes diarios de la cuenta</p>
-    <div class="usage-gauges">
-      {{ gauge('Almacenamiento', 20, '2 GB', '10 GB') }}
-      {{ gauge('Descargas', 11.9, '119 MB', '1 GB') }}
-    </div>
-    <p class="muted">Cargos del día de la captura · US$ 0.00 en almacenamiento y US$ 0.00 en descargas.</p>
-    <section class="usage-runtime">
-      <p class="eyebrow">INVENTARIO DEL BUCKET · LECTURA AUTOMÁTICA</p>
-      <dl class="usage-readings">
-        <div><dt>Archivos visibles</dt><dd data-live="b2-files">—</dd></div>
-        <div><dt>Tamaño con versiones</dt><dd data-live="b2-size">—</dd></div>
-      </dl>
-      <p class="muted" data-live="b2-note">Consultando…</p>
-    </section>
-  </section>
-</div>
+    <p class="health-note health-refresh">Con la pestaña visible, Nucleus se comprueba cada 30 s, CPU y RAM cada 15 s y los servicios cada 5 min.</p>
+  </details>
+  </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/resources.js') }}?v=8"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/resources.js', v=11) }}"></script>{% endblock %}

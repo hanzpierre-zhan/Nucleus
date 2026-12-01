@@ -683,3 +683,35 @@ body .am-ventana .am-verde{background:#18794e!important}body .am-ventana .am-amb
 .am-recorrido{max-height:230px;overflow:auto}.am-recorrido li{grid-template-columns:24px minmax(0,1fr) auto;gap:8px;padding:9px 0}
 body .am-ventana .am-punto{background:transparent!important;border:0!important;text-align:left;padding:4px!important;white-space:normal;color:var(--ios-label)!important;cursor:pointer;font-size:12px!important}.am-punto:hover{text-decoration:underline}
 @media(max-width:800px){.attendance{padding:8px}.attendance .attendance-mark-group{border:0;padding:0}.attendance .attendance-topbar .attendance-exit-group{margin-left:0}.am-cuerpo{grid-template-columns:1fr}.am-cabeza{gap:8px;padding:12px}.am-botones{gap:6px}.am-cabeza strong{font-size:15px}.am-recorrido li{grid-template-columns:24px minmax(0,1fr)}.am-recorrido small{grid-column:2}.am-cuerpo{padding:12px}.am-chip{font-size:11px}}
+
+/* Controles y filtros de Asistencia, en el mismo panel de trabajo. */
+.attendance .attendance-topbar { column-gap: 12px; row-gap: 8px; }
+.attendance .attendance-topbar .attendance-exit-group { margin-inline-start: auto; }
+.attendance-edit {
+  display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: 8px 12px;
+  align-items: center; padding-top: 8px; border-top: 1px solid var(--ios-hairline);
+}
+.attendance .attendance-edit .attendance-group-toggle { margin-inline-start: auto; cursor: pointer; }
+.attendance .attendance-edit .attendance-group-toggle input { width: 16px; height: 16px; min-height: 0; }
+.attendance .attendance-save-group[hidden] { display: none; }
+.attendance .attendance-stats {
+  flex: 1 0 100%; min-width: 0; display: flex; flex-wrap: nowrap; gap: 4px;
+  overflow-x: auto; padding-top: 7px; border-top: 1px solid var(--ios-hairline);
+}
+.attendance .attendance-stat {
+  display: flex; align-items: center; gap: 5px; flex: none; min-width: 0;
+  padding: 5px 9px; border: 1px solid var(--ios-hairline); border-bottom-width: 2px;
+  border-radius: 7px 7px 0 0; background: transparent; white-space: nowrap; font-size: 12px;
+}
+.attendance .attendance-stat:hover { background: var(--ios-fill); }
+.attendance .attendance-stat[aria-pressed="true"] {
+  border-bottom-color: var(--pl-marca, #173e76);
+  background: color-mix(in srgb, var(--pl-marca, #173e76) 12%, transparent);
+}
+.attendance .attendance-stat b { font-size: 11px; padding: 2px 5px; background: var(--ios-fill); border-radius: 4px; }
+.attendance .attendance-stat em[data-state="movil"], .attendance-validation-hint strong { color: #92400e; background: #fef3c7; padding: 2px 5px; border-radius: 4px; }
+.attendance-validation-hint { margin: 2px 4px; color: var(--ios-secondary); font-size: 12px; }
+.attendance .attendance-project-row td:first-child {
+  position: static; text-align: left; padding: 6px 10px; font-weight: 700; background: var(--ios-fill);
+}
+.attendance .attendance-table { border-radius: 10px; }

@@ -9,17 +9,16 @@
   const icono = nombre => { const i = el('i', 'fa-solid ' + nombre); i.setAttribute('aria-hidden', 'true'); return i; };
   const plano = t => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-  // Estados de "Task Status" agrupados como las pestañas de Caja Chica.
-  const GRUPOS = [
-    ['', 'Todos', '#3b82f6', 'fa-list'],
-    ['pendiente', 'Pendiente', '#f59e0b', 'fa-clock'],
-    ['proceso', 'En proceso', '#2563eb', 'fa-screwdriver-wrench'],
-    ['completado', 'Completado', '#16a34a', 'fa-circle-check'],
-    ['cancelado', 'Cancelado', '#94a3b8', 'fa-ban'],
-  ];
+  const TODOS = ['', 'Todos', '#3b82f6', 'fa-list'];
+  const ESTILOS_ESTADO = {
+    pendiente: ['#a16207', 'fa-clock'],
+    proceso: ['#2563eb', 'fa-screwdriver-wrench'],
+    completado: ['#15803d', 'fa-circle-check'],
+    cancelado: ['#64748b', 'fa-ban'],
+  };
   const grupoDe = estado => {
     const e = plano(estado);
-    if (/cancel/.test(e)) return 'cancelado';
+    if (/cancel|cencell|reject|rechaz|anulad/.test(e)) return 'cancelado';
     if (/complet|closed|cerrad|culmin/.test(e)) return 'completado';
     if (/inprocess|process|arrive|depart|ejecuc/.test(e)) return 'proceso';
     return e ? 'pendiente' : '';
@@ -35,6 +34,26 @@
   const esClaro = main.dataset.proyecto === 'FLM - CLARO';
   const esEntel = main.dataset.proyecto === 'FLM - ENTEL';
   const esIntegratel = main.dataset.proyecto === 'FLM - INTEGRATEL';
+  const campoPestanas = esClaro || esIntegratel ? 'Task Status' : 'Ticket Status';
+  const camposPestanas = campoPestanas === 'Task Status' ? [campoPestanas] :
+    [campoPestanas, 'Estado de la tarea (WO State)', 'Estado de la tarea'];
+  const SIN_ESTADO = '__sin_estado__';
+  const SECUENCIA_ESTADOS = [
+    /^(dispatch(ed)?|despachad[oa])$/,
+    /^(accept(ed)?|aceptad[oa])$/,
+    /^(depart(ed)?|en ruta)$/,
+    /^(arriv(e|ed)|en sitio)$/,
+    /^(in[ _-]?process|en proceso)$/,
+    /^(complet(e|ed)|completad[oa])$/,
+    /^(leave|left|salida)$/,
+    /^(close(d)?|cerrad[oa])$/,
+    /^(cancel(ed|led)?|cencelled|cancelad[oa]|anulad[oa]|reject(ed)?|rechazad[oa])$/,
+  ];
+  const posicionEstado = estado => {
+    if (estado === SIN_ESTADO) return SECUENCIA_ESTADOS.length + 1;
+    const posicion = SECUENCIA_ESTADOS.findIndex(patron => patron.test(estado));
+    return posicion < 0 ? SECUENCIA_ESTADOS.length : posicion;
+  };
   const conSla = esClaro || esEntel || esIntegratel;
   // Integratel trae su estado de SLA en "Sla Status" (la otra columna, "SLA Status", es vieja).
   const CAMPO_ESTADO = esIntegratel ? 'Sla Status' : 'SLA Status';
@@ -47,9 +66,11 @@
       ? ['Task Type', 'Task Status', 'Dispatch Time', 'First Complete Time', 'Require Finish Time', 'Sla', 'Sla Status', 'Reject Counter',
          ...PAUSAS.flatMap(n => [n + ' Pause Time', n + ' Resume Time'])]
       : ['Task Type', 'Task Status', 'Dispatch Time', 'Arrive Time', 'SLA Hour', 'Complete Time', 'SLA Status', 'Schedule Operator'];
-  // Primer valor con dato: inglés (Task/Ticket Status) o español (Estado de la tarea, Entel por Número de WO).
-  const estadoDe = f => ['Task Status', 'Ticket Status', 'Estado de la tarea (WO State)']
-    .map(c => f[c]).find(v => String(v ?? '').trim() !== '');
+  const estadoDe = f => camposPestanas.map(c => String(f[c] ?? '').trim().replace(/\s+/g, ' ')).find(Boolean) || '';
+  const claveEstado = f => {
+    const estado = plano(estadoDe(f));
+    return grupoDe(estado) === 'cancelado' ? 'canceled' : estado || SIN_ESTADO;
+  };
   const POR_VENCER = [0.25, 60];
   const fecha = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/); return m ? new Date(m[1], m[2] - 1, m[3], m[4], m[5], m[6] || 0) : null; };
   const duracion = min => { min = Math.max(0, Math.round(min)); const d = Math.floor(min / 1440), h = Math.floor(min % 1440 / 60), m = min % 60; return d ? d + 'd ' + h + 'h' : h ? h + 'h ' + m + 'm' : m + 'm'; };
@@ -224,12 +245,16 @@
     });
   }
   const coincideFotos = fila => !fotos || tieneFotos(fila) === (fotos === 'con');
+  const vinculados = new Set();
+  const coincideVinculos = fila => coincideFotos(fila) &&
+    [...vinculados].every(clave => fila['_fv_tiene_' + clave] === true);
   // El tipo (CM / PM / PLM) se recuerda por proyecto: elegir PLM en Claro no debe vaciar Entel.
-  const claveTipo = 'fv-tipo:' + (document.querySelector('main.vista-flm')?.dataset.proyecto || '');
-  try { grupo = localStorage.getItem('fv-grupo') || ''; tipo = localStorage.getItem(claveTipo) || ''; } catch (_) {}
+  const claveTipo = 'fv-tipo:' + main.dataset.proyecto;
+  const clavePestana = 'fv-estado:' + main.dataset.proyecto;
+  try { grupo = localStorage.getItem(clavePestana) || ''; tipo = localStorage.getItem(claveTipo) || ''; } catch (_) {}
   // Tipo de ticket: Task Type (CM, PM o PLM); si no lo trae, el prefijo del N.º de ticket (CM-…, PM-…, PLM-…).
   const tipoDe = f => {
-    const t = String(f['Task Type'] || '').trim().toUpperCase();
+    const t = String(f['Task Type'] || f['Tipo tarea'] || '').trim().toUpperCase();
     if (['CM', 'PM', 'PLM'].includes(t)) return t;
     return (String(f._key || f['Ticket ID'] || f['Número de WO'] || '').toUpperCase().match(/^(CM|PLM|PM)\b/) || [])[1] || '';
   };
@@ -239,7 +264,7 @@
   const barra = el('div', 'cc-barra');
   const buscar = Object.assign(el('input'), {type: 'search', id: 'cc-buscar', placeholder: 'Buscar ticket, site, operador o WO'});
   buscar.setAttribute('aria-label', 'Buscar en la tabla');
-  const pestanas = el('nav', 'cc-tabs'); pestanas.setAttribute('role', 'tablist'); pestanas.setAttribute('aria-label', 'Estado del ticket');
+  const pestanas = el('nav', 'cc-tabs'); pestanas.setAttribute('role', 'tablist'); pestanas.setAttribute('aria-label', campoPestanas);
   const acciones = el('div', 'fv-acciones');
   // Todos · CM · PM · PLM (igual que en la página SLA).
   const tipos = el('nav', 'sla-tipos fv-tipos'); tipos.setAttribute('aria-label', 'Tipo de ticket');
@@ -253,6 +278,39 @@
     });
     tipos.append(b);
   });
+  const filtros = el('div', 'fv-filtros-vinculos');
+  filtros.setAttribute('role', 'group');
+  filtros.setAttribute('aria-label', 'Vínculos del ticket');
+  const permisos = new Set((main.dataset.filtrosFlm || '').split(' '));
+  const opcionesVinculo = [
+    ['cotizacion', 'Con cotización', 'fa-file-invoice-dollar'],
+    ['caja', 'Con Caja Chica', 'fa-wallet'],
+    ['fotos', 'Con fotos', 'fa-camera'],
+  ];
+  for (const [clave, titulo, simbolo] of opcionesVinculo) {
+    if (clave !== 'fotos' && !permisos.has(clave)) continue;
+    const b = el('button', 'fv-menu-item');
+    b.type = 'button';
+    b.dataset.vinculo = clave;
+    b.setAttribute('aria-pressed', 'false');
+    const interruptor = el('span', 'fv-interruptor');
+    interruptor.setAttribute('aria-hidden', 'true');
+    b.append(icono(simbolo), el('span', null, titulo), interruptor);
+    b.addEventListener('click', ev => {
+      ev.stopPropagation();
+      if (clave === 'fotos') {
+        fotos = fotos ? '' : 'con';
+        b.setAttribute('aria-pressed', String(!!fotos));
+        aplicar();
+        return;
+      }
+      if (vinculados.has(clave)) vinculados.delete(clave);
+      else vinculados.add(clave);
+      b.setAttribute('aria-pressed', String(vinculados.has(clave)));
+      aplicar();
+    });
+    filtros.append(b);
+  }
   barra.append(buscar, pestanas, tipos, acciones);
   gestion.append(barra);
   let espera;
@@ -260,9 +318,10 @@
 
   function aplicar() {
     if (filtro) tabla.removeFilter(filtro);
-    const campos = tabla.getColumns().filter(c => c.isVisible() && c.getField()).map(c => c.getField());
+    const campos = tabla.getColumns().filter(c => c.getField() &&
+      (c.isVisible() || /site|operat|operador|asignado|\bwo\b/i.test(c.getField()))).map(c => c.getField());
     const q = plano(texto.trim());
-    filtro = fila => (!lista || lista.has(codigo(fila._key))) && coincideFotos(fila) && (!tipo || tipoDe(fila) === tipo) && (!grupo || grupoDe(estadoDe(fila)) === grupo) && (!q || campos.some(c => plano(fila[c]).includes(q)));
+    filtro = fila => (!lista || lista.has(codigo(fila._key))) && coincideVinculos(fila) && (!tipo || tipoDe(fila) === tipo) && (!grupo || claveEstado(fila) === grupo) && (!q || campos.some(c => plano(fila[c]).includes(q)));
     tabla.addFilter(filtro);
     pintarPestanas();
     pintarAvisoLista();
@@ -321,18 +380,42 @@
 
   function pintarPestanas() {
     // Las pestañas cuentan solo el tipo elegido (CM, PM o PLM).
-    const datos = tabla.getData().filter(f => coincideFotos(f) && (!tipo || tipoDe(f) === tipo)), cuenta = {};
-    datos.forEach(f => { const g = grupoDe(estadoDe(f)); cuenta[g] = (cuenta[g] || 0) + 1; });
-    pestanas.replaceChildren(...GRUPOS.map(([clave, nombre, color, simbolo]) => {
+    const filas = tabla.getData(), cuenta = new Map(), etiquetas = new Map();
+    const estadosDeCierre = new Set();
+    let total = 0;
+    for (const f of filas) {
+      const clave = claveEstado(f);
+      const nombre = estadoDe(f) || 'Sin estado';
+      if (clave === 'canceled') estadosDeCierre.add(nombre);
+      else if (!etiquetas.has(clave)) etiquetas.set(clave, nombre);
+      if (coincideVinculos(f) && (!tipo || tipoDe(f) === tipo)) {
+        total++;
+        cuenta.set(clave, (cuenta.get(clave) || 0) + 1);
+      }
+    }
+    if (estadosDeCierre.size) {
+      const nombres = [...estadosDeCierre];
+      const cancelado = nombres.find(nombre => !/reject|rechaz/i.test(nombre));
+      const rechazado = nombres.find(nombre => /reject|rechaz/i.test(nombre));
+      etiquetas.set('canceled', [cancelado, rechazado].filter(Boolean).join(' / '));
+    }
+    if (grupo && !etiquetas.has(grupo)) etiquetas.set(grupo, grupo === SIN_ESTADO ? 'Sin estado' : grupo);
+    const estados = [...etiquetas].sort(([a, x], [b, y]) =>
+      posicionEstado(a) - posicionEstado(b) || x.localeCompare(y, 'es'));
+    const opciones = [TODOS, ...estados.map(([clave, nombre]) => [
+      clave, nombre, ...(ESTILOS_ESTADO[grupoDe(clave === SIN_ESTADO ? '' : clave)] || ['#64748b', 'fa-circle']),
+    ])];
+    pestanas.replaceChildren(...opciones.map(([clave, nombre, color, simbolo]) => {
       const b = el('button', 'cc-tab' + (grupo === clave ? ' activa' : '')); b.type = 'button'; b.setAttribute('role', 'tab');
       b.setAttribute('aria-selected', String(grupo === clave)); b.style.setProperty('--cc-color', color);
       const fila = el('span', 'cc-tab-fila');
-      const n = clave ? cuenta[clave] || 0 : datos.length;
+      const n = clave ? cuenta.get(clave) || 0 : total;
       fila.append(icono(simbolo), el('span', null, nombre), el('span', 'cc-cuenta', n.toLocaleString('es-PE')));
       // Segunda línea como en Caja Chica: en vez del monto, la parte del total.
-      const parte = datos.length ? Math.round(n * 100 / datos.length) : 0;
-      b.append(fila, el('span', 'cc-plata', clave ? parte + '% del total' : 'tickets'));
-      b.addEventListener('click', () => { grupo = clave; try { localStorage.setItem('fv-grupo', grupo); } catch (_) {} aplicar(); });
+      const parte = total ? Math.round(n * 100 / total) : 0;
+      b.append(fila);
+      if (clave && n) b.append(el('span', 'cc-plata', parte + '% del total'));
+      b.addEventListener('click', () => { grupo = clave; try { localStorage.setItem(clavePestana, grupo); } catch (_) {} aplicar(); });
       return b;
     }));
   }
@@ -367,20 +450,14 @@
       b.addEventListener('click', ev => { ev.stopPropagation(); accion(b); });
       return b;
     };
-    const interruptor = el('span', 'fv-interruptor'); interruptor.setAttribute('aria-hidden', 'true');
-    const bFotos = item('fv-solo-fotos', 'fa-camera', 'Solo con fotos cargadas', b => {
-      fotos = fotos ? '' : 'con';
-      b.setAttribute('aria-pressed', String(!!fotos)); b.classList.toggle('activo', !!fotos);
-      aplicar();
-    });
-    bFotos.setAttribute('aria-pressed', 'false'); bFotos.append(interruptor);
     const cerrarMenu = () => { opciones.classList.remove('show'); $('btn-module-settings')?.setAttribute('aria-expanded', 'false'); };
     const bLista = item('fv-abrir-lista', 'fa-list-check', 'Filtrar por lista de tickets', () => { cerrarMenu(); abrirLista(); });
     const bCols = item('fv-abrir-columnas', 'fa-table-columns', 'Columnas…', () => { cerrarMenu(); abrirColumnas(); });
     const bOrden = item('fv-abrir-orden', 'fa-arrow-down-short-wide', 'Ordenar columnas…', () => { cerrarMenu(); abrirOrden(); });
     const bImportar = item('fv-importar', 'fa-file-import', 'Importar', () => { cerrarMenu(); $('btn-top-import')?.click(); });
     if (!$('btn-top-import')) bImportar.hidden = true;
-    const lista = el('div', 'fv-menu-lista'); lista.append(bFotos, bLista, bCols, bOrden, bImportar);
+    const lista = el('div', 'fv-menu-lista');
+    lista.append(el('div', 'fv-menu-etiqueta', 'Filtrar tickets'), filtros, bLista, bCols, bOrden, bImportar);
     opciones.prepend(lista);
   }
 
@@ -403,7 +480,7 @@
   const esAdmin = () => { try { return typeof isAdmin !== 'undefined' && !!isAdmin; } catch (_) { return false; } };
   // Columnas de datos de la tabla (sin selección, acciones ni campos internos de esta vista).
   const columnasDatos = () => tabla.getColumns().filter(c => {
-    const f = c.getField(); return f && !f.startsWith('_fv_') && (f === '_key' || !f.startsWith('_'));
+    const f = c.getField(); return f && (f === '_key' || f === '_fv_sla_cobra' || !f.startsWith('_'));
   });
   const tituloDe = c => String(c.getDefinition().title || c.getField()).replace(/<[^>]*>/g, '').trim() || c.getField();
   const manuales = () => { try { return new Set((typeof manualColsConfig !== 'undefined' ? manualColsConfig : []).map(m => String(m.nombre || '').trim())); } catch (_) { return new Set(); } };
@@ -512,7 +589,7 @@
 
   // Ajusta las columnas de la tabla (chips, Acciones, SLA) sobre sus definiciones, en un solo paso.
   // table-controller la llama ANTES de crear la tabla: así no se redibuja la tabla una vez por cada columna.
-  function ajustarColumnas(defs) {
+  function ajustarColumnas(defs, layout = []) {
     const col = campo => defs.find(d => d && d.field === campo);
     const poner = (campo, props) => { const d = col(campo); if (d) Object.assign(d, props); return d; };
     const indice = campo => defs.findIndex(d => d && d.field === campo);
@@ -521,9 +598,16 @@
     const clave = col('_key');
     if (clave) Object.assign(clave, {minWidth: 200, width: Math.max(200, Number(clave.width) || 0)});
     // Estado como chip de color (solo cómo se ve).
-    ['Task Status', 'Ticket Status', 'Estado de la tarea (WO State)'].forEach(c => poner(c, {formatter: celda => {
-      const v = celda.getValue(); return v ? el('span', 'fv-chip ' + (CHIP[grupoDe(v)] || ''), v) : '';
-    }}));
+    const campoVisible = camposPestanas.find(col);
+    const estadoMostrado = fila => estadoDe(fila) || 'Sin estado';
+    for (const campo of ['Task Status', 'Ticket Status', 'Estado de la tarea (WO State)', 'Estado de la tarea']) poner(campo, {formatter: celda => {
+      const v = campo === campoVisible ? estadoMostrado(celda.getRow().getData()) : celda.getValue();
+      return v ? el('span', 'fv-chip ' + (CHIP[grupoDe(v)] || ''), v) : '';
+    }});
+    poner(campoVisible, {
+      headerFilterFunc: (busqueda, _valor, fila) => plano(estadoMostrado(fila)).includes(plano(busqueda)),
+      sorter: (_a, _b, filaA, filaB) => estadoMostrado(filaA.getData()).localeCompare(estadoMostrado(filaB.getData()), 'es'),
+    });
     // SLA Status: normal en verde, sla_violation en rojo.
     poner(CAMPO_ESTADO, {formatter: celda => {
       const v = String(celda.getValue() ?? '').trim(), e = plano(v);
@@ -618,6 +702,31 @@
         Object.assign(d, {cssClass: [...clases].join(' '), headerTooltip: 'Se usa para calcular el SLA'});
       });
     }
+    const guardadas = new Map(layout.map(c => [c.field, c.visible !== false]));
+    if (guardadas.size) {
+      for (const d of defs) {
+        if (d.field && d.field !== '_fv_acciones') d.visible = guardadas.get(d.field) === true;
+      }
+      return defs;
+    }
+    // Una columna por dato operativo; los demás campos siguen en el selector.
+    const esenciales = [
+      ['_fv_acciones'], ['_key'], camposPestanas,
+      ['Task Type', 'Tipo tarea'], ['Site Name', 'Site Id Name', 'Nombre de Site', 'Site ID'],
+      ['FM  Office Site', 'FM Office Site', 'Fm Office', 'Departamento', 'DEPARTAMENTO'],
+      ['Assign To FME Full Name', 'Assign To Fme Full Name', 'Nombre de personal FLM asignado', 'TECNICO ASIGNADO', 'assign_to_fme'],
+      ['Task Category', 'Category'], ['Fault Level(create)', 'Fault Level', 'Prioridad del Site'],
+      ['Dispatch Time', 'dispatch_time', 'Fecha de creación (WO Creation date)', 'Fecha de creacion', 'Createtime'],
+      ['Complete Time', 'SubmitTime(complete)', 'Fecha y hora de WO a estado complete'],
+      ['_fv_sla_cobra'],
+    ];
+    const seleccionadas = esenciales.map(opciones => opciones.find(col)).filter(Boolean);
+    const posiciones = new Map(seleccionadas.map((campo, i) => [campo, i]));
+    for (const d of defs) {
+      if (d.field) d.visible = posiciones.has(d.field);
+    }
+    defs.sort((a, b) => (a.field ? posiciones.get(a.field) ?? Infinity : -1) -
+      (b.field ? posiciones.get(b.field) ?? Infinity : -1));
     return defs;
   }
   // Para el Excel: SLA Cobra y la duración neta (sin parada de reloj) de cada fila.
@@ -634,6 +743,8 @@
     const fila = document.querySelector('.topbar-row');
     if (fila && !document.querySelector('.fv-gestion')) {
       fila.before(gestion);
+      const selector = $('flm-selector-vista');
+      if (selector) buscar.after(selector);
       moverBotones();
       moverPaginacion();
       fila.classList.add('fv-oculta');
@@ -642,7 +753,9 @@
     // Con la cabecera ya ordenada, la tabla recalcula su alto para no tapar los buscadores.
     setTimeout(() => tabla.redraw(), 0);
     // Las columnas ya vienen ajustadas (FlmVista.columnas, antes de crear la tabla). Si no, se ajustan aquí en un solo paso.
-    if (!tabla.getColumn('_fv_acciones') && tabla.getColumn('_key')) tabla.setColumns(ajustarColumnas(tabla.getColumnDefinitions()));
+    if (!tabla.getColumn('_fv_acciones') && tabla.getColumn('_key')) {
+      tabla.setColumns(ajustarColumnas(tabla.getColumnDefinitions(), typeof columnLayout === 'undefined' ? [] : columnLayout));
+    }
     const cab = document.querySelector('#data-grid .tabulator-header');
     if (cab) new MutationObserver(() => { clearTimeout(ajustarEncabezado.t); ajustarEncabezado.t = setTimeout(ajustarEncabezado, 50); }).observe(cab, {childList: true, subtree: true});
     if (conSla) {

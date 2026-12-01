@@ -889,6 +889,9 @@ def a_dict(sol, gestion=False):
     faltan = datos_pendientes(sol, formulario)
     if faltan:
         montos = dict(montos, pendientes=sol.total)
+    # Pestaña extra "Compras": todas las compras (proyecto Compras) juntas; también siguen en su etapa.
+    if sol.proyecto == 'COMPRAS' and sol.estado not in ('ANULADO', 'ELIMINADO'):
+        montos = dict(montos, compras=sol.total)
     revision = {}
     envio = None
     if gestion:

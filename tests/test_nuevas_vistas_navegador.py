@@ -191,3 +191,45 @@ def test_claro_graficos_filtros_y_movil(app,auth_client,servidor,tmp_path):
             finally:browser.close()
     finally:
         with app.app_context():NucleusData.query.filter(NucleusData.id.in_(ids)).delete(synchronize_session=False);db.session.commit()
+
+
+def test_material_y_dataper_formularios(auth_client, servidor):
+    auth_client.post('/api/perfil-personal', json=dict(primer_nombre='Ana', segundo_nombre='',
+        apellido_paterno='Pérez', apellido_materno='Rojas', fecha_nacimiento='1990-01-02'))
+    with pw.sync_playwright() as p:
+        browser, page = browser_page(auth_client, p, servidor)
+        try:
+            def cargar_personal(route):
+                respuesta = route.fetch()
+                datos = respuesta.json()
+                datos['filas'].insert(0, {'id': 12345, 'key': '99999999', 'pestana': 'CLARO',
+                    'datos': {'DOCUMENTO': '99999999', 'TECNICO': 'Persona de prueba', 'PROYECTO': 'FLM - CLARO'}})
+                route.fulfill(response=respuesta, json=datos)
+
+            page.route('**/api/vista/dataper/lista', cargar_personal)
+            for slug in ('material', 'dataper'):
+                with page.expect_response(lambda r: r.url.endswith(f'/api/vista/{slug}/lista')):
+                    page.goto(f'{servidor}/vista/{slug}/')
+                page.locator('#vn-nuevo').click()
+                dialogo = page.locator('#cc-solicitud-dialogo')
+                pw.expect(dialogo).to_be_visible()
+                if slug == 'material':
+                    for campo in ('COD_MATERIAL', 'DESCRIPCION_MATERIAL', 'PROYECTO', 'UM', 'TIPO'):
+                        pw.expect(dialogo.locator(f'[data-campo="{campo}"]')).to_have_count(1)
+                    dialogo.get_by_role('button', name='Conector RJ45 categoría 6', exact=False).click()
+                    pw.expect(dialogo.locator('[data-campo="DESCRIPCION_MATERIAL"]')).to_have_value('Conector RJ45 categoría 6')
+                    pw.expect(dialogo.locator('[data-campo="PROYECTO"]')).to_have_value('FLM - CLARO')
+                    pw.expect(dialogo.locator('[data-campo="COD_MATERIAL"]')).to_have_value('')
+                else:
+                    for titulo in ('Identificación', 'Datos de trabajo', 'Contacto', 'Ubicación'):
+                        pw.expect(dialogo.get_by_role('heading', name=titulo, exact=True)).to_be_visible()
+                    pw.expect(dialogo.locator('[data-campo="DOCUMENTO"]')).to_have_count(1)
+                    page.set_viewport_size({'width': 390, 'height': 780})
+                    assert dialogo.evaluate('(e) => e.scrollWidth <= e.clientWidth + 1')
+                    dialogo.get_by_role('button', name='Cerrar', exact=True).click()
+                    page.set_viewport_size({'width': 1280, 'height': 800})
+                    page.get_by_role('button', name='Ver y editar', exact=True).first.click()
+                    pw.expect(dialogo.get_by_role('heading', name='Identificación', exact=True)).to_be_visible()
+                    pw.expect(dialogo.locator('[data-campo="DOCUMENTO"]')).to_have_value('99999999')
+        finally:
+            browser.close()

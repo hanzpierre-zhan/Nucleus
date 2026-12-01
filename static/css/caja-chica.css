@@ -219,6 +219,7 @@
 .cc-tab-archivado  { --cc-color: #0891b2; }  /* turquesa: cerrado */
 .cc-tab-anuladas   { --cc-color: #64748b; }  /* gris: anulado */
 .cc-tab-pendientes { --cc-color: #f59e0b; }  /* ámbar: falta CM o site */
+.cc-tab-compras    { --cc-color: #0891b2; }  /* turquesa: compras */
 .cc-tab-revision.activa, .cc-tab-revision.activa i { color: #1f1a05; }  /* texto oscuro: el blanco no se lee sobre amarillo */
 .cc-cuenta { min-width: 20px; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--cc-color) 18%, transparent); color: var(--cc-color); font-size: 11px; text-align: center; }
 .cc-tab.activa .cc-cuenta { background: rgba(255, 255, 255, .25); color: #fff; }

@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Inicio — Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/css/inicio.css?v=5">
+<link rel="stylesheet" href="/static/css/inicio.css?v=6">
 <section class="inicio-panel">
   <h1>Bienvenido a Nucleus</h1>
   {# Frase del día: foto del autor en blanco y negro (de Wikipedia) y la frase grande. #}
@@ -38,7 +38,7 @@
         <li>No hay cumpleaños registrados este mes.</li>
         {% endfor %}
       </ul>
-      <a href="{{ url_for('auth.cumpleanos') }}">Ver todos →</a>
+      <a class="inicio-ver-todos" href="{{ url_for('auth.cumpleanos') }}"><i class="fa-solid fa-cake-candles" aria-hidden="true"></i> Ver todos los cumpleaños <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
     </section>
   </div>
   <section class="inicio-tarjeta inicio-novedades">

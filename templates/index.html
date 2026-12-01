@@ -358,13 +358,7 @@
 
     {% if proy_nombre == 'site' %}
 
-    <!-- Botón Mapa de Site (Azul): abre el mapa del maestro SITE -->
-
-    <a href="/mapa-site" class="action-pill pill-blue" title="Ver los sites del maestro en el mapa">
-
-        <i class="fa-solid fa-map-location-dot" aria-hidden="true"></i><span class="pill-txt"> Mapa de Site</span>
-
-    </a>
+    {# Mapa de sites: tiene su opción en el menú (Operación FLM). #}
 
     {% endif %}
 
@@ -404,7 +398,7 @@
 
     {% if proy_nombre in ['dataper', 'material', 'site name', 'generadores', 'combustible', 'cotizaciones'] %}
 
-    {% if proy_nombre == 'dataper' %}<a href="/personal/asistencia" class="action-pill pill-blue personal-attendance-link"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i><span>Control de asistencia</span></a>{% endif %}
+    {# Asistencia: tiene su opción en el menú (Personal). #}
 
     <!-- Botón Añadir Registro (Azul) -->
 
@@ -497,7 +491,6 @@
         <div id="coti-gear-menu" class="col-visibility-menu" style="min-width:272px; padding:8px;">
 
             <div class="coti-gear-head"><i class="fa-solid fa-gear"></i> Menu</div>
-
             {% if session.get('rol') in ['zeno', 'suport', 'admin'] %}
 
             <div class="coti-gear-group"><i class="fa-solid fa-hashtag"></i> Correlativo</div>
@@ -585,6 +578,10 @@
     {% endif %}
 
     {% with flm_inline=true %}{% include '_flm_recursos.html' %}{% endwith %}
+    {% if vistas_operativas_flm %}
+      {% set proyecto_vista_id = proyecto_id %}
+      {% include '_flm_selector_vista.html' %}
+    {% endif %}
     {% if proy_nombre != 'cotizaciones' %}
     <div class="col-visibility-wrap" id="module-settings-wrap">
         <button type="button" class="action-pill pill-neutral" id="btn-module-settings" aria-expanded="false" onclick="moduleSettingsToggle()"><i class="fa-solid fa-gear"></i> Menu</button>
@@ -602,7 +599,9 @@
 
 {% if proy_nombre_flow == 'rendicion' %}<script src="/static/js/rendicion-correcciones.js?v=4"></script><script src="/static/js/rendicion-presupuesto.js?v=4"></script>{% include '_rendicion_formularios.html' %}{% endif %}
 
+{% if proy_nombre_flow not in ['flm - entel', 'flm - claro', 'flm - integratel', 'flm - pext'] %}
 <div id="data-stats" class="data-stats"></div>
+{% endif %}
 
 <div id="data-grid" class="excel-grid" style="flex: 1; min-height: 0; width: 100%;"></div>
 

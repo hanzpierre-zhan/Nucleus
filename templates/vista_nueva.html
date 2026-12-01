@@ -3,7 +3,7 @@
 {% block content %}
 {# Vista en prueba con el diseño de Caja Chica: reutiliza caja-chica.css, cot-new.css y sus clases. #}
 <link rel="stylesheet" href="/static/css/caja-chica.css?v=107">
-<link rel="stylesheet" href="/static/css/cot-new.css?v=48">
+<link rel="stylesheet" href="/static/css/cot-new.css?v=49">
 <section class="cc-gestion cn-gestion vn-gestion{{ ' vn-dataper' if slug == 'dataper' }}" aria-label="{{ titulo }}">
   <div class="cc-barra">
     <input type="search" id="cc-buscar" placeholder="Buscar en {{ titulo }}" aria-label="Buscar">
@@ -27,12 +27,7 @@
     {% if puede_editar %}
     <button type="button" id="vn-nuevo" class="cn-redondo cn-verde" title="Nuevo registro" aria-label="Nuevo registro"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
     {% endif %}
-    {% if slug == 'dataper' %}
-    <a id="vn-asistencia" class="cn-redondo cn-azul" href="{{ url_for('asistencia.index') }}" title="Asistencia" aria-label="Asistencia"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i></a>
-    {% endif %}
-    {% if slug == 'sites' %}
-    <a id="vn-mapa" class="cn-redondo cn-azul" href="/mapa-site" title="Ver los sites en el mapa" aria-label="Mapa de sites"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i></a>
-    {% endif %}
+    {# Asistencia y Mapa ya tienen su opción en el menú (Personal y Operación FLM). #}
     {% if slug == 'dataper' and session.get('rol') in ('zeno', 'suport', 'supervisor') %}
     <button type="button" id="cc-eliminar" hidden title="Eliminar registros seleccionados" aria-label="Eliminar registros seleccionados"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
     {% endif %}
@@ -65,5 +60,5 @@
   </dialog>
   <script id="vn-config" type="application/json">{{ {'slug': slug, 'titulo': titulo, 'proyecto': proyecto_id, 'clave': campo_clave, 'suma': suma, 'unidad': unidad, 'editar': puede_editar, 'clave_portal': puede_clave, 'pestanas': pestanas, 'proyectos': proyectos or [], 'listas': listas or {}} | tojson }}</script>
 </section>
-<script src="/static/js/vista-nueva.js?v=19" defer></script>
+<script src="/static/js/vista-nueva.js?v=23" defer></script>
 {% endblock %}

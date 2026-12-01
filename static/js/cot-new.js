@@ -156,7 +156,8 @@
   const plano = t => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
   function plantilla() {
-    const anchoAcciones = tab === 'atendido' && puedeGestionar ? (puedeAdminCampos ? 178 : 144) : 112;
+    const maxBotones = puedeGestionar ? (puedeAdminCampos ? 5 : 4) : 1;
+    const anchoAcciones = Math.max(88, maxBotones * 30 + (maxBotones - 1) * 6 + 16);
     const minimo = columnas.reduce((s, c) => s + parseInt(COLUMNAS[c].ancho.slice(7), 10), 0) + 12 * columnas.length + anchoAcciones + 28 + (puedeEliminar ? 52 : 0);
     $('cn-tabla').style.setProperty('--cc-min', minimo + 'px');
     return [...(puedeEliminar ? ['40px'] : []), anchoAcciones + 'px', ...columnas.map(c => COLUMNAS[c].ancho)].join(' ');

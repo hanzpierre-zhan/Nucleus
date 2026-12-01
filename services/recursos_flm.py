@@ -3,6 +3,7 @@ import json
 import re
 from services.normalizacion import normalizar
 from flask import session
+from sqlalchemy import func
 from db import db
 from models import Proyecto,NucleusData
 from services.utilidades import get_menu_proyectos
@@ -17,6 +18,57 @@ def familia(nombre):
     if n in ('flmclaro','claro'): return 'CLARO'
     if n in ('flmintegratel','integratel'): return 'INTEGRATEL'
     return ''
+
+
+def vinculos_tickets(nombre, tickets, ver_cotizaciones, ver_caja):
+    """Devuelve solo las referencias de los tickets visibles en este FLM."""
+    from models import CajaChicaSolicitud
+    from services.caja_chica import revision_guardada
+    from services.rendicion_presupuesto_cotizacion import proyecto as familia_cotizacion
+
+    def codigos(valor):
+        return {part.strip().upper() for part in re.split(r'[,;|/\r\n]+', str(valor or '')) if part.strip()}
+
+    actual = familia(nombre)
+    cotizaciones, caja, por_cotizacion = set(), set(), {}
+    if not tickets or not actual:
+        return cotizaciones, caja
+    if ver_cotizaciones:
+        filas = (db.session.query(NucleusData.key_value, NucleusData.data_json)
+                 .join(Proyecto, Proyecto.id == NucleusData.proyecto_id)
+                 .filter(Proyecto.nombre == 'Cotizaciones'))
+        for clave, crudo in filas:
+            try:
+                registro = json.loads(crudo or '{}')
+            except ValueError:
+                continue
+            if not isinstance(registro, dict) or (familia(registro.get('PROYECTO FLM')) or familia_cotizacion(registro)) != actual:
+                continue
+            vinculados = codigos(registro.get('NUMERO WO')) & tickets
+            cotizaciones.update(vinculados)
+            numero = str(registro.get('N° COTIZACION') or clave or '').strip().upper()
+            if numero and vinculados:
+                por_cotizacion.setdefault(numero, set()).update(vinculados)
+    if ver_caja:
+        historial = db.session.query(CajaChicaSolicitud.historial).filter(
+            func.upper(CajaChicaSolicitud.proyecto).in_((actual, nombre)),
+            CajaChicaSolicitud.estado != 'ELIMINADO',
+        )
+        for (crudo,) in historial:
+            try:
+                eventos = json.loads(crudo or '[]')
+            except ValueError:
+                continue
+            if not isinstance(eventos, list):
+                continue
+            eventos = [e for e in eventos if isinstance(e, dict)]
+            formulario = next((e['formulario'] for e in reversed(eventos) if 'formulario' in e), {}) or {}
+            if isinstance(formulario, dict):
+                caja.update(codigos(formulario.get('wo')) & tickets)
+            revision = revision_guardada(eventos) or {}
+            if isinstance(revision, dict):
+                caja.update(por_cotizacion.get(str(revision.get('cotizacion') or '').strip().upper(), ()))
+    return cotizaciones, caja
 
 def contexto_recursos():
     ctx=session.get('flm_resource_context')

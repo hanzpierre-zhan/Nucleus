@@ -338,3 +338,26 @@ body.dark-mode .cc-tabla .cc-fila-solicitud.vn-fila-cesada:hover { background: r
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Ficha Dataper y ejemplos de alta de Material. */
+.vn-ficha-personal {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+  align-items: start; min-width: 0;
+}
+.vn-ficha-personal > .cc-nota { grid-column: 1 / -1; margin: 0; }
+.vn-ficha-seccion {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px;
+}
+.vn-ficha-seccion > .cc-ficha-titulo { grid-column: 1 / -1; margin-bottom: 0; }
+.vn-ficha-seccion :is(input, select) { width: 100%; min-width: 0; }
+.vn-material-ejemplos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+#cc-solicitud-dialogo .vn-material-ejemplo {
+  display: grid; justify-items: start; gap: 3px; height: auto; min-width: 0;
+  text-align: left; white-space: normal; line-height: 1.35;
+  padding: 8px 10px; border: 1px solid var(--ios-hairline);
+  border-radius: 8px; background: var(--ios-card-bg); color: var(--ios-label); cursor: pointer;
+}
+#cc-solicitud-dialogo .vn-material-ejemplo:hover { background: var(--ios-fill); }
+.vn-material-ejemplo small { color: var(--ios-secondary); }
+@media (max-width: 760px) { .vn-ficha-personal { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 420px) { .vn-ficha-seccion, .vn-material-ejemplos { grid-template-columns: minmax(0, 1fr); } }

@@ -82,6 +82,9 @@ def _columnas(proyecto, filas):
 
 def _listas(slug):
     """Campos que se eligen de una lista en la ventana de edición."""
+    if slug == 'material':
+        from services.personal import proyectos_permitidos
+        return {'PROYECTO': proyectos_permitidos(), 'UM': ['UN', 'MT'], 'TIPO': ['SAP', 'BUCLE']}
     if slug != 'dataper':
         return {}
     from services.personal import CARGOS_DATAPER, DEPARTAMENTOS, proyectos_permitidos
@@ -139,6 +142,9 @@ def lista(slug):
             fila['foto_perfil'] = url_for('vistas_nuevas.foto_perfil_dataper', rid=rid)
         filas.append(fila)
     columnas = _columnas(proyecto, filas)
+    if slug == 'material':
+        principales = ['COD_MATERIAL', 'DESCRIPCION_MATERIAL', 'PROYECTO', 'UM', 'TIPO']
+        columnas = principales + [c for c in columnas if c not in principales]
     if slug == 'dataper':
         from services.personal import FICHA_PERSONAL, resolver_supervisores
         resolver = resolver_supervisores(f['datos'] for f in filas)
@@ -277,12 +283,12 @@ def _solo_admin():
 @login_required
 def usuarios():
     _solo_admin()
-    from services.entel_old import NOMBRE as BACKUP_ENTEL
-    # El Backup FLM ENTEL ya no se asigna: sus WO volvieron a FLM - ENTEL.
-    proyectos = [p for p in Proyecto.query.order_by(Proyecto.id).all() if p.nombre != BACKUP_ENTEL]
+    vigentes = ('FLM - ENTEL', 'FLM - INTEGRATEL', 'FLM - CLARO', 'FLM - PEXT', 'SITE',
+                'Dataper', 'Caja Chica', 'Cotizaciones', 'Liquidaciones', 'Material', 'Abastecimiento')
+    proyectos = Proyecto.query.filter(Proyecto.nombre.in_(vigentes)).order_by(Proyecto.id).all()
     return render_template('vista_nueva.html', slug='usuarios', titulo='Usuarios', icono='fa-user', proyecto_id=0,
                            pestanas=ROLES_USUARIO, campo_clave='Usuario', unidad='', suma='', puede_editar=True,
-                           puede_clave=False, proyectos=[{'id': p.id, 'nombre': p.nombre} for p in proyectos],
+                           puede_clave=False, proyectos=[{'id': p.id, 'nombre': 'Site' if p.nombre == 'SITE' else p.nombre} for p in proyectos],
                            proyectos_list=get_menu_proyectos(session.get('user_id'), session.get('rol')))
 
 

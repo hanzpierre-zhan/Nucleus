@@ -123,3 +123,18 @@ body.theme-vercel.sidebar-collapsed .sb .sidebar-section-label { margin: 4px 14p
 .sb-subgrupo { margin: 2px 0; }
 .sb-subgrupo > .sb-grupo-btn { font-size: 13px; }
 .sb-subgrupo > .sb-grupo-items { padding-left: 10px; }
+
+/* Subopción (Mapa de sites bajo Sites): un poco más adentro y más chica. */
+.sb .sidebar-link.sb-sub { padding-left: 30px !important; font-size: 12.5px !important; }
+body.sidebar-collapsed .sb .sidebar-link.sb-sub { padding-left: 12px !important; }
+
+/* Secciones del menú que se contraen: el título es el botón (con flecha) y las opciones se ocultan. */
+.sb .sidebar-section-label.sb-seccion-btn { display: flex; align-items: center; justify-content: space-between; cursor: pointer; border-radius: 8px; user-select: none; }
+.sb .sidebar-section-label.sb-seccion-btn:hover { color: var(--ios-label); background: var(--ios-fill); }
+.sb .sidebar-section-label.sb-seccion-btn:focus-visible { outline: 2px solid var(--ios-blue); outline-offset: 1px; }
+.sb .sb-seccion-flecha { font-size: 9px; margin-right: 4px; transition: transform .2s; }
+.sb .sb-seccion-btn[aria-expanded="true"] .sb-seccion-flecha { transform: rotate(180deg); }
+.sb .sb-seccion-items.sb-seccion-cerrada { display: none; }
+/* Menú contraído (solo íconos): se ven todas las opciones; las secciones no se pliegan. */
+body.sidebar-collapsed .sb .sb-seccion-items.sb-seccion-cerrada { display: block; }
+body.sidebar-collapsed .sb .sb-seccion-flecha { display: none; }

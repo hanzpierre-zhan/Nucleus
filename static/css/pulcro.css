@@ -1,0 +1,163 @@
+/* Estándar visual de Nucleus: barras de módulo y acciones por fila iguales en todas las pantallas.
+   - Barra: botones de 34 px con borde fino y texto; "Nuevo" es el único botón relleno (azul Cobra) y va al final.
+   - Acciones por fila: íconos con borde fino; el color solo en el ícono (rojo = dar de baja / rechazar).
+   - Las ventanas usan el mismo borde y el cierre es neutro. */
+:root { --pl-marca: #173e76; --pl-marca-h: #1d4c91; --pl-verde: #217346; --pl-rojo: #c0262d; --pl-ambar: #b45309; --pl-azul: #1d4ed8; }
+body.dark-mode { --pl-marca: #2f6fd6; --pl-marca-h: #3b7be0; --pl-verde: #4ade80; --pl-rojo: #f87171; --pl-ambar: #fbbf24; --pl-azul: #93c5fd; }
+
+/* ── Barra de cada módulo ── */
+html body:not(#pl) :is(.cc-barra, .fv-acciones, .as-acciones) :is(.cn-redondo, .cc-excel, .cc-ajustes-btn, .cc-solicitar, .coti-new-record, .cc-proyecto-btn, #btn-module-settings, .as-redondo) {
+  box-sizing: border-box !important; height: 34px !important; min-height: 0 !important; width: auto !important; min-width: 34px !important;
+  padding: 0 12px !important; border-radius: 9px !important; border: 1px solid var(--ios-hairline) !important;
+  background: var(--ios-card-bg) !important; color: var(--ios-label) !important; box-shadow: none !important; transform: none !important; clip-path: none !important;
+  display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 7px !important;
+  font-size: 12.5px !important; font-weight: 600 !important; line-height: 1 !important; letter-spacing: 0 !important; text-decoration: none !important;
+  white-space: nowrap; transition: background .15s, border-color .15s, color .15s !important; }
+html body:not(#pl) :is(.cc-barra, .fv-acciones, .as-acciones) :is(.cn-redondo, .cc-excel, .cc-ajustes-btn, .cc-solicitar, .coti-new-record, .cc-proyecto-btn, #btn-module-settings, .as-redondo) i {
+  font-size: 14px !important; margin: 0 !important; color: var(--ios-secondary) !important; }
+html body:not(#pl) :is(.cc-barra, .fv-acciones, .as-acciones) :is(.cn-redondo, .cc-excel, .cc-ajustes-btn, .cc-solicitar, .coti-new-record, .cc-proyecto-btn, #btn-module-settings, .as-redondo):hover:not(:disabled) {
+  background: var(--ios-fill) !important; border-color: color-mix(in srgb, var(--ios-label) 25%, transparent) !important; }
+html body:not(#pl) :is(.cc-barra, .fv-acciones, .as-acciones) :is(.cn-redondo, .cc-excel, .cc-ajustes-btn, .as-redondo):focus-visible { outline: 2px solid var(--pl-marca) !important; outline-offset: 2px; }
+html body:not(#pl) :is(.cc-barra, .fv-acciones, .as-acciones) :is(.cn-redondo, .cc-excel, .cc-ajustes-btn, .as-redondo):disabled { opacity: .45 !important; cursor: default; }
+/* La tuerca solo es ícono (cuadrada) y no gira. */
+html body:not(#pl) :is(.cc-barra, .fv-acciones) :is(.cc-ajustes-btn, #btn-module-settings) { width: 34px !important; padding: 0 !important; }
+html body:not(#pl) :is(.cc-barra, .fv-acciones) :is(.cc-ajustes-btn, #btn-module-settings)[aria-expanded="true"] { background: var(--ios-fill) !important; }
+html body:not(#pl) :is(.cc-barra, .fv-acciones) #btn-module-settings { font-size: 0 !important; }
+html body:not(#pl) :is(.cc-barra, .fv-acciones) #btn-module-settings .pill-txt { display: none !important; }
+/* Excel: ícono verde y texto. */
+html body:not(#pl) :is(.cc-barra, .fv-acciones) .cc-excel i { color: var(--pl-verde) !important; }
+html body:not(#pl) :is(.cc-barra, .fv-acciones) .cc-excel::after { content: 'Excel'; }
+/* Nuevo: único botón principal, al final de la barra. */
+html body:not(#pl) :is(.cc-barra, .fv-acciones) :is(#vn-nuevo, #cn-nueva, .cc-solicitar, .coti-new-record, .cc-nuevo) {
+  background: var(--pl-marca) !important; border-color: var(--pl-marca) !important; color: #fff !important; order: 20; }
+html body:not(#pl) :is(.cc-barra, .fv-acciones) :is(#vn-nuevo, #cn-nueva, .cc-solicitar, .coti-new-record, .cc-nuevo) i { color: #fff !important; }
+html body:not(#pl) :is(.cc-barra, .fv-acciones) :is(#vn-nuevo, #cn-nueva, .cc-solicitar, .coti-new-record, .cc-nuevo):hover { background: var(--pl-marca-h) !important; border-color: var(--pl-marca-h) !important; }
+html body:not(#pl) :is(.cc-barra, .fv-acciones) :is(#vn-nuevo, #cn-nueva)::after { content: 'Nuevo'; font-size: 12.5px; }
+/* FLM ya trae su texto ("Nuevo WO"). */
+html body:not(#pl) .fv-acciones .coti-new-record { font-size: 12.5px !important; }
+html body:not(#pl) .fv-acciones .coti-new-record .pill-txt { display: inline !important; font-size: 12.5px !important; }
+html body:not(#pl) .cc-barra .cc-solicitar::after { content: 'Solicitar'; }
+html body:not(#pl) :is(.cc-barra, .fv-acciones) :is(.cc-ajustes, #module-settings-wrap) { order: 19; }
+/* ── Asistencia: mismos botones, con texto ── */
+html body:not(#pl) .as-redondo { position: relative; }
+html body:not(#pl) #as-consultar::after { content: 'Consultar'; }
+html body:not(#pl) #as-aplicar::after { content: 'Aplicar'; }
+html body:not(#pl) #as-guardar { background: var(--pl-marca) !important; border-color: var(--pl-marca) !important; color: #fff !important; }
+html body:not(#pl) #as-guardar i { color: #fff !important; }
+html body:not(#pl) #as-guardar::after { content: 'Guardar'; }
+html body:not(#pl) #as-deshacer::after { content: 'Descartar'; }
+html body:not(#pl) #as-exportar i { color: var(--pl-verde) !important; }
+html body:not(#pl) #as-exportar::after { content: 'Excel'; }
+
+/* ── Acciones de cada fila: discretas, color solo en el ícono ── */
+html body:not(#pl) .cc-gestion .cc-acciones-rapidas :is(.cc-rapida, .cn-redondo):not(.cc-sla), html body:not(#pl) .vista-flm .fv-accion {
+  box-sizing: border-box !important; width: 30px !important; height: 30px !important; min-width: 30px !important; min-height: 0 !important; padding: 0 !important;
+  border-radius: 8px !important; border: 1px solid var(--ios-hairline) !important; background: var(--ios-card-bg) !important; color: var(--pl-marca) !important;
+  box-shadow: none !important; clip-path: none !important; overflow: visible !important; display: inline-grid !important; place-items: center !important; transition: background .15s, border-color .15s !important; }
+html body:not(#pl) .cc-gestion .cc-acciones-rapidas :is(.cc-rapida, .cn-redondo):not(.cc-sla) i, html body:not(#pl) .vista-flm .fv-accion i { font-size: 13px !important; color: inherit !important; }
+html body:not(#pl) .cc-gestion .cc-acciones-rapidas :is(.cc-rapida, .cn-redondo):not(.cc-sla):hover, html body:not(#pl) .vista-flm .fv-accion:hover {
+  background: var(--ios-fill) !important; border-color: currentColor !important; }
+html body:not(#pl) .cc-gestion .cc-acciones-rapidas :is(.cc-rapida, .cn-redondo):is(.cn-rojo, .cc-no) { color: var(--pl-rojo) !important; }
+html body:not(#pl) .cc-gestion .cc-acciones-rapidas :is(.cc-rapida, .cn-redondo):is(.cn-naranja, .cc-rechazar, .cn-ambar) { color: var(--pl-ambar) !important; }
+html body:not(#pl) .cc-gestion .cc-acciones-rapidas :is(.cc-rapida, .cn-redondo):is(.cn-verde, .cc-si) { color: var(--pl-verde) !important; }
+html body:not(#pl) .cc-gestion .cc-acciones-rapidas :is(.cc-rapida, .cn-redondo).cn-morado { color: #7c3aed !important; }
+
+/* Asistencia: sus botones no están dentro de una barra común. */
+html body:not(#pl) button.as-redondo {
+  box-sizing: border-box !important; height: 34px !important; width: auto !important; min-width: 34px !important; padding: 0 12px !important;
+  border-radius: 9px !important; border: 1px solid var(--ios-hairline) !important; background: var(--ios-card-bg) !important; color: var(--ios-label) !important;
+  box-shadow: none !important; display: inline-flex !important; align-items: center !important; gap: 7px !important; font-size: 12.5px !important; font-weight: 600 !important; }
+html body:not(#pl) button.as-redondo i { font-size: 14px !important; color: var(--ios-secondary) !important; }
+html body:not(#pl) button.as-redondo:hover:not(:disabled) { background: var(--ios-fill) !important; }
+html body:not(#pl) button.as-redondo:disabled { opacity: .45 !important; }
+
+/* Tuerca centrada: sin espacio entre ícono y texto oculto, y el texto oculto fuera del flujo. */
+html body:not(#pl) :is(.cc-barra, .fv-acciones) :is(.cc-ajustes-btn, #btn-module-settings) { gap: 0 !important; justify-content: center !important; }
+html body:not(#pl) :is(.cc-barra, .fv-acciones) :is(.cc-ajustes-btn, #btn-module-settings) .sr-only { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip: rect(0 0 0 0) !important; }
+html body:not(#pl) :is(.cc-barra, .fv-acciones) :is(.cc-ajustes-btn, #btn-module-settings) i { display: block; width: 14px; text-align: center; }
+
+/* Barras con pestañas: en dos filas para que no se vean apretadas.
+   Fila 1: buscador a la izquierda y acciones a la derecha · Fila 2: todas las pestañas. */
+html body:not(#pl) .cc-gestion .cc-barra:has(> .cc-tabs) { flex-wrap: wrap !important; justify-content: flex-end !important; row-gap: 10px !important; column-gap: 8px !important; border-radius: 16px !important; padding: 10px 12px !important; }
+html body:not(#pl) .cc-gestion .cc-barra:has(> .cc-tabs) > :is(#cc-buscar, input[type="search"]) { order: -1; flex: 1 1 260px !important; max-width: 460px; height: 36px !important; margin-inline-end: auto; }
+html body:not(#pl) .cc-gestion .cc-barra:has(> .cc-tabs) > .cc-tabs { order: 30; flex: 1 1 100% !important; max-width: none !important; justify-content: flex-start !important; flex-wrap: nowrap !important;
+  gap: 4px !important; overflow-x: auto !important; padding: 4px 2px 2px !important; border-top: 1px solid var(--ios-hairline); }
+html body:not(#pl) .cc-barra > .cc-tabs .cc-tab {
+  box-sizing: border-box; min-width: max-content; padding: 7px 12px;
+  align-items: flex-start; gap: 3px;
+  border: 1px solid color-mix(in srgb, var(--ios-hairline) 72%, transparent) !important;
+  border-bottom-width: 2px !important;
+  border-radius: 7px 7px 0 0 !important; background: transparent !important;
+  color: var(--ios-secondary) !important; text-decoration: none; box-shadow: none !important;
+}
+html body:not(#pl) .cc-barra > .cc-tabs .cc-tab:hover {
+  background: var(--ios-fill) !important; color: var(--ios-label) !important;
+}
+html body:not(#pl) .cc-barra > .cc-tabs .cc-tab:is(.activa,[aria-selected="true"],[aria-current="page"]) {
+  background: color-mix(in srgb, var(--pl-marca) 12%, transparent) !important;
+  border-bottom-color: var(--pl-marca) !important; color: var(--ios-label) !important;
+}
+html body:not(#pl) .cc-barra > .cc-tabs .cc-tab:focus-visible { outline: 2px solid var(--pl-marca); outline-offset: -2px; }
+html body:not(#pl) .cc-barra > .cc-tabs .cc-tab i { color: var(--cc-color) !important; }
+html body:not(#pl) .cc-barra > .cc-tabs .cc-cuenta {
+  background: var(--ios-fill) !important; color: var(--ios-secondary) !important;
+  font-variant-numeric: tabular-nums;
+}
+html body:not(#pl) .cc-barra > .cc-tabs .cc-plata {
+  color: var(--ios-label) !important; font-variant-numeric: tabular-nums;
+}
+html body:not(#pl) .cc-barra > .cc-tabs .cc-plata.cc-plata-cero { color: var(--ios-secondary) !important; font-weight: 500; }
+
+/* Las acciones conservan su espacio aunque una fila tenga más botones que las demás. */
+.cc-tabla .cc-acciones-rapidas { min-width: 0; flex-wrap: wrap; align-items: center; }
+html body:not(#pl) :is(.cc-acciones-rapidas, .fv-acciones) button:focus-visible {
+  outline: 2px solid var(--pl-marca); outline-offset: 2px;
+}
+
+/* Acciones de cabeceras de detalle en módulos actuales y anteriores. */
+html body:not(#pl) :is(#cc-solicitud-dialogo .cc-dialogo-acciones, .ab-dialogo-herramientas, .wo-head-actions, .ref-modal-header) :is(.cc-dialogo-icono, .cn-redondo, .mar-btn-copy, .mar-btn-ghost, .mar-btn-finalizar, .mar-btn-primary, .mar-close, .ref-close, #liq-sustento-close):not([hidden]) {
+  box-sizing: border-box !important; width: 34px !important; height: 34px !important;
+  min-width: 34px !important; min-height: 34px !important; padding: 0 !important;
+  display: inline-grid; place-items: center; flex: none;
+  border: 1px solid var(--ios-hairline) !important; border-radius: 9px !important;
+  background: var(--ios-card-bg) !important; color: var(--pl-action, var(--ios-secondary)) !important;
+  clip-path: none !important; box-shadow: none !important; transform: none !important;
+  font-size: 14px !important; line-height: 1; text-decoration: none;
+}
+:is(.cc-dialogo-acciones, .ab-dialogo-herramientas, .wo-head-actions) {
+  flex-wrap: wrap; justify-content: flex-end;
+}
+:is(.cc-dialogo-acciones, .ab-dialogo-herramientas, .wo-head-actions) :is(.cn-verde, .cc-dialogo-guardar, #btn-wo-save) { --pl-action: var(--pl-verde); }
+:is(.cc-dialogo-acciones, .ab-dialogo-herramientas) :is(.cn-azul, .cc-dialogo-editar) { --pl-action: var(--pl-azul); }
+:is(.cc-dialogo-acciones, .ab-dialogo-herramientas) .cn-rojo { --pl-action: var(--pl-rojo); }
+:is(.cc-dialogo-acciones, .ab-dialogo-herramientas) :is(.cn-naranja, .cn-ambar) { --pl-action: var(--pl-ambar); }
+:is(.cc-dialogo-acciones, .ab-dialogo-herramientas) .cn-morado { --pl-action: #7c3aed; }
+:is(.cc-dialogo-acciones, .ab-dialogo-herramientas) :is(.cc-dialogo-cerrar, [aria-label^="Cerrar"]) { --pl-action: var(--ios-secondary); }
+html body:not(#pl) :is(#cc-solicitud-dialogo .cc-dialogo-acciones, .ab-dialogo-herramientas, .wo-head-actions, .ref-modal-header) :is(.cc-dialogo-icono, .cn-redondo, .mar-btn-copy, .mar-btn-ghost, .mar-btn-finalizar, .mar-btn-primary, .mar-close, .ref-close, #liq-sustento-close):hover:not(:disabled) {
+  background: var(--ios-fill) !important; border-color: currentColor !important; filter: none;
+}
+
+@media (max-width: 560px) {
+  :is(.cc-dialogo-acciones, .ab-dialogo-herramientas, .wo-head-actions) { max-inline-size: 65%; }
+}
+
+html body:not(#pl) #cc-solicitud-dialogo .vn-restablecer-clave {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  width: fit-content !important; min-height: 34px; padding: 6px 11px !important;
+  border: 1px solid var(--ios-hairline) !important; border-radius: 9px !important;
+  background: var(--ios-card-bg) !important; color: var(--ios-label) !important;
+  box-shadow: none !important; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+html body:not(#pl) #cc-solicitud-dialogo .vn-restablecer-clave i { color: var(--pl-ambar); }
+html body:not(#pl) #cc-solicitud-dialogo .vn-restablecer-clave:hover:not(:disabled) { background: var(--ios-fill) !important; }
+html body:not(#pl) #cc-solicitud-dialogo .vn-restablecer-clave:focus-visible { outline: 2px solid var(--pl-marca); outline-offset: 2px; }
+html body:not(#pl) #cc-solicitud-dialogo .vn-restablecer-clave:disabled { opacity: .5; cursor: default; }
+
+/* Selector de vista FLM (Tickets · Cuadrillas · Actividad): mismo diseño que Todos / CM / PM / PLM. */
+html body:not(#pl) .flm-selector-vista { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 999px; background: var(--ios-fill); flex: none; }
+html body:not(#pl) .flm-selector-vista a { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+  color: var(--ios-secondary); text-decoration: none !important; white-space: nowrap; transition: background .15s, color .15s; }
+html body:not(#pl) .flm-selector-vista a i { font-size: 11.5px; }
+html body:not(#pl) .flm-selector-vista a:hover { color: var(--ios-label); background: var(--ios-card-bg); }
+html body:not(#pl) .flm-selector-vista a[aria-current="page"] { background: var(--pl-marca); color: #fff; }
+html body:not(#pl) .flm-selector-vista a:focus-visible { outline: 2px solid var(--pl-marca); outline-offset: 2px; }
