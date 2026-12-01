@@ -243,7 +243,7 @@
 
     // Filtros rápidos de la lista
     const filtros = $('sla-filtros'); filtros.replaceChildren();
-    for (const [clave, texto] of [['', 'Abiertos'], ['vencido', 'Vencidos'], ['por_vencer', 'Por vencer'], ['en_plazo', 'En plazo'], ['sin_inicio', 'Sin inicio'], ['sla_cero', 'SLA en 0'], ['sin_objetivo', 'Sin objetivo'], ['cerrados', 'Cerrados'], proyecto === 'CLARO' ? ['backlog', 'Back log'] : ['tecnicos', 'Por técnico']]) {
+    for (const [clave, texto] of [['', 'Abiertos'], ['vencido', 'Vencidos'], ['por_vencer', 'Por vencer'], ['en_plazo', 'En plazo'], ['sin_inicio', 'Sin inicio'], ['sla_cero', 'SLA en 0'], ['sin_objetivo', 'Sin objetivo'], ['cerrados', 'Cerrados'], ['backlog', 'Back log']]) {
       const b = el('button', 'sla-chip' + (filtro === clave ? ' activo' : '')); b.type = 'button';
       b.append(el('span', null, texto), el('strong', null, String(clave === 'backlog' ? backlog.length : clave === 'tecnicos' ? tecs.length : clave === 'cerrados' ? cerrados.length : clave ? cuenta(clave) : abiertos.length)));
       if (clave === 'backlog') b.title = 'CM abiertos con más de 48 horas desde Dispatch, sin descontar pausas. Más antiguos primero.';
@@ -277,7 +277,9 @@
       const fila = el('div', 'sla-fila ' + cls); fila.setAttribute('role', 'row');
       const t = el('span', 'sla-dos'); t.append(el('strong', 'sla-ticket', c.ticket), el('small', null, c.site || '—'));
       const tec = el('span', 'sla-dos');
+      // Back log: el nombre del técnico asignado, en todos los proyectos.
       if (proyecto === 'CLARO') tec.append(el('strong', null, nombreTec(c)));
+      else if (filtro === 'backlog') tec.append(el('strong', null, c.tecnico_nombre || c.tecnico || 'Sin técnico'));
       else tec.append(el('span', null, c.tecnico || '—'), el('small', null, c.tecnico_nombre || ''));
       // Columnas reales; la fecha con la que empieza el SLA va resaltada (CM: Dispatch; PM/PLM: Arrive).
       const celdaFecha = (valor, usada) => { const s = el('span', 'sla-fecha' + (usada ? ' sla-fecha-inicio' : ''), valor || '—'); if (usada) s.title = 'Desde aquí cuenta el SLA'; return s; };
