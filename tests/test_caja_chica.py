@@ -636,6 +636,20 @@ def test_cm_y_site_pendiente():
     assert formulario['site'] == 'SITE PENDIENTE' and formulario['wo'] == 'CM PENDIENTE'
 
 
+def test_listado_muestra_quien_valido(app, auth_client, tecnico):
+    """Columna "Validado por" de la tabla (también en CM / Site pendiente)."""
+    from models import Usuario
+    cli, h = tecnico
+    sid = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json=BASE).json['solicitud']['id']
+    s = auth_client.post('/api/caja-chica/%d/validar' % sid, json={}).json['solicitud']
+    with app.app_context():
+        nombre = Usuario.query.filter_by(username='zeno').one().nombre or 'zeno'
+    assert s['validado_por'] == 'zeno'            # auditoría: sigue guardando el usuario
+    assert s['validado_por_nombre'] == nombre     # nombre de presentación para la columna
+    fila = next(x for x in auth_client.get('/api/caja-chica/solicitudes').json['solicitudes'] if x['id'] == sid)
+    assert fila['validado_por_nombre'] == nombre
+
+
 def test_resumen_para_el_menu(auth_client, tecnico):
     cli, h = tecnico
     antes = auth_client.get('/api/caja-chica/resumen').json['por_validar']

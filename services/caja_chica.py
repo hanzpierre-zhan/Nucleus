@@ -30,6 +30,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from db import db
 from models import AppConfig, CajaChicaItem, CajaChicaSolicitud, Proyecto
+from services.identidades import nombre_usuario
 
 MODULO = 'Caja Chica'
 MAX_ITEMS = 20
@@ -910,6 +911,8 @@ def a_dict(sol, gestion=False):
         'depositado_en': sol.depositado_en.isoformat(timespec='minutes') if sol.depositado_en else '',
         'archivado_en': sol.archivado_en.isoformat(timespec='minutes') if sol.archivado_en else '',
         'validado_por': sol.validado_por or '',
+        # Nombre de presentación de quien validó (el identificador de auditoría no se toca).
+        'validado_por_nombre': nombre_usuario(sol.validado_por),
         'deposito_monto': dinero(sol.deposito_monto) if sol.deposito_monto is not None else '',
         'depositado_por': sol.depositado_por or '',
         'diferencia': dinero(diferencia(sol)) if sol.deposito_monto is not None else '',

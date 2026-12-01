@@ -1454,6 +1454,8 @@
               celda: s => el('span', 'cc-chip ' + (s.dataper ? 'cc-dataper-si' : 'cc-dataper-no'), s.dataper ? 'Registrado' : 'No registrado')},
     responsable: {titulo: 'Responsable de validación', ancho: 'minmax(190px, 1.3fr)',
                   texto: s => s.formulario?.responsable_validacion || '—'},
+    // Quién validó la solicitud (auditoría), con su nombre de presentación.
+    validador: {titulo: 'Validado por', ancho: 'minmax(170px, 1.2fr)', texto: s => s.validado_por_nombre || '—'},
     estado:   {titulo: 'Estado', ancho: 'minmax(180px, 1.3fr)', texto: s => estadoDe(s)[0],
                celda: s => { const [t, c] = estadoDe(s); return el('span', 'cc-chip ' + c, t); }},
     // Seguimiento: el último rechazo u observación (solicitud, gasto o devolución), quién y cuándo.
