@@ -307,6 +307,25 @@ def _horas_sla(fila):
     return max(0, int(((fin or ahora) - inicio).total_seconds() // 3600)), bool(fin)
 
 
+def _fecha_excel(valor):
+    """Texto de fecha → datetime real (para que Excel la agrupe por año/mes/día). Si no se reconoce, queda el texto."""
+    from datetime import date, datetime
+    if isinstance(valor, datetime):
+        return valor
+    if isinstance(valor, date):
+        return datetime(valor.year, valor.month, valor.day)
+    texto = str(valor or '').strip().replace('T', ' ')
+    if not texto:
+        return None
+    for formato, largo in (('%Y-%m-%d %H:%M:%S', 19), ('%Y-%m-%d %H:%M', 16), ('%Y-%m-%d', 10),
+                           ('%d/%m/%Y %H:%M:%S', 19), ('%d/%m/%Y %H:%M', 16), ('%d/%m/%Y', 10)):
+        try:
+            return datetime.strptime(texto[:largo], formato)
+        except ValueError:
+            continue
+    return texto
+
+
 def armar_excel(filas, usuarios=None):
     """Hoja 'Resumen ejecutivo' + 'Cotizaciones' (una fila por cotización, lista para tablas dinámicas)."""
     from collections import Counter, defaultdict
@@ -327,11 +346,14 @@ def armar_excel(filas, usuarios=None):
     hoja = libro.active
     hoja.title = 'Cotizaciones'
     cabecera = ['N.º cotización', 'Fecha', 'Cliente', 'Nombre de cliente', 'Supervisor', 'Site', 'Número de Ticket', 'Descripción',
-                'Pestaña', 'Otras pestañas', 'Estado guardado', 'Estado de pago', 'Estado operativo', 'Inicio de ejecución', 'Fin de ejecución',
+                'Estado cotización', 'Estado de pago', 'Estado operativo', 'Inicio de ejecución', 'Fin de ejecución',
                 'Falta WO / site', 'Solicitante', 'Cotizado por', 'Tipo de gasto', 'Fecha aprobación', 'Fecha pago', 'Pagado por',
                 'Monto pagado', 'Monto Tránsito', 'Provisión (20 %)', 'Fecha facturas proveedor', 'SLA proveedor (horas)',
                 'SLA proveedor', 'Depósitos Caja Chica', 'Acumulado Caja Chica', 'Sub total + FEE']
     hoja.append(cabecera)
+    # Columnas que van como fecha real (las tablas dinámicas pueden agruparlas por año, mes y día).
+    columnas_fecha = {cabecera.index(c) + 1 for c in ('Fecha', 'Inicio de ejecución', 'Fin de ejecución', 'Fecha aprobación',
+                                                       'Fecha pago', 'Fecha facturas proveedor')}
     resumen = []
     for fila in filas:
         horas, cerrado = _horas_sla(fila)
@@ -340,8 +362,7 @@ def armar_excel(filas, usuarios=None):
         principal = fila['pestanas'][0]
         valores = [fila.get('N° COTIZACION') or fila.get('key'), fila.get('FECHA'), fila.get('familia') or fila.get('CLIENTE'),
                    fila.get('NOMBRE CLIENTE'), fila.get('SUPERVISOR'), fila.get('NOMBRE SITE'), fila.get('NUMERO WO'),
-                   fila.get('OBJETIVO') or fila.get('MOTIVO'), nombres.get(principal, principal),
-                   ', '.join(nombres.get(p, p) for p in fila['pestanas'][1:]), fila.get('ESTADO COTIZACION'),
+                   fila.get('OBJETIVO') or fila.get('MOTIVO'), fila.get('ESTADO COTIZACION'),
                    fila.get('estado_pago'), fila.get('estado_operativo'), fila.get('inicio_ejecucion'), fila.get('fin_ejecucion'),
                    'Sí' if 'pendientes' in fila['pestanas'] else 'No',
                    nombre(fila.get('SOLICITADO POR') or fila.get('GESTOR')), nombre(fila.get('COTIZADOR') or fila.get('COTIZADO POR')),
@@ -352,10 +373,14 @@ def armar_excel(filas, usuarios=None):
                    fila.get('FECHA FACTURA PROVEEDOR'), horas,
                    '' if horas is None else ('%d d %d h' % divmod(horas, 24)) + (' (cerrado)' if cerrado else ' (en curso)'),
                    ', '.join(d.get('codigo', '') for d in depositos), acumulado if depositos else None, dinero(fila.get('monto'))]
-        hoja.append([ILLEGAL_CHARACTERS_RE.sub('', v) if isinstance(v, str) else ('' if v is None else v) for v in valores])
+        valores = [_fecha_excel(v) if n in columnas_fecha else v for n, v in enumerate(valores, 1)]
+        # Celdas vacías como vacías de verdad (None): un texto '' en una columna de fecha impide agruparla.
+        hoja.append([(ILLEGAL_CHARACTERS_RE.sub('', v) or None) if isinstance(v, str) else v for v in valores])
         for n, v in enumerate(valores, 1):
             if isinstance(v, Decimal):
                 hoja.cell(hoja.max_row, n).number_format = '"S/" #,##0.00'
+            elif n in columnas_fecha and not isinstance(v, str) and v is not None:
+                hoja.cell(hoja.max_row, n).number_format = 'dd/mm/yyyy hh:mm' if (v.hour or v.minute) else 'dd/mm/yyyy'
         resumen.append({'fila': fila, 'monto': dinero(fila.get('monto')), 'principal': nombres.get(principal, principal),
                         'horas': horas, 'cerrado': cerrado, 'cliente': fila.get('familia') or fila.get('CLIENTE') or 'Sin cliente'})
     hoja.freeze_panes = 'B2'
