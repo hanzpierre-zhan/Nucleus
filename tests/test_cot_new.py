@@ -1,11 +1,13 @@
 import io
 import json
+from datetime import datetime
+from decimal import Decimal
 
 from openpyxl import load_workbook
 
 from db import db
 from models import NucleusData, Proyecto
-from blueprints.cot_new import en_proveedor, pestana_de
+from blueprints.cot_new import armar_excel, en_proveedor, pestana_de
 
 
 def _sin_pendientes(lista):
@@ -50,17 +52,52 @@ def test_lista_y_exportar(app, auth_client):
         assert (datos['inicio_ejecucion'], datos['fin_ejecucion']) == ('2026-11-05', '2026-11-08')
         r = auth_client.post('/api/cot-new/exportar', json=[fid])
         libro = load_workbook(io.BytesIO(r.data))
-        assert libro.sheetnames[0] == 'Resumen ejecutivo'
+        # Sin hoja de resumen: un registro por cotización y el detalle aparte.
+        assert libro.sheetnames == ['Cotizaciones', 'Descripciones']
         hoja = libro['Cotizaciones']
-        fila_excel = dict(zip([c.value for c in hoja[1]], [c.value for c in hoja[2]]))
+        cabecera = [c.value for c in hoja[1]]
+        fila_excel = dict(zip(cabecera, [c.value for c in hoja[2]]))
         assert fila_excel['N.º cotización'] == 'CL-2026-11-999001' and fila_excel['Sub total + FEE'] == 2440.94
-        assert 'Interacción' not in fila_excel and fila_excel['Falta WO / site'] == 'Sí'
+        assert fila_excel['Tipo gasto aprobación'] == 'Proveedor' and fila_excel['Falta WO / site'] == 'Sí'
+        assert 'Interacción' not in fila_excel and not any('SLA' in c for c in cabecera)
         assert {'Número de Ticket', 'Descripción'} <= fila_excel.keys()
-        assert (fila_excel['Inicio de ejecución'], fila_excel['Fin de ejecución']) == ('2026-11-05', '2026-11-08')
+        # Orden del flujo: Cotización → Caja chica / Proveedor → Operaciones.
+        assert cabecera.index('Sub total + FEE') < cabecera.index('Tipo gasto aprobación') < cabecera.index('Estado operativo')
+        assert (fila_excel['Inicio de ejecución'], fila_excel['Fin de ejecución']) == (datetime(2026, 11, 5), datetime(2026, 11, 8))
+        # Ítem antiguo (sin % tercerizado ni valor final): 70 × 33.21 = 2,324.70 + FEE 116.24 = 2,440.94.
+        desc = libro['Descripciones']
+        item = dict(zip([c.value for c in desc[1]], [c.value for c in desc[2]]))
+        assert (item['N.º cotización'], item['#'], item['Descripción'], item['Cant.']) == ('CL-2026-11-999001', 1, 'Cable', 70)
+        assert (item['Valor final'], item['FEE'], item['Sub total + FEE']) == (2324.7, 116.24, 2440.94)
+        assert desc.max_row == 2
         assert auth_client.post('/api/cot-new/exportar', json='x').status_code == 400
     finally:
         with app.app_context():
             NucleusData.query.filter_by(id=fid).delete(); db.session.commit()
+
+
+def test_excel_descripciones_cuadran_con_la_cotizacion():
+    """Varias descripciones por cotización: suman su Sub total + FEE, ni más ni menos; la fila vacía no sale."""
+    def item(texto, unitario, terc, final, valor_total, comentarios=''):
+        return {'tipo': 'REEMBOLSABLE', 'texto': texto, 'und': 'UND', 'cantidad': '1', 'valor_unitario': unitario,
+                'tercerizado': '20', 'valor_tercerizado': terc, 'valor_unitario_final': final, 'valor_final': final,
+                'fee': '5', 'valor_total': valor_total, 'comentarios': comentarios}
+    items = [item('cintilo de 20cm', '18', '3.60', '21.60', '22.68'), item('SPRAY AMARILLO', '9', '1.80', '10.80', '11.34', 'Urgente'),
+             {'tipo': 'REEMBOLSABLE', 'texto': '', 'cantidad': '1', 'valor_unitario': '', 'fee': '5', 'valor_total': ''}]
+    filas = [{'N° COTIZACION': 'EN-2026-12-999050', 'monto': '34.02', 'pestanas': ['cliente'],
+              'TIPO GASTO APROBACION': 'Caja chica', 'items': items},
+             {'N° COTIZACION': 'EN-2026-12-999051', 'monto': '0.00', 'pestanas': ['cancelado'], 'items': []}]
+    libro = load_workbook(armar_excel(filas))
+    cot = libro['Cotizaciones']
+    cab = [c.value for c in cot[1]]
+    assert cot.max_row == 3 and cot.cell(2, cab.index('Tipo gasto aprobación') + 1).value == 'Caja Chica'
+    desc = libro['Descripciones']
+    cab_desc = [c.value for c in desc[1]]
+    detalle = [dict(zip(cab_desc, [c.value for c in f])) for f in desc.iter_rows(min_row=2)]
+    assert [(f['#'], f['Descripción'], f['Comentarios']) for f in detalle] == [(1, 'cintilo de 20cm', None), (2, 'SPRAY AMARILLO', 'Urgente')]
+    suma = lambda columna: sum(Decimal(str(f[columna])) for f in detalle)
+    assert (suma('Valor final'), suma('FEE'), suma('Sub total + FEE')) == (Decimal('32.40'), Decimal('1.62'), Decimal('34.02'))
+    assert Decimal(str(cot.cell(2, cab.index('Sub total + FEE') + 1).value)) == suma('Sub total + FEE')
 
 
 def test_nueva_cotizacion_desde_cot_new(app, auth_client):

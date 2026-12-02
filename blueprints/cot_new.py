@@ -285,28 +285,6 @@ def exportar():
                      mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 
-def _horas_sla(fila):
-    """Horas del SLA de Proveedor (aprobación del cliente → facturas guardadas, o hasta ahora) y si ya se cerró."""
-    from datetime import datetime, timedelta
-    if not ('proveedor' in fila['pestanas'] or fila.get('FECHA FACTURA PROVEEDOR')):
-        return None, False
-
-    def fecha(texto):
-        texto = str(texto or '').strip()
-        for formato in ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M', '%Y-%m-%d', '%d/%m/%Y %H:%M', '%d/%m/%Y'):
-            try:
-                return datetime.strptime(texto[:len(datetime.now().strftime(formato))], formato)
-            except ValueError:
-                continue
-        return None
-    inicio = fecha(fila.get('FECHA APROBACION'))
-    if not inicio:
-        return None, False
-    fin = fecha(fila.get('FECHA FACTURA PROVEEDOR'))
-    ahora = datetime.utcnow() - timedelta(hours=5)
-    return max(0, int(((fin or ahora) - inicio).total_seconds() // 3600)), bool(fin)
-
-
 def _fecha_excel(valor):
     """Texto de fecha → datetime real (para que Excel la agrupe por año/mes/día). Si no se reconoce, queda el texto."""
     from datetime import date, datetime
@@ -326,144 +304,149 @@ def _fecha_excel(valor):
     return texto
 
 
+# Columnas del Excel en el orden del flujo: (bloque, color del encabezado, columnas).
+BLOQUES_EXCEL = (
+    ('Cotización', '173E76', ('N.º cotización', 'Fecha', 'Cliente', 'Nombre de cliente', 'Supervisor', 'Site',
+                              'Número de Ticket', 'Descripción', 'Estado cotización', 'Solicitante', 'Cotizado por',
+                              'Tipo de gasto', 'Fecha aprobación', 'Sub total + FEE')),
+    ('Caja chica / Proveedor', '166534', ('Tipo gasto aprobación', 'Estado de pago', 'Fecha pago', 'Pagado por',
+                                          'Monto pagado', 'Monto Tránsito', 'Provisión (20 %)', 'Depósitos Caja Chica',
+                                          'Acumulado Caja Chica', 'Fecha facturas proveedor')),
+    ('Operaciones', '1D4ED8', ('Estado operativo', 'Inicio de ejecución', 'Fin de ejecución', 'Falta WO / site')),
+)
+COLUMNAS_FECHA = ('Fecha', 'Fecha aprobación', 'Fecha pago', 'Fecha facturas proveedor', 'Inicio de ejecución', 'Fin de ejecución')
+COLUMNAS_SOLES = ('Sub total + FEE', 'Monto pagado', 'Monto Tránsito', 'Provisión (20 %)', 'Acumulado Caja Chica')
+
+
 def armar_excel(filas, usuarios=None):
-    """Hoja 'Resumen ejecutivo' + 'Cotizaciones' (una fila por cotización, lista para tablas dinámicas)."""
-    from collections import Counter, defaultdict
+    """Hoja "Cotizaciones": una fila por cotización, con las columnas en el orden del flujo
+    (Cotización → Caja chica / Proveedor → Operaciones). Hoja "Descripciones": el detalle de cada
+    cotización con sus montos, que suman lo mismo que la primera hoja. Listas para filtros y tablas dinámicas."""
     from openpyxl import Workbook
     from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
-    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
     usuarios = usuarios or {}
     nombre = lambda u: usuarios.get(str(u or '').strip().lower(), str(u or '').strip())
-    nombres = {p[0]: p[1] for p in PESTANAS}
-    cero = Decimal('0')
+
     def dinero(v):
         try:
             return Decimal(str(v or '0').replace(',', '').replace('S/', '').strip() or '0').quantize(Decimal('0.01'))
         except (InvalidOperation, ValueError):
-            return cero
+            return Decimal('0.00')
+    monto = lambda v: dinero(v) if str(v or '').strip() else None
+
     libro = Workbook()
     hoja = libro.active
     hoja.title = 'Cotizaciones'
-    cabecera = ['N.º cotización', 'Fecha', 'Cliente', 'Nombre de cliente', 'Supervisor', 'Site', 'Número de Ticket', 'Descripción',
-                'Estado cotización', 'Estado de pago', 'Estado operativo', 'Inicio de ejecución', 'Fin de ejecución',
-                'Falta WO / site', 'Solicitante', 'Cotizado por', 'Tipo de gasto', 'Fecha aprobación', 'Fecha pago', 'Pagado por',
-                'Monto pagado', 'Monto Tránsito', 'Provisión (20 %)', 'Fecha facturas proveedor', 'SLA proveedor (horas)',
-                'SLA proveedor', 'Depósitos Caja Chica', 'Acumulado Caja Chica', 'Sub total + FEE']
+    cabecera = [c for _, _, columnas in BLOQUES_EXCEL for c in columnas]
     hoja.append(cabecera)
-    # Columnas que van como fecha real (las tablas dinámicas pueden agruparlas por año, mes y día).
-    columnas_fecha = {cabecera.index(c) + 1 for c in ('Fecha', 'Inicio de ejecución', 'Fin de ejecución', 'Fecha aprobación',
-                                                       'Fecha pago', 'Fecha facturas proveedor')}
-    resumen = []
+    linea = Border(bottom=Side(style='thin', color='E2E8F0'))
     for fila in filas:
-        horas, cerrado = _horas_sla(fila)
         depositos = fila.get('depositos_cc') or []
-        acumulado = sum((dinero(d.get('monto')) for d in depositos), cero)
-        principal = fila['pestanas'][0]
-        valores = [fila.get('N° COTIZACION') or fila.get('key'), fila.get('FECHA'), fila.get('familia') or fila.get('CLIENTE'),
-                   fila.get('NOMBRE CLIENTE'), fila.get('SUPERVISOR'), fila.get('NOMBRE SITE'), fila.get('NUMERO WO'),
-                   fila.get('OBJETIVO') or fila.get('MOTIVO'), fila.get('ESTADO COTIZACION'),
-                   fila.get('estado_pago'), fila.get('estado_operativo'), fila.get('inicio_ejecucion'), fila.get('fin_ejecucion'),
-                   'Sí' if 'pendientes' in fila['pestanas'] else 'No',
-                   nombre(fila.get('SOLICITADO POR') or fila.get('GESTOR')), nombre(fila.get('COTIZADOR') or fila.get('COTIZADO POR')),
-                   fila.get('TIPO DE GASTO'), fila.get('FECHA APROBACION'), fila.get('FECHA PAGO'), nombre(fila.get('PAGADO POR')),
-                   dinero(fila.get('MONTO PAGADO')) if fila.get('MONTO PAGADO') else None,
-                   dinero(fila.get('MONTO TRANSITO')) if fila.get('MONTO TRANSITO') else None,
-                   dinero(fila.get('PROVISION')) if fila.get('PROVISION') else None,
-                   fila.get('FECHA FACTURA PROVEEDOR'), horas,
-                   '' if horas is None else ('%d d %d h' % divmod(horas, 24)) + (' (cerrado)' if cerrado else ' (en curso)'),
-                   ', '.join(d.get('codigo', '') for d in depositos), acumulado if depositos else None, dinero(fila.get('monto'))]
-        valores = [_fecha_excel(v) if n in columnas_fecha else v for n, v in enumerate(valores, 1)]
+        datos = {
+            'N.º cotización': fila.get('N° COTIZACION') or fila.get('key'), 'Fecha': fila.get('FECHA'),
+            'Cliente': fila.get('familia') or fila.get('CLIENTE'), 'Nombre de cliente': fila.get('NOMBRE CLIENTE'),
+            'Supervisor': fila.get('SUPERVISOR'), 'Site': fila.get('NOMBRE SITE'), 'Número de Ticket': fila.get('NUMERO WO'),
+            'Descripción': fila.get('MOTIVO') or fila.get('OBJETIVO'), 'Estado cotización': fila.get('ESTADO COTIZACION'),
+            'Solicitante': nombre(fila.get('SOLICITADO POR') or fila.get('GESTOR')),
+            'Cotizado por': nombre(fila.get('COTIZADOR') or fila.get('COTIZADO POR')),
+            'Tipo de gasto': fila.get('TIPO DE GASTO'), 'Fecha aprobación': fila.get('FECHA APROBACION'),
+            'Sub total + FEE': dinero(fila.get('monto')),
+            'Tipo gasto aprobación': tipo_atencion(fila), 'Estado de pago': fila.get('estado_pago'),
+            'Fecha pago': fila.get('FECHA PAGO'), 'Pagado por': nombre(fila.get('PAGADO POR')),
+            'Monto pagado': monto(fila.get('MONTO PAGADO')), 'Monto Tránsito': monto(fila.get('MONTO TRANSITO')),
+            'Provisión (20 %)': monto(fila.get('PROVISION')),
+            'Depósitos Caja Chica': ', '.join(d.get('codigo', '') for d in depositos),
+            'Acumulado Caja Chica': sum((dinero(d.get('monto')) for d in depositos), Decimal('0.00')) if depositos else None,
+            'Fecha facturas proveedor': fila.get('FECHA FACTURA PROVEEDOR'),
+            'Estado operativo': fila.get('estado_operativo'), 'Inicio de ejecución': fila.get('inicio_ejecucion'),
+            'Fin de ejecución': fila.get('fin_ejecucion'), 'Falta WO / site': 'Sí' if 'pendientes' in fila['pestanas'] else 'No',
+        }
+        for c in COLUMNAS_FECHA:
+            datos[c] = _fecha_excel(datos[c])
         # Celdas vacías como vacías de verdad (None): un texto '' en una columna de fecha impide agruparla.
-        hoja.append([(ILLEGAL_CHARACTERS_RE.sub('', v) or None) if isinstance(v, str) else v for v in valores])
-        for n, v in enumerate(valores, 1):
-            if isinstance(v, Decimal):
-                hoja.cell(hoja.max_row, n).number_format = '"S/" #,##0.00'
-            elif n in columnas_fecha and not isinstance(v, str) and v is not None:
-                hoja.cell(hoja.max_row, n).number_format = 'dd/mm/yyyy hh:mm' if (v.hour or v.minute) else 'dd/mm/yyyy'
-        resumen.append({'fila': fila, 'monto': dinero(fila.get('monto')), 'principal': nombres.get(principal, principal),
-                        'horas': horas, 'cerrado': cerrado, 'cliente': fila.get('familia') or fila.get('CLIENTE') or 'Sin cliente'})
+        hoja.append([(ILLEGAL_CHARACTERS_RE.sub('', v) or None) if isinstance(v, str) else v for v in (datos[c] for c in cabecera)])
+        for n, columna in enumerate(cabecera, 1):
+            celda, valor = hoja.cell(hoja.max_row, n), datos[columna]
+            celda.border = linea
+            if columna in COLUMNAS_SOLES and valor is not None:
+                celda.number_format = '"S/" #,##0.00'
+            elif columna in COLUMNAS_FECHA and valor is not None and not isinstance(valor, str):
+                celda.number_format = 'dd/mm/yyyy hh:mm' if (valor.hour or valor.minute) else 'dd/mm/yyyy'
+
+    # Encabezado con el color de su bloque; fila de títulos fija y filtros en todas las columnas.
+    color = {c: tono for _, tono, columnas in BLOQUES_EXCEL for c in columnas}
+    anchos = {'Descripción': 45, 'Número de Ticket': 22, 'Depósitos Caja Chica': 24}
+    for n, columna in enumerate(cabecera, 1):
+        titulo = hoja.cell(1, n)
+        titulo.font = Font(bold=True, color='FFFFFF')
+        titulo.fill = PatternFill('solid', fgColor=color[columna])
+        titulo.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        largo = max([len(str(c.value or '')) for c in hoja[get_column_letter(n)][1:]] or [0])
+        hoja.column_dimensions[get_column_letter(n)].width = anchos.get(columna) or min(40, max(12, largo + 2, len(columna) + 2))
+    hoja.row_dimensions[1].height = 32
     hoja.freeze_panes = 'B2'
     hoja.auto_filter.ref = hoja.dimensions
-    for columna in hoja.columns:
-        titulo = columna[0]
+
+    # Hoja 'Descripciones': el detalle de cada cotización, igual que en su ficha (una o varias filas por cotización).
+    # Por cotización, 'Valor final' suma su Sub total, 'FEE' su FEE y 'Sub total + FEE' su total: ni más ni menos.
+    desc = libro.create_sheet('Descripciones')
+    cab_desc = ['N.º cotización', '#', 'Tipo', 'Descripción', 'Und', 'Cant.', 'V. unit. inicial', '% Terc.', 'V. tercerizado',
+                'V. unit. final', 'Valor final', 'FEE %', 'FEE', 'Sub total + FEE', 'Comentarios']
+    soles_desc = {'V. unit. inicial', 'V. tercerizado', 'V. unit. final', 'Valor final', 'FEE', 'Sub total + FEE'}
+    desc.append(cab_desc)
+
+    def numero(v):
+        texto = str(v or '').replace(',', '').replace('%', '').strip()
+        try:
+            d = Decimal(texto) if texto else None
+        except InvalidOperation:
+            return texto
+        if d is None or not d.is_finite():
+            return texto or None
+        return d if d != d.to_integral_value() else int(d)
+
+    for fila in filas:
+        n = 0
+        for item in fila.get('items') or []:
+            if not isinstance(item, dict):
+                continue
+            texto = str(item.get('texto') or item.get('descripcion') or '').strip()
+            cantidad = dinero(item.get('cantidad')) if str(item.get('cantidad') or '').strip() else Decimal('1')
+            inicial = monto(item.get('valor_unitario'))
+            final = monto(item.get('valor_unitario_final'))
+            final = inicial if final is None else final
+            valor_final = monto(item.get('valor_final'))
+            if valor_final is None and final is not None:
+                valor_final = (cantidad * final).quantize(Decimal('0.01'))
+            total = monto(item.get('valor_total'))
+            if total is None and valor_final is not None:
+                total = (valor_final * (1 + dinero(item.get('fee')) / 100)).quantize(Decimal('0.01'))
+            if not texto and not total:
+                continue  # fila vacía del editor: no suma nada
+            n += 1
+            fee = total - valor_final if total is not None and valor_final is not None else None
+            valores = [fila.get('N° COTIZACION') or fila.get('key'), n, item.get('tipo'), texto, item.get('und'),
+                       numero(item.get('cantidad')), inicial, numero(item.get('tercerizado')), monto(item.get('valor_tercerizado')),
+                       final, valor_final, numero(item.get('fee')), fee, total, item.get('comentarios')]
+            desc.append([(ILLEGAL_CHARACTERS_RE.sub('', v) or None) if isinstance(v, str) else v for v in valores])
+            for k, columna in enumerate(cab_desc, 1):
+                celda = desc.cell(desc.max_row, k)
+                celda.border = linea
+                if columna in soles_desc and celda.value is not None:
+                    celda.number_format = '"S/" #,##0.00'
+    anchos_desc = {'N.º cotización': 20, '#': 6, 'Tipo': 16, 'Descripción': 55, 'Und': 8, 'Cant.': 8, '% Terc.': 9,
+                   'FEE %': 8, 'Comentarios': 40}
+    for k, columna in enumerate(cab_desc, 1):
+        titulo = desc.cell(1, k)
         titulo.font = Font(bold=True, color='FFFFFF')
-        titulo.fill = PatternFill('solid', fgColor='166534')
-        hoja.column_dimensions[get_column_letter(titulo.column)].width = min(40, max(10, *(len(str(c.value or '')) + 2 for c in columna)))
-
-    # ── Resumen ejecutivo ──
-    rh = libro.create_sheet('Resumen ejecutivo', 0)
-    rh.sheet_view.showGridLines = False
-    azul = PatternFill('solid', fgColor='1E3A8A')
-
-    def titulo(texto):
-        rh.append([])
-        rh.append([texto])
-        rh.cell(rh.max_row, 1).font = Font(bold=True, size=13, color='1E3A8A')
-
-    def tabla(cab, filas_tabla):
-        rh.append(cab)
-        for celda in rh[rh.max_row]:
-            celda.font, celda.fill = Font(bold=True, color='FFFFFF'), azul
-            celda.alignment = Alignment(wrap_text=True, vertical='center')
-        if not filas_tabla:
-            rh.append(['Sin datos'])
-        for f in filas_tabla:
-            rh.append(f)
-            for n, v in enumerate(f, 1):
-                if isinstance(v, Decimal):
-                    rh.cell(rh.max_row, n).number_format = '"S/" #,##0.00'
-
-    vigentes = [r for r in resumen if r['principal'] != 'Anulado']
-    suma = lambda lista: sum((r['monto'] for r in lista), cero)
-    rh.append(['Resumen ejecutivo · Cotizaciones'])
-    rh.cell(1, 1).font = Font(bold=True, size=16, color='111827')
-    rh.append(['%d cotizaciones exportadas · %d vigentes (sin anuladas)' % (len(resumen), len(vigentes))])
-    rh.cell(2, 1).font = Font(color='6B7280')
-
-    sla = [r for r in vigentes if r['horas'] is not None]
-    abiertos = [r for r in sla if not r['cerrado']]
-    titulo('Indicadores')
-    tabla(['Indicador', 'Valor'], [
-        ['Cotizaciones vigentes', len(vigentes)], ['Monto vigente (Sub total + FEE)', suma(vigentes)],
-        ['Aprobadas por el cliente', sum(bool(r['fila'].get('estado_pago')) for r in vigentes)],
-        ['Pendiente de depósito', sum(r['fila'].get('estado_pago') == 'Pendiente Depósito' for r in vigentes)],
-        ['Sin WO o sin site', sum('pendientes' in r['fila']['pestanas'] for r in vigentes)],
-        ['Proveedor sin facturas (SLA en curso)', len(abiertos)],
-        ['SLA proveedor promedio (cerrados)', ('%.1f días' % (sum(r['horas'] for r in sla if r['cerrado']) / 24 / sum(r['cerrado'] for r in sla)))
-         if any(r['cerrado'] for r in sla) else 'Aún sin facturas guardadas con fecha'],
-    ])
-
-    def agrupar(clave, filas_base):
-        grupos = defaultdict(list)
-        for r in filas_base:
-            grupos[clave(r) or 'Sin dato'].append(r)
-        return sorted(grupos.items(), key=lambda x: -suma(x[1]))
-
-    titulo('Por pestaña')
-    tabla(['Pestaña', 'Cotizaciones', 'Monto'], [[k, len(v), suma(v)] for k, v in agrupar(lambda r: r['principal'], resumen)])
-    titulo('Estado de pago')
-    tabla(['Estado de pago', 'Cotizaciones', 'Monto'], [[k, len(v), suma(v)] for k, v in agrupar(lambda r: r['fila'].get('estado_pago'), [r for r in vigentes if r['fila'].get('estado_pago')])])
-    titulo('Estado operativo')
-    tabla(['Estado operativo', 'Cotizaciones', 'Monto'], [[k, len(v), suma(v)] for k, v in agrupar(lambda r: r['fila'].get('estado_operativo'), [r for r in vigentes if r['fila'].get('estado_operativo')])])
-    titulo('Por cliente')
-    tabla(['Cliente', 'Cotizaciones', 'En cliente', 'En operaciones', 'Atendidas', 'Sin WO / site', 'Monto'],
-          [[k, len(v), sum(r['principal'] == 'Cliente' for r in v), sum(r['principal'] == 'Operaciones' for r in v),
-            sum(r['principal'] == 'Atendido' for r in v), sum('pendientes' in r['fila']['pestanas'] for r in v), suma(v)]
-           for k, v in agrupar(lambda r: r['cliente'], vigentes)])
-    titulo('Proveedor: SLA en curso (más antiguos primero)')
-    tabla(['N.º cotización', 'Cliente', 'Aprobada', 'Días sin facturas', 'Monto'],
-          [[r['fila'].get('N° COTIZACION') or r['fila'].get('key'), r['cliente'], r['fila'].get('FECHA APROBACION'),
-            round(r['horas'] / 24, 1), r['monto']] for r in sorted(abiertos, key=lambda r: -r['horas'])])
-    titulo('Sin WO o sin site, por cliente')
-    tabla(['Cliente', 'Sin WO', 'Sin site', 'Monto'],
-          [[k, sum(str(r['fila'].get('NUMERO WO') or '').strip().upper() in SIN_DATO for r in v),
-            sum(str(r['fila'].get('NOMBRE SITE') or '').strip().upper() in SIN_DATO for r in v), suma(v)]
-           for k, v in agrupar(lambda r: r['cliente'], [r for r in vigentes if 'pendientes' in r['fila']['pestanas']])])
-    titulo('Por supervisor')
-    tabla(['Supervisor', 'Cotizaciones', 'Monto'], [[k, len(v), suma(v)] for k, v in agrupar(lambda r: r['fila'].get('SUPERVISOR'), vigentes)][:25])
-    for col, ancho in zip('ABCDEFG', (40, 16, 16, 18, 16, 16, 18)):
-        rh.column_dimensions[col].width = ancho
+        titulo.fill = PatternFill('solid', fgColor='173E76')
+        titulo.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        desc.column_dimensions[get_column_letter(k)].width = anchos_desc.get(columna, 15)
+    desc.row_dimensions[1].height = 32
+    desc.freeze_panes = 'B2'
+    desc.auto_filter.ref = desc.dimensions
     archivo = io.BytesIO()
     libro.save(archivo)
     archivo.seek(0)
