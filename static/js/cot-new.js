@@ -1694,13 +1694,16 @@
   menuExportar.querySelectorAll('.cc-exportar-opcion').forEach(o => o.addEventListener('click', async () => {
     cerrarExportar();
     const todo = o.dataset.alcance === 'todo', ids = (todo ? delCliente() : base()).map(c => c.id);
-    if (!ids.length) return;
-    excel.disabled = true;
+    if (!ids.length || excel.disabled) return;
+    const carga = $('cn-exportar-carga'), estado = $('cn-exportar-estado');
+    excel.disabled = true; excel.setAttribute('aria-busy', 'true');
+    carga.hidden = false; estado.textContent = 'Preparando el Excel de ' + ids.length + (ids.length === 1 ? ' cotización…' : ' cotizaciones…');
     try {
       const r = await fetch('/api/cot-new/exportar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(ids)});
       if (!r.ok) throw Error('No se pudo exportar.');
+      estado.textContent = 'Descargando el archivo…';
       descargar(await r.blob(), todo ? 'Cotizaciones.xlsx' : 'Cotizaciones-' + NOMBRE_TAB[tab] + '.xlsx');
-    } catch (e) { avisar(e.message); } finally { excel.disabled = false; }
+    } catch (e) { avisar(e.message); } finally { carga.hidden = true; estado.textContent = ''; excel.removeAttribute('aria-busy'); excel.disabled = false; }
   }));
   function descargar(blob, nombre) {
     const a = el('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.append(a); a.click(); a.remove();

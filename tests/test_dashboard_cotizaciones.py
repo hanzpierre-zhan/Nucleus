@@ -103,13 +103,13 @@ def test_ruta_dashboard_cotizaciones(app, auth_client):
         try:
             r = auth_client.get('/analytics/cotizaciones')
             assert r.status_code == 200, r.status_code
-            assert 'data-finance="cotizaciones"' in r.get_data(as_text=True)
-            assert 'cp-embudo' in r.get_data(as_text=True)
-            assert 'cp-antiguedad' in r.get_data(as_text=True)
-            assert 'cp-clientes' in r.get_data(as_text=True)
-            assert 'dc-responsables' not in r.get_data(as_text=True)
-            assert 'dq-panel' not in r.get_data(as_text=True)
-            assert 'DASH-COT-TEST' in r.get_data(as_text=True)
+            html = r.get_data(as_text=True)
+            # Refacturable contado como historia: frase, pasos y las cuatro preguntas.
+            for marca in ('id="rf-historia"', 'id="rf-pasos"', 'id="rf-dia"', 'id="rf-acumulado"', 'id="rf-proyectos"',
+                          'id="rf-interaccion"', 'id="rf-avance"', 'id="rf-falta"', 'id="rf-tabla"', 'dashboard-refacturable.js'):
+                assert marca in html, marca
+            assert 'data-finance="cotizaciones"' not in html
+            assert 'DASH-COT-TEST' in html  # esperando al cliente
             # El dashboard operativo no cambia.
             r2 = auth_client.get('/analytics')
             assert r2.status_code in (200, 302)
@@ -138,3 +138,27 @@ def test_proyecto_gasto_y_responsables_no_se_confunden():
     assert detalle[1]['solicito'] == 'solicitante' and detalle[1]['monto'] == 1250.45
     assert not detalle[2]['sustento_ok'] and detalle[3]['sustento_ok']
     assert detalle[2]['gasto'] == 'Sin clasificar'
+
+
+def test_dashboard_refacturable_filas():
+    from services.dashboard_refacturable import fila, indicadores
+    base = {'CLIENTE': 'claro', 'TIPO DE GASTO': 'Refacturable', 'SUB TOTAL + FEE': '1,234.50', 'FECHA APROBACION': '2026-11-05 10:00',
+            'NUMERO WO': 'CM-1', 'N° COTIZACION': 'CL-1'}
+    # Aprobada con caja chica, aún sin pagar ni ejecutar.
+    f = fila({**base, 'ESTADO COTIZACION': 'Aprobado', 'TIPO GASTO APROBACION': 'Caja Chica', '_PAGO_PENDIENTE': '1'})
+    assert f == {'n': 'CL-1', 'c': 'CLARO', 'g': 'R', 'm': 1234.5, 'x': 'aprobada', 'd': '2026-11-05', 'a': 'C', 'p': 0, 'e': 0}
+    # Pagada y ejecutada en campo (fin de ejecución) con proveedor: lista para cobrar.
+    f = fila({**base, 'ESTADO COTIZACION': 'Aprobado', 'TIPO GASTO APROBACION': 'Proveedor', 'INICIO EJECUCION': 'a', 'FIN EJECUCION': 'b'})
+    assert (f['a'], f['p'], f['e']) == ('P', 1, 1)
+    # Atendido cuenta como ejecutado aunque no tenga fechas; gasto Cobra y sin tipo se distinguen.
+    assert fila({**base, 'ESTADO COTIZACION': 'Atendido', 'TIPO GASTO APROBACION': 'Tránsito'})['e'] == 1
+    assert fila({**base, 'ESTADO COTIZACION': 'Aprobado', 'TIPO DE GASTO': 'Gasto Cobra'})['g'] == 'G'
+    assert fila({**base, 'ESTADO COTIZACION': 'Aprobado', 'TIPO DE GASTO': ''})['g'] == 'S'
+    # Enviada al cliente: espera; registro y anuladas no entran.
+    assert fila({**base, 'ESTADO COTIZACION': 'En Aprobación'})['x'] == 'espera'
+    assert fila({**base, 'ESTADO COTIZACION': 'Pdt. Cotización'}) is None
+    assert fila({**base, 'ESTADO COTIZACION': 'Cancelado'}) is None
+    from datetime import date
+    d = indicadores([fila({**base, 'ESTADO COTIZACION': 'Aprobado'}), fila({**base, 'ESTADO COTIZACION': 'En Aprobación'}),
+                     fila({**base, 'ESTADO COTIZACION': 'Aprobado', 'FECHA APROBACION': ''})], hoy=date(2026, 12, 2))
+    assert d['hoy'] == '2026-12-02' and len(d['aprobadas']) == 1 and len(d['espera']) == 1

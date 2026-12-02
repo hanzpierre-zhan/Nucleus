@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dashboard-cotizaciones",
+      "runtimeExecutable": "C:/Users/Hanz/AppData/Local/Temp/claude/7420b0beddf91b39/a693c4a3-1fa3-4ceb-8c93-c1baef23c41e/scratchpad/venv/Scripts/python.exe",
+      "runtimeArgs": ["C:/Users/Hanz/AppData/Local/Temp/claude/7420b0beddf91b39/a693c4a3-1fa3-4ceb-8c93-c1baef23c41e/scratchpad/dashboard/correr.py", "C:/Cobra/OneDrive - COBRA PERU S.A/Proyect/Nucleus", "C:/Users/Hanz/AppData/Local/Temp/claude/7420b0beddf91b39/a693c4a3-1fa3-4ceb-8c93-c1baef23c41e/scratchpad/uidb/nucleus_ui.db", "C:/Users/Hanz/AppData/Local/Temp/claude/7420b0beddf91b39/a693c4a3-1fa3-4ceb-8c93-c1baef23c41e/scratchpad/dashboard/datos.txt", "C:/Users/Hanz/AppData/Local/Temp/claude/7420b0beddf91b39/a693c4a3-1fa3-4ceb-8c93-c1baef23c41e/scratchpad/dashboard/datos_cc.txt"],
+      "port": 5099
+    }
+  ]
+}

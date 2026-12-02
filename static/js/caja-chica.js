@@ -1733,7 +1733,7 @@
     exportando = excel.disabled = true;
     excel.setAttribute('aria-busy', 'true');
     carga.hidden = false;
-    estado.textContent = 'Preparando Excel de Caja Chica…';
+    estado.textContent = 'Preparando el Excel de ' + ids.length + (ids.length === 1 ? ' solicitud…' : ' solicitudes…');
     try {
       const respuesta = await fetch(excel.dataset.url, {
         method: 'POST',
@@ -1743,7 +1743,7 @@
       if (!respuesta.ok || !respuesta.headers.get('Content-Type')?.includes('spreadsheetml')) {
         throw Error('La respuesta no contiene un archivo Excel.');
       }
-      estado.textContent = 'Recibiendo el archivo Excel…';
+      estado.textContent = 'Descargando el archivo…';
       const url = URL.createObjectURL(await respuesta.blob());
       const descarga = el('a');
       descarga.href = url;

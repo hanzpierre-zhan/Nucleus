@@ -7,7 +7,7 @@ from openpyxl import load_workbook
 from sqlalchemy import select
 
 from db import db
-from models import AccesoProyecto, HistorialCambios, NucleusData, Proyecto, RefacturableDetalle, Usuario
+from models import AccesoProyecto, CajaChicaItem, CajaChicaSolicitud, HistorialCambios, NucleusData, Proyecto, RefacturableDetalle, Usuario
 from services.alcance_proyectos import limitar_opciones
 
 
@@ -310,9 +310,29 @@ def test_dashboard_muestra_todos_los_proyectos(app, client, universo, modulo, ru
     # restringiendo por proyecto).
     asignar(app, universo, ['FLM - ENTEL'])
     uid, ids, _ = universo
+    familias = ('ENTEL', 'CLARO', 'INTEGRATEL', 'PEXT')
+    with app.app_context():
+        if modulo == 'Cotizaciones':
+            # El dashboard de Cotizaciones solo lista las aprobadas y las que esperan al cliente.
+            for fila in NucleusData.query.filter(NucleusData.key_value.like('SCOPE-Cotizaciones-%')):
+                fila.data_json = json.dumps(dict(json.loads(fila.data_json), **{'ESTADO COTIZACION': 'En aprobación'}))
+        else:
+            # Caja Chica: una solicitud por familia; la marca va en el concepto del ítem.
+            for familia in familias:
+                db.session.add(CajaChicaSolicitud(
+                    codigo='SCOPE-CC-' + familia, estado='PENDIENTE', documento='1', tecnico='SCOPE', proyecto=familia,
+                    motivo='Prueba', banco='BCP', cuenta='1', total=1, historial='[]',
+                    items=[CajaChicaItem(numero=1, tipo_gasto='SCOPE-' + modulo + '-' + familia, monto=1, estado='POR_RENDIR')]))
+        db.session.commit()
     with client.session_transaction() as s:
         s.update(user_id=uid, rol='supervisor', username='alcance-prueba', current_proyecto_id=ids[modulo], current_proyecto_nombre=modulo)
-    response = client.get('/analytics/' + ruta)
-    assert response.status_code == 200
-    for familia in ('ENTEL', 'CLARO', 'INTEGRATEL', 'PEXT'):
-        assert 'SCOPE-' + modulo + '-' + familia in response.text
+    try:
+        response = client.get('/analytics/' + ruta)
+        assert response.status_code == 200
+        for familia in familias:
+            assert 'SCOPE-' + modulo + '-' + familia in response.text
+    finally:
+        with app.app_context():
+            for solicitud in CajaChicaSolicitud.query.filter(CajaChicaSolicitud.codigo.like('SCOPE-CC-%')):
+                db.session.delete(solicitud)
+            db.session.commit()

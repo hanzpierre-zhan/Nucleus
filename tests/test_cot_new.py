@@ -59,6 +59,8 @@ def test_lista_y_exportar(app, auth_client):
         fila_excel = dict(zip(cabecera, [c.value for c in hoja[2]]))
         assert fila_excel['N.º cotización'] == 'CL-2026-11-999001' and fila_excel['Sub total + FEE'] == 2440.94
         assert fila_excel['Tipo gasto aprobación'] == 'Proveedor' and fila_excel['Falta WO / site'] == 'Sí'
+        assert fila_excel['Proyecto'] == 'FLM Claro' and 'Fecha cotización' in fila_excel
+        assert 'Cliente' not in fila_excel and 'Fecha' not in fila_excel
         assert 'Interacción' not in fila_excel and not any('SLA' in c for c in cabecera)
         assert {'Número de Ticket', 'Descripción'} <= fila_excel.keys()
         # Orden del flujo: Cotización → Caja chica / Proveedor → Operaciones.
@@ -86,14 +88,20 @@ def test_excel_descripciones_cuadran_con_la_cotizacion():
              {'tipo': 'REEMBOLSABLE', 'texto': '', 'cantidad': '1', 'valor_unitario': '', 'fee': '5', 'valor_total': ''}]
     filas = [{'N° COTIZACION': 'EN-2026-12-999050', 'monto': '34.02', 'pestanas': ['cliente'],
               'TIPO GASTO APROBACION': 'Caja chica', 'items': items},
-             {'N° COTIZACION': 'EN-2026-12-999051', 'monto': '0.00', 'pestanas': ['cancelado'], 'items': []}]
+             {'N° COTIZACION': 'EN-2026-12-999051', 'monto': '0.00', 'pestanas': ['cancelado'], 'items': []},
+             {'N° COTIZACION': 'EN-2026-12-999052', 'monto': '0.00', 'pestanas': ['cliente'], 'items': [], 'familia': 'INTEGRATEL'},
+             {'N° COTIZACION': 'EN-2026-12-999053', 'monto': '0.00', 'pestanas': ['atendido'], 'items': [], 'familia': 'PEXT'}]
     libro = load_workbook(armar_excel(filas))
     cot = libro['Cotizaciones']
     cab = [c.value for c in cot[1]]
-    assert cot.max_row == 3 and cot.cell(2, cab.index('Tipo gasto aprobación') + 1).value == 'Caja Chica'
+    columna = lambda titulo: [cot.cell(n, cab.index(titulo) + 1).value for n in range(2, cot.max_row + 1)]
+    # Nunca en blanco: sin interacción dice en qué está la cotización.
+    assert columna('Tipo gasto aprobación') == ['Caja Chica', 'Anulada', 'Por aprobar', 'Sin registrar']
+    assert columna('Proyecto') == [None, None, 'FLM Integratel', 'FLM PEXT']
     desc = libro['Descripciones']
     cab_desc = [c.value for c in desc[1]]
     detalle = [dict(zip(cab_desc, [c.value for c in f])) for f in desc.iter_rows(min_row=2)]
+    detalle = [f for f in detalle if f['N.º cotización'] == 'EN-2026-12-999050']
     assert [(f['#'], f['Descripción'], f['Comentarios']) for f in detalle] == [(1, 'cintilo de 20cm', None), (2, 'SPRAY AMARILLO', 'Urgente')]
     suma = lambda columna: sum(Decimal(str(f[columna])) for f in detalle)
     assert (suma('Valor final'), suma('FEE'), suma('Sub total + FEE')) == (Decimal('32.40'), Decimal('1.62'), Decimal('34.02'))

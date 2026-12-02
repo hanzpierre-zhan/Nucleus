@@ -1,0 +1,38 @@
+/* Cotizaciones · Refacturable contado como historia (mismo estilo que Operación diaria CM). */
+.rf-historia { font-size: 15px; line-height: 1.65; margin: 14px 0 12px; padding: 14px 18px; background: var(--ios-card-bg); border: 1px solid var(--ios-hairline); border-left: 4px solid #2a78d6; border-radius: 0 12px 12px 0; color: var(--ios-label); }
+.rf-historia strong { font-variant-numeric: tabular-nums; }
+
+/* Del aprobado a lo cobrable: cuatro pasos con flecha */
+.rf-pasos { list-style: none; margin: 0 0 6px; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; }
+.rf-paso { position: relative; background: var(--ios-card-bg); border: 1px solid var(--ios-hairline); border-radius: 12px; padding: 12px 14px; min-width: 0; }
+.rf-paso + .rf-paso::before { content: '\f054'; font-family: 'Font Awesome 6 Free'; font-weight: 900; position: absolute; left: -17px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--ios-secondary); }
+.rf-paso h2 { font-size: 12.5px; font-weight: 600; margin: 0 0 6px; color: var(--ios-secondary); display: flex; align-items: center; gap: 6px; }
+.rf-paso strong { display: block; font-size: 26px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--c, var(--ios-label)); }
+.rf-paso small { display: block; font-size: 11.5px; color: var(--ios-secondary); margin-top: 4px; }
+.rf-paso .rf-barra { height: 6px; border-radius: 99px; background: var(--ios-hairline); margin-top: 9px; overflow: hidden; }
+.rf-paso .rf-barra i { display: block; height: 100%; border-radius: 99px; background: var(--c, #2a78d6); }
+.rf-paso.rf-final { border-color: #1baf7a; box-shadow: 0 0 0 1px #1baf7a inset; }
+
+.rf-num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ios-label); color: var(--ios-card-bg); font-size: 13px; font-weight: 700; }
+.rf-respuesta { font-size: 13.5px; line-height: 1.6; margin: -2px 0 12px; color: var(--ios-label); }
+.rf-respuesta strong { font-variant-numeric: tabular-nums; }
+
+/* Qué falta */
+.rf-falta { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 0; }
+.rf-falta .dor-kpi { cursor: default; }
+.rf-falta ul { list-style: none; margin: 8px 0 0; padding: 0; font-size: 12px; display: grid; gap: 4px; }
+.rf-falta li { display: flex; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
+.rf-falta li span::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c, #898781); margin-right: 6px; }
+
+/* Resumen por proyecto */
+.rf-tabla { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.rf-tabla th { text-align: right; font-size: 11px; font-weight: 600; color: var(--ios-secondary); padding: 8px 10px; border-bottom: 1px solid var(--ios-hairline); white-space: nowrap; }
+.rf-tabla td { text-align: right; padding: 9px 10px; border-bottom: 1px solid var(--ios-hairline); white-space: nowrap; }
+.rf-tabla th:first-child, .rf-tabla td:first-child { text-align: left; }
+.rf-tabla .rf-grupo th { text-align: center; color: var(--ios-label); border-bottom: 0; padding-bottom: 0; }
+.rf-tabla tr.rf-total td { font-weight: 700; border-bottom: 0; }
+.rf-tabla .rf-listo { background: rgba(27, 175, 122, .1); color: #11845b; font-weight: 600; }
+body.dark-mode .rf-tabla .rf-listo { color: #5fd6a7; }
+
+@media (max-width: 1100px) { .rf-pasos { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rf-paso:nth-child(3)::before { display: none; } .rf-falta { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .rf-pasos { grid-template-columns: 1fr; } .rf-paso + .rf-paso::before { display: none; } }

@@ -1,6 +1,63 @@
 {% extends 'base.html' %}
 {% block title %}Dashboard Caja Chica · Nucleus{% endblock %}
 {% block content %}
-{% set modo = 'rendicion' %}
-{% include '_dashboard_rendicion_ejecutivo.html' %}
+{# Caja chica refacturable (lo que se cobrará al cliente) contada como una historia: cuánto se pidió,
+   de qué proyecto y concepto, cuánto ya está sustentado y qué falta. Siempre abre en el mes actual. #}
+<link rel="stylesheet" href="/static/css/dashboard-integratel.css?v=7">
+<link rel="stylesheet" href="/static/css/analytics-comun.css?v=10">
+<link rel="stylesheet" href="/static/css/dashboard-dor.css?v=9">
+<link rel="stylesheet" href="/static/css/dashboard-refacturable.css?v=1">
+<section class="di-page dor-page rf-page">
+{% from '_dashboard_header.html' import dashboard_header with context %}
+{% call dashboard_header('Caja Chica', 'Refacturable: lo que cobraremos al cliente', '', 4) %}
+<div class="dor-filtros">
+  <label class="dor-campo"><span>Mes</span><select id="cc-mes"></select></label>
+  <label class="dor-campo"><span>Proyecto</span><select id="cc-proyecto"><option value="">Todos</option></select></label>
+  <label class="dor-campo"><span>Concepto</span><select id="cc-concepto"><option value="">Todos</option></select></label>
+  <button type="button" id="cc-limpiar" class="dor-limpiar"><i class="fa-solid fa-filter-circle-xmark" aria-hidden="true"></i> Limpiar filtros</button>
+  <span class="dor-rango"><span id="cc-rango"></span><span class="dor-corte">Solicitudes de caja chica, por <strong>fecha de solicitud</strong></span></span>
+</div>
+{% endcall %}
+
+<p class="rf-historia" id="cc-historia"></p>
+<ol class="rf-pasos" id="cc-pasos" aria-label="De lo solicitado a lo que ya se puede cobrar"></ol>
+
+<h3 class="dor-seccion"><span class="rf-num">1</span> ¿Cuánto se pidió?</h3>
+<p class="rf-respuesta" id="cc-r1"></p>
+<div class="dor-fila">
+  <article class="dor-card"><header><div><h2>Pedido cada día</h2><p>Caja chica refacturable pedida por día, por proyecto. El número de arriba es el total del día.</p></div></header>
+    <div class="dor-canvas"><canvas id="cc-dia" role="img" aria-label="Refacturable pedido por día"></canvas></div></article>
+  <article class="dor-card"><header><div><h2>Cómo vamos frente al mes anterior</h2><p>Lo pedido sumado día a día: este mes contra el mes anterior.</p></div></header>
+    <div class="dor-canvas"><canvas id="cc-acumulado" role="img" aria-label="Acumulado del mes frente al mes anterior"></canvas></div></article>
+</div>
+
+<h3 class="dor-seccion"><span class="rf-num">2</span> ¿De qué proyecto viene y en qué se gasta?</h3>
+<p class="rf-respuesta" id="cc-r2"></p>
+<div class="dor-fila">
+  <article class="dor-card"><header><div><h2>Refacturable y gasto Cobra por proyecto</h2><p>Refacturable: lo cobramos al cliente. Gasto Cobra: lo asume Cobra. Al final de cada barra, el refacturable y su parte del total.</p></div></header>
+    <div class="dor-canvas"><canvas id="cc-proyectos" role="img" aria-label="Refacturable y gasto Cobra por proyecto"></canvas></div></article>
+  <article class="dor-card"><header><div><h2>Refacturable por concepto</h2><p>En qué se gasta lo que cobraremos, por proyecto.</p></div></header>
+    <div class="dor-canvas"><canvas id="cc-conceptos" role="img" aria-label="Refacturable por concepto"></canvas></div></article>
+</div>
+
+<h3 class="dor-seccion"><span class="rf-num">3</span> ¿Cuánto ya podemos cobrar?</h3>
+<p class="rf-respuesta" id="cc-r3"></p>
+<div class="dor-fila">
+  <article class="dor-card"><header><div><h2>En qué paso está, por proyecto</h2><p>Verde: sustentado, listo para cobrar.</p></div></header>
+    <div class="dor-canvas"><canvas id="cc-avance" role="img" aria-label="Paso del refacturable por proyecto"></canvas></div></article>
+  <article class="dor-card"><header><div><h2>En qué paso está, por concepto</h2><p>Lo mismo, según el concepto del gasto.</p></div></header>
+    <div class="dor-canvas"><canvas id="cc-avance-con" role="img" aria-label="Paso del refacturable por concepto"></canvas></div></article>
+</div>
+
+<h3 class="dor-seccion"><span class="rf-num">4</span> ¿Qué falta?</h3>
+<p class="rf-respuesta" id="cc-r4"></p>
+<div class="dor-kpis rf-falta" id="cc-falta"></div>
+<article class="dor-card">
+  <header><div><h2>Resumen por proyecto</h2><p>Importes del mes con los filtros activos. Lo resaltado es lo que ya se puede cobrar.</p></div></header>
+  <div class="dor-tabla-scroll"><table class="rf-tabla" id="cc-tabla"></table></div>
+</article>
+</section>
+<script id="cc-data" type="application/json">{{ dashboard|tojson }}</script>
+<script src="/static/js/dashboard-historia.js?v=2"></script>
+<script src="/static/js/dashboard-caja-chica.js?v=3"></script>
 {% endblock %}

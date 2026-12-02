@@ -659,75 +659,39 @@ def analytics_claro():
 @bp.route('/analytics/cotizaciones')
 @login_required
 def analytics_cotizaciones():
-    """Dashboard comercial de Cotizaciones: cantidad y plata por pestaña,
-    quién generó/solicitó cada cotización y avance de archivos de proveedor.
-    Vista separada: el dashboard operativo (/analytics) no cambia."""
+    """Dashboard de Cotizaciones: el refacturable (lo que se cobrará al cliente) del mes, por proyecto,
+    interacción, pago y ejecución. Vista global: toda la data del módulo para todos los usuarios."""
     user_id, user_rol, pid = get_session_info()
     proyectos = get_menu_proyectos(user_id, user_rol)
-    # Analytics es una vista global: se muestra la data completa del módulo a
-    # todos los usuarios, sin recortar por el proyecto/perfil con el que entró.
     proy = Proyecto.query.filter_by(nombre='Cotizaciones').first()
     if proy is None:
         proy = next((p for p in proyectos if str(p.nombre).strip().lower() == 'cotizaciones'), None)
     if proy is None:
         return redirect(url_for('pages.index'))
     from services.alcance_proyectos import vista_global
-    from services.dashboard_cotizaciones import indicadores
-    def registros():
-        for fila in NucleusData.query.filter_by(proyecto_id=proy.id).order_by(NucleusData.id).yield_per(500):
-            try:
-                datos = json.loads(fila.data_json)
-            except (ValueError, TypeError):
-                continue
-            if isinstance(datos, dict):
-                datos['_key'] = fila.key_value
-                yield datos
+    from services import dashboard_refacturable
     with vista_global():
-        dashboard = indicadores(registros())
+        dashboard = dashboard_refacturable.indicadores(dashboard_refacturable.filas_cotizaciones(proy.id))
     return render_template('dashboard_cotizaciones.html', dashboard=dashboard,
-                           proyectos_list=proyectos, proyecto_nombre='Cotizaciones',
-                           proyecto_id=proy.id, data_total=dashboard['total'], data_limite=dashboard['total'])
+                           proyectos_list=proyectos, proyecto_nombre='Cotizaciones', proyecto_id=proy.id)
 
 
 @bp.route('/analytics/rendicion')
 @login_required
 def analytics_rendicion():
-    """Dashboard de Caja Chica (flujo de Rendición): dónde se queda cada caso,
-    cantidad y plata por pestaña. Vista separada: no altera el dashboard
-    operativo."""
+    """Dashboard de Caja Chica: el refacturable (lo que cobraremos al cliente) contado
+    como historia. Analytics es una vista global: muestra todos los proyectos."""
     user_id, user_rol, pid = get_session_info()
     proyectos = get_menu_proyectos(user_id, user_rol)
-    # Analytics es una vista global: la data del módulo se muestra completa para
-    # todos los usuarios, independientemente del proyecto/perfil de origen.
-    proy = Proyecto.query.filter_by(nombre='Rendicion').first()
-    if proy is None:
-        proy = next((p for p in proyectos if str(p.nombre).strip().lower() == 'rendicion'), None)
-    puede_ver_caja = any(p.nombre == 'Caja Chica' for p in proyectos)
-    if proy is None and not puede_ver_caja:
+    if not any(p.nombre in ('Caja Chica', 'Rendicion') for p in proyectos):
         return redirect(url_for('pages.analytics'))
-    from services.alcance_proyectos import vista_global
-    from services.dashboard_rendicion import indicadores
-    from services.rendicion_personal import indice_personal, presentar_beneficiario_dataper
-    def registros():
-        for fila in NucleusData.query.filter_by(proyecto_id=proy.id).order_by(NucleusData.id).yield_per(500):
-            try:
-                datos = json.loads(fila.data_json)
-            except (ValueError, TypeError):
-                continue
-            if isinstance(datos, dict):
-                datos['_key'] = fila.key_value
-                datos = presentar_beneficiario_dataper(datos, personal_dashboard, solo_meta=True)
-                datos['Supervisor encargado'] = datos['_DATAPER_SUPERVISOR']
-                yield datos
-    with vista_global():
-        personal_dashboard = indice_personal() if proy else {}
-        dashboard = indicadores(registros() if proy else ())
-    from services.dashboard_refacturables import caja_chica
-    refacturables = caja_chica() if puede_ver_caja else None
+    from services import dashboard_caja_chica
+    from services.operaciones import ahora_peru
+    hoy = ahora_peru().date()
+    dashboard = dashboard_caja_chica.indicadores(
+        dashboard_caja_chica.filas_caja_chica(dashboard_caja_chica.desde_de(hoy)), hoy)
     return render_template('dashboard_rendicion.html', dashboard=dashboard,
-                           refacturables=refacturables,
-                           proyectos_list=proyectos, proyecto_nombre='Rendicion',
-                           proyecto_id=proy.id if proy else None, data_total=dashboard['total'], data_limite=dashboard['total'])
+                           proyectos_list=proyectos, proyecto_nombre='Caja Chica', proyecto_id=None)
 
 
 @bp.route('/analytics/cobranza')

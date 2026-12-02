@@ -308,7 +308,7 @@ def _fecha_excel(valor):
 
 # Columnas del Excel en el orden del flujo: (bloque, color del encabezado, columnas).
 BLOQUES_EXCEL = (
-    ('Cotización', '173E76', ('N.º cotización', 'Fecha', 'Cliente', 'Nombre de cliente', 'Supervisor', 'Site',
+    ('Cotización', '173E76', ('N.º cotización', 'Fecha cotización', 'Proyecto', 'Nombre de cliente', 'Supervisor', 'Site',
                               'Número de Ticket', 'Descripción', 'Estado cotización', 'Solicitante', 'Cotizado por',
                               'Tipo de gasto', 'Fecha aprobación', 'Sub total + FEE')),
     ('Caja chica / Proveedor', '166534', ('Tipo gasto aprobación', 'Estado de pago', 'Fecha pago', 'Pagado por',
@@ -316,7 +316,23 @@ BLOQUES_EXCEL = (
                                           'Acumulado Caja Chica', 'Fecha facturas proveedor')),
     ('Operaciones', '1D4ED8', ('Estado operativo', 'Inicio de ejecución', 'Fin de ejecución', 'Falta WO / site')),
 )
-COLUMNAS_FECHA = ('Fecha', 'Fecha aprobación', 'Fecha pago', 'Fecha facturas proveedor', 'Inicio de ejecución', 'Fin de ejecución')
+COLUMNAS_FECHA = ('Fecha cotización', 'Fecha aprobación', 'Fecha pago', 'Fecha facturas proveedor', 'Inicio de ejecución', 'Fin de ejecución')
+# Proyecto como se nombra en el menú: FLM Claro, FLM Entel...
+PROYECTO_EXCEL = {'CLARO': 'FLM Claro', 'ENTEL': 'FLM Entel', 'INTEGRATEL': 'FLM Integratel', 'PEXT': 'FLM PEXT'}
+# Sin interacción todavía: el Excel dice por qué en vez de dejar la celda en blanco.
+SIN_INTERACCION = {'registro': 'Por cotizar', 'cliente': 'Por aprobar', 'cancelado': 'Anulada'}
+
+
+def proyecto_excel(fila):
+    familia = str(fila.get('familia') or fila.get('CLIENTE') or '').strip().upper()
+    return PROYECTO_EXCEL.get(familia) or ('FLM ' + familia.title() if familia else None)
+
+
+def interaccion_excel(fila):
+    """Caja Chica, Proveedor o Tránsito; si aún no tiene, en qué está (aprobada sin dato: 'Sin registrar')."""
+    return tipo_atencion(fila) or SIN_INTERACCION.get((fila.get('pestanas') or [pestana_de(fila)])[0], 'Sin registrar')
+
+
 COLUMNAS_SOLES = ('Sub total + FEE', 'Monto pagado', 'Monto Tránsito', 'Provisión (20 %)', 'Acumulado Caja Chica')
 
 
@@ -347,15 +363,15 @@ def armar_excel(filas, usuarios=None):
     for fila in filas:
         depositos = fila.get('depositos_cc') or []
         datos = {
-            'N.º cotización': fila.get('N° COTIZACION') or fila.get('key'), 'Fecha': fila.get('FECHA'),
-            'Cliente': fila.get('familia') or fila.get('CLIENTE'), 'Nombre de cliente': fila.get('NOMBRE CLIENTE'),
+            'N.º cotización': fila.get('N° COTIZACION') or fila.get('key'), 'Fecha cotización': fila.get('FECHA'),
+            'Proyecto': proyecto_excel(fila), 'Nombre de cliente': fila.get('NOMBRE CLIENTE'),
             'Supervisor': fila.get('SUPERVISOR'), 'Site': fila.get('NOMBRE SITE'), 'Número de Ticket': fila.get('NUMERO WO'),
             'Descripción': fila.get('MOTIVO') or fila.get('OBJETIVO'), 'Estado cotización': fila.get('ESTADO COTIZACION'),
             'Solicitante': nombre(fila.get('SOLICITADO POR') or fila.get('GESTOR')),
             'Cotizado por': nombre(fila.get('COTIZADOR') or fila.get('COTIZADO POR')),
             'Tipo de gasto': fila.get('TIPO DE GASTO'), 'Fecha aprobación': fila.get('FECHA APROBACION'),
             'Sub total + FEE': dinero(fila.get('monto')),
-            'Tipo gasto aprobación': tipo_atencion(fila), 'Estado de pago': fila.get('estado_pago'),
+            'Tipo gasto aprobación': interaccion_excel(fila), 'Estado de pago': fila.get('estado_pago'),
             'Fecha pago': fila.get('FECHA PAGO'), 'Pagado por': nombre(fila.get('PAGADO POR')),
             'Monto pagado': monto(fila.get('MONTO PAGADO')), 'Monto Tránsito': monto(fila.get('MONTO TRANSITO')),
             'Provisión (20 %)': monto(fila.get('PROVISION')),

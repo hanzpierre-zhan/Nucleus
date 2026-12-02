@@ -6,7 +6,7 @@ siendo IDÉNTICO al de blueprints/rendicion.py: si alguien cambia el flujo y no
 el dashboard (o al revés), este test lo delata.
 """
 import json
-from datetime import date
+from datetime import date, datetime
 
 from db import db
 from models import CajaChicaItem, CajaChicaSolicitud, Proyecto, NucleusData
@@ -70,24 +70,30 @@ def test_indicadores_vacio_y_fecha_mala():
     assert d['detalle'][0]['mes'] == '' and d['detalle'][0]['etapa'] == 'VALIDACION'
 
 
+def _datos_caja(html):
+    return json.loads(html.split('id="cc-data" type="application/json">', 1)[1].split('</script>', 1)[0])
+
+
 def test_ruta_dashboard_rendicion(app, auth_client):
+    """/analytics/rendicion es el dashboard de Caja Chica contado como historia."""
     with app.app_context():
-        pid = Proyecto.query.filter_by(nombre='Rendicion').one().id
-        db.session.add(NucleusData(proyecto_id=pid, key_value='DASH-REND-TEST',
-                                   data_json=json.dumps({'ESTADO': 'VALIDADO',
-                                                         'Marca temporal': '2026-10-02 10:00',
-                                                         'Monto total del depósito': '123.45',
-                                                         'Nombre del proyecto': 'Integratel'})))
+        db.session.add(CajaChicaSolicitud(
+            codigo='COB-DASH-RUTA', estado='VALIDADO', documento='12345678', tecnico='Técnico de prueba',
+            proyecto='INTEGRATEL', motivo='Prueba', banco='BCP', cuenta='123', total=123.45,
+            historial=json.dumps([{'conceptos': {'1': {'tipo_presupuesto': 'Refacturable'}}}]),
+            items=[CajaChicaItem(numero=1, tipo_gasto='DASH-REND-TEST - Refacturable', monto=123.45, estado='POR_RENDIR')]))
         db.session.commit()
         try:
             r = auth_client.get('/analytics/rendicion')
             assert r.status_code == 200, r.status_code
             html = r.get_data(as_text=True)
-            assert 'data-finance="rendicion"' in html
-            assert 'cc-kpis' in html and 'cc-tecnicos' in html and 'cc-antiguedad' in html
-            assert 'di-secondary' not in html
-            assert 'dq-panel' not in html
-            assert 'DASH-REND-TEST' in html
+            for marca in ('cc-historia', 'cc-pasos', 'cc-dia', 'cc-acumulado', 'cc-proyectos', 'cc-conceptos',
+                          'cc-avance', 'cc-avance-con', 'cc-falta', 'cc-tabla', 'dashboard-historia.js', 'dashboard-caja-chica.js'):
+                assert marca in html, marca
+            assert 'data-finance="rendicion"' not in html and 'cc-tecnicos' not in html
+            # Validada y sin depósito: refacturable en "Por depositar", con el concepto sin el sufijo.
+            prueba = next(s for s in _datos_caja(html)['solicitudes'] if s['i'][0][1] == 'DASH-REND-TEST')
+            assert prueba['c'] == 'INTEGRATEL' and prueba['i'] == [['R', 'DASH-REND-TEST', 'D', 123.45]]
             # El selector de dashboard y la hoja compartida deben estar en las tres vistas.
             assert 'dash-switch' in html
             for ruta in ('/analytics/gerencial', '/analytics/cotizaciones', '/analytics/rendicion'):
@@ -107,48 +113,42 @@ def test_ruta_dashboard_rendicion(app, auth_client):
                 for ruta in ('/analytics/gerencial', '/analytics/cotizaciones', '/analytics/rendicion'):
                     assert 'flm-resource-bar' not in auth_client.get(ruta).get_data(as_text=True), ruta
         finally:
-            NucleusData.query.filter_by(proyecto_id=pid, key_value='DASH-REND-TEST').delete()
-            db.session.commit()
-
-
-def test_dashboard_caja_chica_cuenta_solicitud_mixta_una_vez(app, auth_client):
-    with app.app_context():
-        historial = json.dumps([{'conceptos': {
-            '1': {'tipo_presupuesto': 'Refacturable'},
-            '2': {'tipo_presupuesto': 'Gasto Cobra'},
-            '3': {'tipo_presupuesto': 'Refacturable'},
-        }}])
-        for codigo, estado in [('COB-DASH-ACTIVO', 'DEPOSITADO'), ('COB-DASH-ANULADO', 'ANULADO')]:
-            solicitud = CajaChicaSolicitud(
-                codigo=codigo, estado=estado, documento='12345678', tecnico='Técnico de prueba',
-                proyecto='CLARO', motivo='Prueba', banco='BCP', cuenta='123',
-                total=60, historial=historial,
-            )
-            solicitud.items = [
-                CajaChicaItem(numero=1, tipo_gasto='Peajes', monto=10, estado='EN_REVISION'),
-                CajaChicaItem(numero=2, tipo_gasto='Peajes', monto=20, estado='POR_RENDIR'),
-                CajaChicaItem(numero=3, tipo_gasto='Peajes', monto=30, estado='POR_RENDIR'),
-            ]
-            db.session.add(solicitud)
-        db.session.commit()
-        try:
-            response = auth_client.get('/analytics/rendicion')
-            assert response.status_code == 200
-            html = response.get_data(as_text=True)
-            filas = json.loads(html.split('id="df-ref-data" type="application/json">', 1)[1].split('</script>', 1)[0])
-            casos = [fila for fila in filas if fila['codigo'].startswith('COB-DASH-')]
-            activos = [fila for fila in casos if not fila['cancelada']]
-            assert len(casos) == 2
-            assert len(activos) == 1
-            assert activos[0]['codigo'] == 'COB-DASH-ACTIVO'
-            assert activos[0]['gastos'] == {
-                'Refacturable': {'Revisión': 1000, 'Por rendir': 3000},
-                'Gasto Cobra': {'Por rendir': 2000},
-            }
-        finally:
-            for solicitud in CajaChicaSolicitud.query.filter(CajaChicaSolicitud.codigo.like('COB-DASH-%')):
+            for solicitud in CajaChicaSolicitud.query.filter_by(codigo='COB-DASH-RUTA'):
                 db.session.delete(solicitud)
             db.session.commit()
+
+
+def test_fila_caja_chica_agrupa_por_tipo_concepto_y_etapa(app):
+    from services.dashboard_caja_chica import concepto, desde_de, fila, indicadores
+    historial = json.dumps([{'conceptos': {
+        '1': {'tipo_presupuesto': 'Refacturable'}, '2': {'tipo_presupuesto': 'Gasto Cobra'},
+        '3': {'tipo_presupuesto': 'Refacturable'}, '4': {'tipo_presupuesto': 'Refacturable'},
+    }}])
+    with app.app_context():
+        # Creada a las 03:00 UTC del 2/12: en Perú todavía es 1/12.
+        sol = CajaChicaSolicitud(codigo='X', estado='DEPOSITADO', proyecto='claro', historial=historial,
+                                 creado=datetime(2026, 12, 2, 3, 0))
+        sol.items = [
+            CajaChicaItem(numero=1, tipo_gasto='Viáticos - Refacturable', monto=10, estado='EN_REVISION'),
+            CajaChicaItem(numero=2, tipo_gasto='Viáticos - Gasto Cobra', monto=20, estado='POR_RENDIR'),
+            CajaChicaItem(numero=3, tipo_gasto='Peajes', monto=30, estado='POR_RENDIR'),
+            CajaChicaItem(numero=4, tipo_gasto='Peajes', monto=5.5, estado='POR_RENDIR'),
+        ]
+        assert fila(sol) == {'c': 'CLARO', 'd': '2026-12-01', 'i': [
+            ['R', 'Viáticos', 'R', 10.0], ['G', 'Viáticos', 'P', 20.0], ['R', 'Peajes', 'P', 35.5]]}
+        for estado, etapa in (('PENDIENTE', 'V'), ('RECHAZADO', 'V'), ('VALIDADO', 'D'), ('ANULADO', 'X'), ('ARCHIVADO', 'S')):
+            sol.estado = estado
+            for item in sol.items:
+                item.estado = 'APROBADO' if estado == 'ARCHIVADO' else item.estado
+            assert {g[2] for g in fila(sol)['i']} == {etapa}, estado
+        sol.items = []
+        assert fila(sol) is None
+    assert concepto('Alquiler de vehículos - Costo Cobra') == 'Alquiler de vehículos'
+    assert concepto(None) == 'Sin concepto'
+    assert desde_de(date(2026, 1, 15)) == date(2025, 1, 1)
+    d = indicadores(iter([{'c': 'ENTEL', 'd': '2026-12-01', 'i': []}]), date(2026, 12, 2))
+    assert d == {'hoy': '2026-12-02', 'proyectos': ['CLARO', 'ENTEL', 'INTEGRATEL', 'PEXT'],
+                 'solicitudes': [{'c': 'ENTEL', 'd': '2026-12-01', 'i': []}]}
 
 
 def test_ruta_dashboard_rendicion_login_requerido(client):
