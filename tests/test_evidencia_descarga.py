@@ -53,7 +53,7 @@ def test_descarga_b2_incluye_fotos_y_excluye_documentos(app, auth_client, monkey
 
 
 def test_boton_descarga_disponible_en_modal_de_evidencia(app, auth_client):
-    for nombre, visible in [('FLM - INTEGRATEL',True),('FLM - CLARO',True),('FLM - ENTEL',True),('Cotizaciones',True)]:
+    for nombre, visible in [('FLM - INTEGRATEL',True),('FLM - CLARO',True),('FLM - ENTEL',True)]:
         with app.app_context(): pid=Proyecto.query.filter_by(nombre=nombre).one().id
         auth_client.get(f'/switch_project/{pid}')
         response=auth_client.get('/')

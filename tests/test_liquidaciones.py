@@ -61,8 +61,8 @@ def test_nombre_liquidaciones_y_compatibilidad(auth_client):
     for ruta in ('/liquidaciones/','/refacturable/'):
         r=auth_client.get(ruta);assert r.status_code==200
         assert b'Liquidaciones' in r.data and b'liquidaciones.js' in r.data
-    # La vista anterior sigue disponible como respaldo.
-    r=auth_client.get('/liquidaciones/clasico');assert r.status_code==200 and b'name="codigo_ajb_ejb"' in r.data
+    # La vista anterior ya no existe.
+    assert auth_client.get('/liquidaciones/clasico').status_code==404
 
 
 def test_v2_cotizaciones_y_caja_chica(auth_client, liquidacion):

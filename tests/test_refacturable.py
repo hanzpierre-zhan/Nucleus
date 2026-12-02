@@ -156,15 +156,10 @@ def test_refacturable_impide_guardar_si_cancelada(app, auth_client, cot_aprobada
     assert auth_client.patch('/refacturable/api/registros/%s' % cot_aprobada, json={'monto_cobra': '200'}).status_code == 409
 
 
-def test_refacturable_renderiza_montos_y_controles(auth_client):
-    # /refacturable/ abre Liquidaciones (vista nueva); el formulario clásico vive en /refacturable/clasico.
+def test_refacturable_abre_liquidaciones_sin_version_anterior(auth_client):
+    # /refacturable/ abre Liquidaciones; el formulario clásico ya no existe.
     assert auth_client.get('/refacturable/').status_code == 200
-    respuesta = auth_client.get('/refacturable/clasico')
-    assert respuesta.status_code == 200
-    assert b'name="codigo_ajb_ejb"' in respuesta.data
-    assert b'name="estado_liquidacion"' in respuesta.data
-    assert b'id="ref-pagination"' in respuesta.data
-    assert b'actualmente en construcci' not in respuesta.data
+    assert auth_client.get('/refacturable/clasico').status_code == 404
 
 
 def test_expediente_pendiente_conserva_numero(auth_client, cot_aprobada):

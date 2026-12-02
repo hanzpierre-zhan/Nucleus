@@ -15,11 +15,13 @@ def test_datos_reales_sin_inventar_sla_o_cierre():
 def test_dashboard_claro_lee_solo_claro(app,auth_client):
     with app.app_context():
         p=Proyecto.query.filter_by(nombre='FLM - CLARO').one()
-        row=NucleusData(proyecto_id=p.id,key_value='CL-DASH-QA',data_json=json.dumps({'Ticket Id':'CL-DASH-QA','Create Time':'2026-10-01','Task Status':'completed'}))
+        row=NucleusData(proyecto_id=p.id,key_value='CM-CL-DASH-QA',data_json=json.dumps({'Ticket Id':'CM-CL-DASH-QA','Create Time':'2026-10-01','Task Status':'completed'}))
         db.session.add(row);db.session.commit();rid=row.id
     try:
-        r=auth_client.get('/analytics/claro?vista=clasica');assert r.status_code==200
-        assert b'CL-DASH-QA' in r.data and b'cl-evolucion' in r.data
+        # Solo queda la Operación diaria CM (la versión anterior ya no existe).
+        for ruta in ('/analytics/claro','/analytics/claro?vista=clasica'):
+            r=auth_client.get(ruta);assert r.status_code==200
+            assert b'CM-CL-DASH-QA' in r.data and b'dor-data' in r.data and b'cl-evolucion' not in r.data
     finally:
         with app.app_context():db.session.delete(db.session.get(NucleusData,rid));db.session.commit()
 

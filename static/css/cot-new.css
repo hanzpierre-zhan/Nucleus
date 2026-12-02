@@ -34,6 +34,11 @@
 .cn-items-tabla .cc-num { text-align: right; white-space: nowrap; }
 .cn-total { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--ios-fill); }
 .cn-total strong { font-size: 18px; }
+/* Ítems: sub total sin FEE y FEE sobre el total. */
+.cn-subtotales { display: flex; justify-content: flex-end; gap: 18px; margin-top: 8px; font-size: 12.5px; color: var(--ios-secondary); }
+.cn-subtotales:empty { display: none; }
+.cn-subtotales strong { color: var(--ios-label, inherit); margin-left: 4px; }
+.cn-items-tabla th.cc-num { text-align: right; }
 
 /* Colores de los botones redondos de cada fila (gana a .cc-rapida verde por defecto) */
 .cc-gestion .cc-acciones-rapidas .cc-rapida.cn-verde { background: #217346 !important; }

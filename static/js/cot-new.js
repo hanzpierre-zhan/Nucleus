@@ -25,8 +25,6 @@
   const seleccionadas = new Set();
   const botonEliminar = $('cc-eliminar');
   let eliminando = false;
-  const proyectoId = seccion.dataset.proyecto;
-  const clasico = '/switch_project/' + proyectoId + '?next=/';
   const dialogo = $('cc-solicitud-dialogo');
   const NOMBRE_TAB = Object.fromEntries([...document.querySelectorAll('.cn-tab')].map(b => [b.dataset.tab, b.textContent.trim().replace(/\s+\d+\s+S\/.*$/s, '').trim()]));
   const COLOR_ESTADO = {registro: 'cn-e-registro', cliente: 'cn-e-cliente', cajachica: 'cn-e-atendido', proveedor: 'cn-e-proveedor', sustentar: 'cn-e-sustentar', atendido: 'cn-e-atendido', cancelado: 'cn-e-cancelado'};
@@ -75,20 +73,68 @@
   const listaWo = v => String(v || '').split(/\s*[,;|\n]\s*/).map(t => t.trim()).filter(Boolean);
   const acumuladoCC = c => (c.depositos_cc || []).reduce((t, d) => t + Number(d.monto || 0), 0);
   // ── Columnas ──
+  // Cada pestaña muestra lo de la etapa anterior más lo suyo. Operaciones tiene todo (menos Anulado y WO / Site);
+  // Caja chica, Tránsito y Proveedor van en paralelo a Operaciones (salen de la aprobación del cliente).
+  const T_REGISTRO = ['registro', 'cliente', 'cajachica', 'transito', 'proveedor', 'sustentar', 'atendido', 'cancelado', 'pendientes'];
+  const T_CLIENTE = ['cliente', 'cajachica', 'transito', 'proveedor', 'sustentar', 'atendido', 'cancelado'];
+  const T_PAGO = ['cajachica', 'transito', 'proveedor', 'sustentar', 'atendido'];
+  const T_DEPOSITO = ['transito', 'sustentar', 'atendido'];
+  const T_PROVEEDOR = ['proveedor', 'sustentar', 'atendido'];
+  const T_OPERACION = ['sustentar', 'atendido'];
+  const SIN_DATO = ['', '-', '--', '—', 'NO TIENE', 'NO APLICA', 'N/A', 'NA', 'PENDIENTE', 'SIN WO', 'SIN SITE', 'CM PENDIENTE', 'SITE PENDIENTE', 'POR DEFINIR'];
+  const sinDato = v => SIN_DATO.includes(String(v || '').trim().toUpperCase());
+  const faltaWoSite = c => [sinDato(c['NUMERO WO']) && 'WO', sinDato(c['NOMBRE SITE']) && 'Site'].filter(Boolean).join(' y ');
+  // Días desde que se envió al cliente (semáforo: verde < 7, ámbar < 15, rojo desde 15).
+  const diasEsperando = c => { const v = fechaValor(c['FECHA ENVIO CLIENTE']); return v ? Math.max(0, Math.floor((Date.now() - v) / 864e5)) : null; };
+  // Documentos del proveedor: solo para Proveedor o Tránsito que pasó a proveedor (como la pestaña Proveedor).
+  const usaDocumentos = c => atencion(c) === 'Proveedor' || (atencion(c) === 'Tránsito' && !!c._TRANSITO_A_PROVEEDOR);
+  const documentosTexto = c => {
+    if (!usaDocumentos(c)) return '—';
+    if (c.documentos_ok) return 'Completo';
+    const falta = [['NUMERO FACTURA PROVEEDOR', 'Factura'], ['NUMERO OC PROVEEDOR', 'OC'], ['ADJUNTO FACTURA PROVEEDOR', 'archivo']]
+      .filter(([campo]) => !String(c[campo] || '').trim()).map(([, nombre]) => nombre);
+    return 'Falta: ' + (falta.join(', ') || 'subtotal');
+  };
+  const chipTexto = (texto, clase) => texto && texto !== '—' ? el('span', 'cc-chip ' + clase, texto) : el('span', null, '—');
+  const fecha = (titulo, campo, tabs, ancho) => ({titulo, ancho: ancho || 'minmax(140px, .8fr)', tabs,
+    texto: c => fechaTexto(c[campo]), orden: c => fechaValor(c[campo])});
   const COLUMNAS = {
-    numero: {titulo: 'N.º cotización', ancho: 'minmax(150px, 1fr)', texto: c => c['N° COTIZACION'] || c.key, celda: c => {
+    numero: {titulo: 'N.º cotización', ancho: 'minmax(150px, 1fr)', tabs: T_REGISTRO, texto: c => c['N° COTIZACION'] || c.key, celda: c => {
       const a = el('a', 'cc-codigo-link', c['N° COTIZACION'] || c.key); a.href = '#cot-' + c.id;
       a.addEventListener('click', e => { e.preventDefault(); verDetalle(c); }); return a;
     }},
-    fecha: {titulo: 'Fecha', ancho: 'minmax(100px, .7fr)', texto: c => fechaTexto(c.FECHA), orden: c => fechaValor(c.FECHA)},
-    cliente: {titulo: 'Cliente', ancho: 'minmax(100px, .7fr)', texto: c => CLIENTES[c.familia] || c.CLIENTE || '—', celda: c => {
+    fecha: {titulo: 'Fecha', ancho: 'minmax(100px, .7fr)', tabs: T_REGISTRO, texto: c => fechaTexto(c.FECHA), orden: c => fechaValor(c.FECHA)},
+    cliente: {titulo: 'Cliente', ancho: 'minmax(100px, .7fr)', tabs: T_REGISTRO, texto: c => CLIENTES[c.familia] || c.CLIENTE || '—', celda: c => {
       const nombre = CLIENTES[c.familia];
       return el('span', nombre ? 'project-badge project-badge--' + c.familia.toLowerCase() : null, nombre || c.CLIENTE || '—');
     }},
-    nombreCliente: {titulo: 'Nombre de cliente', ancho: 'minmax(150px, 1.1fr)', texto: c => c['NOMBRE CLIENTE'] || '—'},
-    site: {titulo: 'Nombre del site', ancho: 'minmax(150px, 1.1fr)', texto: c => c['NOMBRE SITE'] || '—'},
+    // Junto al cliente: cómo va el caso en la etapa de la pestaña.
+    interaccion: {titulo: 'Interacción', ancho: 'minmax(120px, .8fr)', tabs: T_PAGO, texto: c => atencion(c) || '—'},
+    pago: {titulo: 'Estado de pago', ancho: 'minmax(150px, 1fr)', tabs: T_PAGO, texto: c => c.estado_pago || '—',
+           celda: c => c.estado_pago ? el('span', 'cc-chip ' + (CHIP_PAGO[c.estado_pago] || ''), c.estado_pago) : el('span', null, '—')},
+    operativo: {titulo: 'Estado operativo', ancho: 'minmax(140px, .9fr)', tabs: T_OPERACION, texto: c => c.estado_operativo || '—',
+                celda: c => c.estado_operativo ? el('span', 'cc-chip ' + (CHIP_OPERATIVO[c.estado_operativo] || ''), c.estado_operativo) : el('span', null, '—')},
+    inicioEjecucion: {titulo: 'Inicio de ejecución', ancho: 'minmax(155px, .9fr)', tabs: T_OPERACION, texto: c => fechaTexto(c.inicio_ejecucion), orden: c => fechaValor(c.inicio_ejecucion)},
+    finEjecucion: {titulo: 'Fin de ejecución', ancho: 'minmax(155px, .9fr)', tabs: T_OPERACION, texto: c => fechaTexto(c.fin_ejecucion), orden: c => fechaValor(c.fin_ejecucion)},
+    sustento: {titulo: 'Sustento', ancho: 'minmax(120px, .8fr)', tabs: ['atendido'], texto: c => c._SUSTENTO_APROBADO ? 'Aprobado' : 'Por revisar',
+               celda: c => chipTexto(c._SUSTENTO_APROBADO ? 'Aprobado' : 'Por revisar', c._SUSTENTO_APROBADO ? 'cn-a-caja' : 'cn-p-pendiente')},
+    fotoDeposito: {titulo: 'Foto depósito', ancho: 'minmax(110px, .7fr)', tabs: T_DEPOSITO, texto: c => fotosDeposito(c).length ? fotosDeposito(c).length + ' foto(s)' : '—',
+                   celda: c => {
+                     const fotos = fotosDeposito(c); if (!fotos.length) return el('span', null, '—');
+                     const caja = el('span', 'cn-fotos-deposito');
+                     fotos.forEach(f => { const a = el('a', 'cn-foto-deposito'); a.href = f.url; a.target = '_blank'; a.rel = 'noopener'; a.title = f.titulo; a.setAttribute('aria-label', 'Ver foto del depósito: ' + f.titulo); a.append(icono('fa-camera')); a.addEventListener('click', e => e.stopPropagation()); caja.append(a); });
+                     return caja;
+                   }},
+    provision: {titulo: 'Provisión', ancho: 'minmax(110px, .7fr)', num: true, tabs: T_PROVEEDOR, texto: c => c.PROVISION ? dinero(c.PROVISION) : '—', orden: c => Number(c.PROVISION) || 0,
+                celda: c => c.PROVISION ? el('strong', 'cc-num cn-provision-texto', dinero(c.PROVISION)) : el('span', null, '—')},
+    estado: {titulo: 'Estado', ancho: 'minmax(130px, .9fr)', tabs: ['pendientes'], texto: c => estadoTexto(c),
+             celda: c => el('span', 'cc-chip ' + (COLOR_ESTADO[c.pestanas[0]] || ''), estadoTexto(c))},
+    falta: {titulo: 'Qué falta', ancho: 'minmax(110px, .7fr)', tabs: ['pendientes'], texto: c => faltaWoSite(c) || '—', celda: c => chipTexto(faltaWoSite(c), 'cn-p-pendiente')},
+    fechaAnulacion: fecha('Fecha de anulación', 'FECHA CANCELACION', ['cancelado']),
+    motivoAnulacion: {titulo: 'Motivo de anulación', ancho: 'minmax(200px, 1.6fr)', tabs: ['cancelado'], texto: c => c['MOTIVO CANCELACION'] || '—', clase: 'cn-motivo'},
+    site: {titulo: 'Nombre del site', ancho: 'minmax(150px, 1.1fr)', tabs: T_REGISTRO, texto: c => c['NOMBRE SITE'] || '—'},
     // Varios WO: una línea con la cantidad (clic: lista); uno solo se ve tal cual.
-    wo: {titulo: 'Número de Ticket', ancho: 'minmax(150px, .9fr)', texto: c => c['NUMERO WO'] || '—', celda: c => {
+    wo: {titulo: 'Número de Ticket', ancho: 'minmax(150px, .9fr)', tabs: T_REGISTRO, texto: c => c['NUMERO WO'] || '—', celda: c => {
       const lista = listaWo(c['NUMERO WO']);
       if (lista.length < 2) return el('span', null, lista[0] || '—');
       const b = el('button', 'cn-depositos-resumen'); b.type = 'button';
@@ -97,32 +143,31 @@
       b.addEventListener('click', e => { e.stopPropagation(); verWos(c, lista); });
       return b;
     }},
-    motivo: {titulo: 'Descripción', ancho: 'minmax(200px, 1.8fr)', texto: c => c.MOTIVO || c.OBJETIVO || '—', clase: 'cn-motivo'},
-    supervisor: {titulo: 'Supervisor', ancho: 'minmax(140px, 1fr)', texto: c => c.SUPERVISOR || '—'},
-    gestor: {titulo: 'Solicitante', ancho: 'minmax(120px, .9fr)', texto: c => nombreDe(c['SOLICITADO POR'] || c.GESTOR) || '—'},
-    cotizador: {titulo: 'Cotizador', ancho: 'minmax(130px, .9fr)', texto: c => nombreDe(c.COTIZADOR || c['COTIZADO POR']) || '—'},
-    estado: {titulo: 'Estado', ancho: 'minmax(130px, .9fr)', texto: c => estadoTexto(c),
-             celda: c => el('span', 'cc-chip ' + (COLOR_ESTADO[c.pestanas[0]] || ''), estadoTexto(c))},
-    pago: {titulo: 'Estado de pago', ancho: 'minmax(150px, 1fr)', texto: c => c.estado_pago || '—',
-           celda: c => c.estado_pago ? el('span', 'cc-chip ' + (CHIP_PAGO[c.estado_pago] || ''), c.estado_pago) : el('span', null, '—')},
-    operativo: {titulo: 'Estado operativo', ancho: 'minmax(140px, .9fr)', texto: c => c.estado_operativo || '—',
-                celda: c => c.estado_operativo ? el('span', 'cc-chip ' + (CHIP_OPERATIVO[c.estado_operativo] || ''), c.estado_operativo) : el('span', null, '—')},
-    inicioEjecucion: {titulo: 'Inicio de ejecución', ancho: 'minmax(155px, .9fr)', texto: c => fechaTexto(c.inicio_ejecucion), orden: c => fechaValor(c.inicio_ejecucion)},
-    finEjecucion: {titulo: 'Fin de ejecución', ancho: 'minmax(155px, .9fr)', texto: c => fechaTexto(c.fin_ejecucion), orden: c => fechaValor(c.fin_ejecucion)},
-    sla: {titulo: 'SLA proveedor', ancho: 'minmax(120px, .8fr)', texto: c => slaProveedor(c)?.texto || '—', orden: c => slaProveedor(c)?.ms ?? -1, celda: chipSla},
-    fotoDeposito: {titulo: 'Foto depósito', ancho: 'minmax(110px, .7fr)', texto: c => fotosDeposito(c).length ? fotosDeposito(c).length + ' foto(s)' : '—',
-                   celda: c => {
-                     const fotos = fotosDeposito(c); if (!fotos.length) return el('span', null, '—');
-                     const caja = el('span', 'cn-fotos-deposito');
-                     fotos.forEach(f => { const a = el('a', 'cn-foto-deposito'); a.href = f.url; a.target = '_blank'; a.rel = 'noopener'; a.title = f.titulo; a.setAttribute('aria-label', 'Ver foto del depósito: ' + f.titulo); a.append(icono('fa-camera')); a.addEventListener('click', e => e.stopPropagation()); caja.append(a); });
-                     return caja;
-                   }},
-    provision: {titulo: 'Provisión', ancho: 'minmax(110px, .7fr)', num: true, texto: c => c.PROVISION ? dinero(c.PROVISION) : '—', orden: c => Number(c.PROVISION) || 0,
-                celda: c => c.PROVISION ? el('strong', 'cc-num cn-provision-texto', dinero(c.PROVISION)) : el('span', null, '—')},
-    monto: {titulo: 'Sub total + FEE', ancho: 'minmax(120px, .8fr)', num: true, texto: c => dinero(c.monto), orden: c => Number(c.monto) || 0,
+    motivo: {titulo: 'Descripción', ancho: 'minmax(200px, 1.8fr)', tabs: T_REGISTRO, texto: c => c.MOTIVO || c.OBJETIVO || '—', clase: 'cn-motivo'},
+    supervisor: {titulo: 'Supervisor', ancho: 'minmax(140px, 1fr)', tabs: T_REGISTRO, texto: c => c.SUPERVISOR || '—'},
+    gestor: {titulo: 'Solicitante', ancho: 'minmax(120px, .9fr)', tabs: T_REGISTRO, texto: c => nombreDe(c['SOLICITADO POR'] || c.GESTOR) || '—'},
+    cotizador: {titulo: 'Cotizador', ancho: 'minmax(130px, .9fr)', tabs: T_REGISTRO, texto: c => nombreDe(c.COTIZADOR || c['COTIZADO POR']) || '—'},
+    tipoGasto: {titulo: 'Tipo de gasto', ancho: 'minmax(120px, .8fr)', tabs: T_REGISTRO, texto: c => c['TIPO DE GASTO'] || '—'},
+    envio: fecha('Fecha envío al cliente', 'FECHA ENVIO CLIENTE', T_CLIENTE, 'minmax(165px, .9fr)'),
+    dias: {titulo: 'Días esperando', ancho: 'minmax(130px, .7fr)', num: true, tabs: ['cliente'],
+           texto: c => { const n = diasEsperando(c); return n === null ? '—' : n + (n === 1 ? ' día' : ' días'); }, orden: c => diasEsperando(c) ?? -1,
+           celda: c => { const n = diasEsperando(c); return n === null ? el('span', null, '—')
+             : el('span', 'cc-chip cn-sla cn-sla-' + (n >= 15 ? 'rojo' : n >= 7 ? 'ambar' : 'verde'), n + (n === 1 ? ' día' : ' días')); }},
+    aprobacion: fecha('Fecha aprobación', 'FECHA APROBACION', T_PAGO),
+    // Ítems de la cotización: clic abre el detalle con la lista y sus montos.
+    items: {titulo: 'Ítems', ancho: 'minmax(100px, .6fr)', tabs: T_REGISTRO, orden: c => c.items.length,
+            texto: c => c.items.length ? c.items.length + (c.items.length === 1 ? ' ítem' : ' ítems') : '—',
+            celda: c => {
+              if (!c.items.length) return el('span', null, '—');
+              const b = el('button', 'cn-depositos-resumen'); b.type = 'button'; b.title = 'Ver los ítems de la cotización';
+              b.append(el('span', null, c.items.length + (c.items.length === 1 ? ' ítem' : ' ítems')), icono('fa-chevron-right'));
+              b.addEventListener('click', e => { e.stopPropagation(); verDetalle(c); });
+              return b;
+            }},
+    monto: {titulo: 'Sub total + FEE', ancho: 'minmax(120px, .8fr)', num: true, tabs: T_REGISTRO, texto: c => dinero(c.monto), orden: c => Number(c.monto) || 0,
             celda: c => el('strong', 'cc-num', dinero(c.monto))},
     // Depósitos de Caja Chica que citan esta cotización: uno se ve tal cual; varios, cantidad y acumulado (clic: lista).
-    depositos: {titulo: 'Depósitos Caja Chica', ancho: 'minmax(170px, 1.1fr)', num: true,
+    depositos: {titulo: 'Depósitos Caja Chica', ancho: 'minmax(170px, 1.1fr)', num: true, tabs: ['cajachica', 'transito', 'sustentar', 'atendido'],
                 texto: c => (c.depositos_cc || []).map(d => d.codigo + ' ' + dinero(d.monto)).join(' · ') || '—',
                 orden: c => acumuladoCC(c),
                 celda: c => {
@@ -135,22 +180,24 @@
                   b.addEventListener('click', e => { e.stopPropagation(); verDepositos(c); });
                   return b;
                 }},
+    fechaPago: fecha('Fecha de pago', 'FECHA PAGO', T_DEPOSITO, 'minmax(125px, .7fr)'),
+    pagadoPor: {titulo: 'Pagado por', ancho: 'minmax(140px, 1fr)', tabs: T_DEPOSITO, texto: c => c['PAGADO POR'] ? nombreDe(c['PAGADO POR']) : '—'},
+    montoPagado: {titulo: 'Monto pagado', ancho: 'minmax(120px, .7fr)', num: true, tabs: T_DEPOSITO, texto: c => c['MONTO PAGADO'] ? dinero(c['MONTO PAGADO']) : '—',
+                  orden: c => Number(c['MONTO PAGADO']) || 0, celda: c => el('span', 'cc-num', c['MONTO PAGADO'] ? dinero(c['MONTO PAGADO']) : '—')},
+    proveedor: {titulo: 'Proveedor', ancho: 'minmax(150px, 1fr)', tabs: T_PROVEEDOR, texto: c => c['NOMBRE DE PROVEEDOR'] || '—'},
+    documentos: {titulo: 'Documentos proveedor', ancho: 'minmax(170px, 1fr)', tabs: T_PROVEEDOR, texto: documentosTexto,
+                 celda: c => chipTexto(documentosTexto(c), c.documentos_ok ? 'cn-a-caja' : 'cn-p-pendiente')},
   };
-  const juntoAlCliente = ['pago', 'operativo', 'inicioEjecucion', 'finEjecucion', 'sla', 'fotoDeposito', 'provision'];
-  let columnas = Object.keys(COLUMNAS).filter(k => !juntoAlCliente.includes(k)); columnas.splice(3, 0, ...juntoAlCliente);
+  // Orden general (se puede arrastrar); cada pestaña muestra solo las suyas.
+  let columnas = Object.keys(COLUMNAS);
+  const columnasTab = () => columnas.filter(id => COLUMNAS[id].tabs.includes(tab));
   function estadoTexto(c) {
     if (c._PAGO_PENDIENTE && c.pestanas.some(p => ['cajachica', 'proveedor'].includes(p))) return 'Por pagar';
     return c.pestanas[0] === 'sustentar' ? 'En operaciones' : (c['ESTADO COTIZACION'] || 'Pdt. Cotización');
   }
   try {
     const guardadas = JSON.parse(localStorage.getItem('cn-columnas') || 'null');
-    if (Array.isArray(guardadas)) {
-      const vigentes = guardadas.filter(c => c !== 'atencion');
-      if (vigentes.includes('operativo') && !vigentes.includes('inicioEjecucion') && !vigentes.includes('finEjecucion')) {
-        vigentes.splice(vigentes.indexOf('operativo') + 1, 0, 'inicioEjecucion', 'finEjecucion');
-      }
-      if (vigentes.length === columnas.length && columnas.every(c => vigentes.includes(c))) columnas = vigentes;
-    }
+    if (Array.isArray(guardadas) && guardadas.length === columnas.length && columnas.every(c => guardadas.includes(c))) columnas = guardadas;
   } catch (_) {}
   const guardarColumnas = () => { try { localStorage.setItem('cn-columnas', JSON.stringify(columnas)); } catch (_) {} };
   const plano = t => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -158,9 +205,10 @@
   function plantilla() {
     const maxBotones = puedeGestionar ? (puedeAdminCampos ? 5 : 4) : 1;
     const anchoAcciones = Math.max(88, maxBotones * 30 + (maxBotones - 1) * 6 + 16);
-    const minimo = columnas.reduce((s, c) => s + parseInt(COLUMNAS[c].ancho.slice(7), 10), 0) + 12 * columnas.length + anchoAcciones + 28 + (puedeEliminar ? 52 : 0);
+    const cols = columnasTab();
+    const minimo = cols.reduce((s, c) => s + parseInt(COLUMNAS[c].ancho.slice(7), 10), 0) + 12 * cols.length + anchoAcciones + 28 + (puedeEliminar ? 52 : 0);
     $('cn-tabla').style.setProperty('--cc-min', minimo + 'px');
-    return [...(puedeEliminar ? ['40px'] : []), anchoAcciones + 'px', ...columnas.map(c => COLUMNAS[c].ancho)].join(' ');
+    return [...(puedeEliminar ? ['40px'] : []), anchoAcciones + 'px', ...cols.map(c => COLUMNAS[c].ancho)].join(' ');
   }
 
   function pintarEncabezado() {
@@ -179,7 +227,7 @@
       cab.append(celdaTodas);
     }
     cab.append(el('div', 'cc-th cc-th-nombre cc-acciones-cab cc-col-acciones', 'Acciones'));
-    for (const id of columnas) {
+    for (const id of columnasTab()) {
       const col = COLUMNAS[id], th = el('div', 'cc-th' + (col.num ? ' cc-th-num' : ''));
       const fila = el('div', 'cc-th-fila'); fila.draggable = true; fila.title = 'Arrastra para mover la columna';
       const sentido = orden?.col === id ? orden.dir : 0;
@@ -251,9 +299,9 @@
     const texto = plano($('cc-buscar').value.trim());
     const filas = delCliente().filter(c => c.pestanas.includes(tab)
       && (!texto || plano([c['N° COTIZACION'], c.key, c['NOMBRE SITE'], c['NUMERO WO'], c.MOTIVO, c.SUPERVISOR].join(' ')).includes(texto))
-      && Object.entries(filtros).every(([id, vals]) => id === excepto || vals.includes(COLUMNAS[id].texto(c)))
-      && Object.entries(busquedas).every(([id, t]) => plano(COLUMNAS[id].texto(c)).includes(plano(t.trim()))));
-    const col = orden && COLUMNAS[orden.col];
+      && Object.entries(filtros).every(([id, vals]) => id === excepto || !COLUMNAS[id]?.tabs.includes(tab) || vals.includes(COLUMNAS[id].texto(c)))
+      && Object.entries(busquedas).every(([id, t]) => !COLUMNAS[id]?.tabs.includes(tab) || plano(COLUMNAS[id].texto(c)).includes(plano(t.trim()))));
+    const col = orden && COLUMNAS[orden.col]?.tabs.includes(tab) ? COLUMNAS[orden.col] : null;
     filas.sort(col ? (a, b) => (col.orden ? col.orden(a) - col.orden(b)
       : String(col.texto(a)).localeCompare(String(col.texto(b)), 'es', {numeric: true, sensitivity: 'base'})) * orden.dir || b.id - a.id
       : (a, b) => fechaValor(b.FECHA) - fechaValor(a.FECHA) || b.id - a.id);
@@ -776,7 +824,7 @@
       [enCliente ? 'Guardar y volver a generar el PDF' : 'Generar: PDF y pasa a Cliente', 'cn-verde', 'fa-paper-plane', conErrorEn(error, generar)]]);
     $('cc-solicitud-contenido').firstChild.classList.add('cn-editor');
   }
-  // ── Pago: foto del pago; la fecha y hora se graban solas. Pasa a Operaciones (y Tránsito si corresponde) ──
+  // ── Pago: foto del pago; la fecha y hora se graban solas. Sale de Caja chica (ya está en Operaciones); si es Tránsito, pasa a Tránsito ──
   function pagar(c) {
     const izquierda = fichasDetalle(c);
     const derecha = el('div', 'cc-validacion-derecha cn-columna-archivos');
@@ -789,9 +837,9 @@
     const pegar = e => { if (dialogo.open && foto.isConnected) foto.usar(e.clipboardData?.files); };
     document.addEventListener('paste', pegar);
     dialogo.addEventListener('close', () => document.removeEventListener('paste', pegar), {once: true});
-    const tras = atencion(c) === 'Tránsito' ? ' y queda en Tránsito hasta encontrar proveedor' : '';
+    const tras = atencion(c) === 'Tránsito' ? ' y pasa a Tránsito hasta encontrar proveedor' : '';
     caja.append(monto);
-    caja.append(foto, el('p', 'cc-nota', 'La fecha y hora del pago se registran solas al confirmar. Pasa a Operaciones' + tras + '.'));
+    caja.append(foto, el('p', 'cc-nota', 'La fecha y hora del pago se registran solas al confirmar. Sale de Caja chica' + tras + '; sigue en Operaciones.'));
     const error = errorCaja(); caja.append(error);
     derecha.append(fichaItems(c), caja);
     ventana('Registrar pago · ' + (c['N° COTIZACION'] || c.key), izquierda, derecha, [...botonCorreo(c), ['Confirmar pago', 'cn-verde', 'fa-check', conErrorEn(error, async () => {
@@ -801,7 +849,7 @@
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw Error(j.error || 'No se pudo registrar el pago.');
       dialogo.close(); await cargar();
-      avisar('Pago registrado: ' + (c['N° COTIZACION'] || c.key) + ' pasó a Operaciones' + (atencion(c) === 'Tránsito' ? ' y a Tránsito.' : '.'));
+      avisar('Pago registrado: ' + (c['N° COTIZACION'] || c.key) + ' salió de Caja chica' + (atencion(c) === 'Tránsito' ? ' y pasó a Tránsito.' : '.'));
     })]]);
   }
   function pedirMonto(c) {
@@ -1352,7 +1400,7 @@
     if (c['FOTO PAGO']) { const a = el('a', 'cc-codigo-link', 'Ver foto del pago'); a.href = c['FOTO PAGO']; a.target = '_blank'; a.rel = 'noopener'; pago.append(a); }
     // Una sola columna, en el orden de la ficha clásica: datos, ubicación, descripción, evidencia.
     const columna = el('div', 'cn-op-columna');
-    columna.append(datosForm, ubic, desc, evid, pago);
+    columna.append(datosForm, ubic, desc, fichaItems(c), evid, pago);
     if (c['OBSERVACION SUSTENTO']) columna.append(ficha('fa-triangle-exclamation', 'Observación anterior', [['Motivo', c['OBSERVACION SUSTENTO']]]));
     columna.append(estado);
 
@@ -1411,8 +1459,6 @@
       $('cc-solicitud-contenido').prepend(wos);
     }
   }
-  // Solo la carga de fotos del sustento se hace todavía en Cotizaciones.
-  const abrirClasico = () => location.assign(clasico);
   function accionesDe(c) {
     const p = tab;
     const lista = [['Descargar cotización (PDF)', 'cn-azul', 'fa-file-arrow-down', async () => {
@@ -1509,21 +1555,40 @@
     izquierda.append(ficha('fa-flag', 'Estado', estado));
     return izquierda;
   }
+  // Montos de un ítem, igual que el Excel (hoja Descripciones): valor unitario final, sub total sin FEE, FEE y total.
+  const valorItem = v => { const s = String(v ?? '').trim(); if (!s) return null; const n = Number(s.replace(',', '.')); return Number.isFinite(n) ? n : null; };
+  const redondear = n => Math.round(n * 100) / 100;
+  function montosItem(i) {
+    const unitario = valorItem(i.valor_unitario_final) ?? valorItem(i.valor_unitario);
+    let subtotal = valorItem(i.valor_final);
+    if (subtotal === null && unitario !== null) subtotal = redondear((valorItem(i.cantidad) ?? 0) * unitario);
+    let total = valorItem(i.valor_total);
+    if (total === null && subtotal !== null) total = redondear(subtotal * (1 + (valorItem(i.fee) ?? 0) / 100));
+    return {unitario, subtotal, fee: total !== null && subtotal !== null ? redondear(total - subtotal) : null, total};
+  }
   function fichaItems(c) {
     const items = el('section', 'cc-ficha cn-items');
     const t = el('h4', 'cc-ficha-titulo'); t.append(icono('fa-list-check'), el('span', null, 'Ítems de la cotización (' + c.items.length + ')'));
     const tabla = el('table', 'cn-items-tabla');
-    const cab = el('tr'); ['Descripción', 'Und', 'Cant.', 'V. unit.', 'Total'].forEach(h => cab.append(el('th', null, h)));
+    const cab = el('tr'); ['Descripción', 'Und', 'Cant.', 'V. unitario', 'Sub total', 'FEE', 'Sub total + FEE'].forEach((h, n) => cab.append(el('th', n > 1 ? 'cc-num' : null, h)));
     tabla.append(cab);
+    const suma = {subtotal: 0, fee: 0};
+    const plata = v => v === null ? '' : dinero(v);
     for (const i of c.items) {
-      const tr = el('tr');
+      const m = montosItem(i), tr = el('tr');
+      suma.subtotal += m.subtotal || 0; suma.fee += m.fee || 0;
       tr.append(el('td', null, i.texto || i.descripcion || '—'), el('td', null, i.und || ''), el('td', 'cc-num', i.cantidad || ''),
-        el('td', 'cc-num', i.valor_unitario ? dinero(i.valor_unitario) : ''), el('td', 'cc-num', i.valor_total ? dinero(i.valor_total) : ''));
+        el('td', 'cc-num', plata(m.unitario)), el('td', 'cc-num', plata(m.subtotal)), el('td', 'cc-num', plata(m.fee)), el('td', 'cc-num', plata(m.total)));
       tabla.append(tr);
     }
-    if (!c.items.length) { const tr = el('tr'); const td = el('td', 'cc-nota', 'Sin ítems registrados.'); td.colSpan = 5; tr.append(td); tabla.append(tr); }
+    if (!c.items.length) { const tr = el('tr'); const td = el('td', 'cc-nota', 'Sin ítems registrados.'); td.colSpan = 7; tr.append(td); tabla.append(tr); }
+    const parciales = el('div', 'cn-subtotales');
+    if (c.items.length) {
+      const linea = (texto, valor) => { const s = el('span', null, texto + ' '); s.append(el('strong', null, dinero(redondear(valor)))); return s; };
+      parciales.append(linea('Sub total sin FEE', suma.subtotal), linea('FEE', suma.fee));
+    }
     const total = el('div', 'cn-total'); total.append(el('span', null, 'Sub total + FEE'), el('strong', null, dinero(c.monto)));
-    items.append(t, tabla, total);
+    items.append(t, tabla, parciales, total);
     return items;
   }
   function verDetalle(c) {
@@ -1573,6 +1638,7 @@
       lista.append(el('p', 'cc-vacio', hay ? 'Ninguna cotización coincide con los filtros.' : 'No hay cotizaciones en esta etapa.'));
       return;
     }
+    const cols = columnasTab();
     for (const c of visibles) {
       const fila = el('div', 'cc-card cc-resumen cc-fila-solicitud');
       const controles = el('span', 'cc-acciones-rapidas cc-col-acciones');
@@ -1588,7 +1654,7 @@
         fila.append(celda);
       }
       fila.append(controles);
-      for (const id of columnas) { const col = COLUMNAS[id]; fila.append(col.celda ? col.celda(c) : el('span', col.clase || null, col.texto(c))); }
+      for (const id of cols) { const col = COLUMNAS[id]; fila.append(col.celda ? col.celda(c) : el('span', col.clase || null, col.texto(c))); }
       lista.append(fila);
     }
   }
@@ -1650,11 +1716,10 @@
     const opcion = e.target.closest('[data-accion]'); if (!opcion) return;
     e.stopPropagation(); cerrarMenu();
     const a = opcion.dataset.accion;
-    if (a === 'clasico') return location.assign(clasico);
     if (a === 'pdfs') return $('cn-pdfs').showModal();
     if (a === 'copiar') {
-      const filas = base(), texto = [columnas.map(c => COLUMNAS[c].titulo).join('\t'),
-        ...filas.map(f => columnas.map(c => String(COLUMNAS[c].texto(f)).replace(/\s+/g, ' ')).join('\t'))].join('\n');
+      const filas = base(), cols = columnasTab(), texto = [cols.map(c => COLUMNAS[c].titulo).join('\t'),
+        ...filas.map(f => cols.map(c => String(COLUMNAS[c].texto(f)).replace(/\s+/g, ' ')).join('\t'))].join('\n');
       try { await navigator.clipboard.writeText(texto); avisar(filas.length + ' filas copiadas. Pégalas en Excel o Google Sheets.'); }
       catch (_) { avisar('No se pudo copiar al portapapeles.'); }
       return;

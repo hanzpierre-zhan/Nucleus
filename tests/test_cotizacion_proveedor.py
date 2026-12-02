@@ -106,21 +106,6 @@ def test_aprobacion_guarda_el_nombre_original_del_correo(app, auth_client, cotiz
         assert datos['NOMBRE CORREO CLIENTE'] == 'RE Aprobacion cotizacion.msg'
 
 
-def test_pantalla_cotizaciones_carga_modal(auth_client, cotizacion):
-    pid, _ = cotizacion
-    auth_client.get('/switch_project/%d' % pid)
-    respuesta = auth_client.get('/')
-    assert respuesta.status_code == 200
-    assert b'class="mar-modal cot-dialog"' in respuesta.data
-    assert b'id="cot-provider-heading"' in respuesta.data
-    assert b'id="cot-proveedor-archivo"' in respuesta.data
-    assert b'id="cot-cnt-proveedor"' in respuesta.data
-    # Documentos del proveedor: filas por factura, agregar registro y total.
-    assert b'id="cot-prov-registros"' in respuesta.data
-    assert b'id="cot-prov-agregar"' in respuesta.data
-    assert b'id="cot-prov-total"' in respuesta.data
-
-
 def test_rechaza_archivo_ejecutable(auth_client, cotizacion):
     _, key = cotizacion
     respuesta = auth_client.post('/api/cotizacion/subir_cotizacion_proveedor', data={
@@ -361,10 +346,6 @@ def test_nombre_desde_subida_sin_depender_del_navegador(app,auth_client,cotizaci
     descarga=auth_client.get(subida.json['url'])
     assert descarga.data==b'correo original'
     assert "filename*=UTF-8''RE%20Aprobaci%C3%B3n%20del%20cliente%202026.msg" in descarga.headers['Content-Disposition']
-    auth_client.get('/switch_project/%s'%pid)
-    html=auth_client.get('/').text
-    assert 'Nombre del archivo del correo' in html
-    assert 'Correo de aprobación' in html
 
 
 def test_nombre_almacenado_prevalece_sobre_nombre_manipulado(auth_client,cotizacion):
@@ -405,11 +386,8 @@ def test_envio_a_transito_vinculado_sin_duplicar(app,auth_client,cotizacion,rol)
         assert r.json['newData']['_COTIZACION_TRANSITO']['key'] == enlace['key']
         auth_client.get('/switch_project/%s' % pid)
         r_cot = auth_client.get('/')
-        if rol in ('gestor', 'supervisor'):
-            # Cotizaciones old ya no se muestra a usuarios: van a Cotizaciones (Cot_New).
-            assert r_cot.status_code == 302 and r_cot.headers['Location'].endswith('/cot-new/')
-        else:
-            assert 'cot-cnt-transito' in r_cot.text and '6. Tránsito' in r_cot.text
+        # Cotizaciones old ya no existe: todos van a Cotizaciones (Cot_New).
+        assert r_cot.status_code == 302 and r_cot.headers['Location'].endswith('/cot-new/')
         with app.app_context():
             q=NucleusData.query.filter_by(proyecto_id=rend,key_value=enlace['key'])
             assert q.count()==1

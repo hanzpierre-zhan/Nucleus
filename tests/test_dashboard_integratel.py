@@ -97,15 +97,15 @@ def test_dashboard_respeta_departamentos_permitidos(app,auth_client,cambiar_rol)
             acceso=AccesoProyecto(usuario_id=uid,proyecto_id=pid);db.session.add(acceso)
         acceso.restricciones=json.dumps({'Departamento':['LIMA']})
         for key,departamento in [('CM-DASH-LIMA','LIMA'),('CM-DASH-CUSCO','CUSCO')]:
-            db.session.add(NucleusData(proyecto_id=pid,key_value=key,data_json=json.dumps({'Departamento':departamento,'Operate Phase':'close','Fecha de creación (WO Creation date)':'2026-10-01'})))
+            db.session.add(NucleusData(proyecto_id=pid,key_value=key,data_json=json.dumps({'Ticket ID':key,'Departamento':departamento,'Operate Phase':'close','Fecha de creación (WO Creation date)':'2026-10-01'})))
         db.session.commit()
     cambiar_rol(auth_client, 'supervisor')
     with auth_client.session_transaction() as session:
         session['current_proyecto_id']=pid;session['current_proyecto_nombre']='FLM - ENTEL'
-    response=auth_client.get('/analytics/entel?vista=clasica')
+    response=auth_client.get('/analytics/entel')
     assert response.status_code==200
-    data=json.loads(re.search(r'<script id="di-data" type="application/json">(.*?)</script>',response.text,re.S).group(1))
-    keys={r['wo'] for r in data['detalle']}
+    data=json.loads(re.search(r'<script id="dor-data" type="application/json">(.*?)</script>',response.text,re.S).group(1))
+    keys={r['id'] for r in data['rows']}
     assert 'CM-DASH-LIMA' in keys and 'CM-DASH-CUSCO' not in keys
 
 
@@ -117,17 +117,14 @@ def test_analytics_usa_flm_seleccionado_sin_mezclar_operadores(app, auth_client)
     with app.app_context():
         entel = Proyecto.query.filter_by(nombre='FLM - ENTEL').one().id
     with app.app_context():
-        db.session.add(NucleusData(proyecto_id=entel, key_value='ENTEL-DASH-QA', data_json=json.dumps({'OPERATE PHASE':'close','FECHA DE CREACION':'2026-09-01'})))
+        db.session.add(NucleusData(proyecto_id=entel, key_value='CM-ENTEL-DASH-QA', data_json=json.dumps({'Ticket ID':'CM-ENTEL-DASH-QA','OPERATE PHASE':'close','FECHA DE CREACION':'2026-09-01'})))
         db.session.commit()
     auth_client.get(f'/switch_project/{entel}')
-    response = auth_client.get('/analytics/entel?vista=clasica')
+    response = auth_client.get('/analytics/entel')
     assert response.status_code == 200
-    assert '<h1>FLM - Entel</h1>' in response.text
-    assert 'Producción: Operate Phase' not in response.text
     assert '<nav class="flm-resource-bar"' not in response.text
-    data = json.loads(re.search(r'<script id="di-data" type="application/json">(.*?)</script>', response.text, re.S).group(1))
-    assert 'ENTEL-DASH-QA' in {row['wo'] for row in data['detalle']}
-    assert 'Operación · FLM - ENTEL' in response.text
+    data = json.loads(re.search(r'<script id="dor-data" type="application/json">(.*?)</script>', response.text, re.S).group(1))
+    assert data['operador'] == 'ENTEL' and 'CM-ENTEL-DASH-QA' in {row['id'] for row in data['rows']}
     with auth_client.session_transaction() as session:
         assert session['current_proyecto_id'] == entel
 
@@ -141,9 +138,9 @@ def test_dashboard_desde_catalogo_usa_su_flm_de_origen(app, auth_client):
         session['current_proyecto_id'] = material
         session['current_proyecto_nombre'] = 'Material'
         session['flm_resource_context'] = {'catalogo_id':material, 'flm_id':entel, 'recurso':'material'}
-    response = auth_client.get('/analytics/entel?vista=clasica')
+    response = auth_client.get('/analytics/entel')
     assert response.status_code == 200
-    assert 'Operación · FLM - ENTEL' in response.text
+    assert '"operador": "ENTEL"' in response.text
 
 
 def test_dashboard_entel_no_consulta_el_flm_anterior(app, auth_client):
@@ -154,15 +151,14 @@ def test_dashboard_entel_no_consulta_el_flm_anterior(app, auth_client):
     with app.app_context():
         entel = Proyecto.query.filter_by(nombre='FLM - ENTEL').one().id
         integratel = Proyecto.query.filter_by(nombre='FLM - INTEGRATEL').one().id
-        db.session.add(NucleusData(proyecto_id=entel, key_value='ENTEL-INDEPENDIENTE', data_json=json.dumps({'Operate Phase':'close','FECHA DE CREACION':'2026-10-01'})))
-        db.session.add(NucleusData(proyecto_id=integratel, key_value='OTRO-OPERADOR', data_json='{}'))
+        db.session.add(NucleusData(proyecto_id=entel, key_value='CM-ENTEL-INDEPENDIENTE', data_json=json.dumps({'Ticket ID':'CM-ENTEL-INDEPENDIENTE','Operate Phase':'close','FECHA DE CREACION':'2026-10-01'})))
+        db.session.add(NucleusData(proyecto_id=integratel, key_value='CM-OTRO-OPERADOR', data_json=json.dumps({'Task Id':'CM-OTRO-OPERADOR'})))
         db.session.commit()
     auth_client.get(f'/switch_project/{integratel}')
-    response = auth_client.get('/analytics/entel?vista=clasica')
+    response = auth_client.get('/analytics/entel')
     assert response.status_code == 200
-    data = json.loads(re.search(r'<script id="di-data" type="application/json">(.*?)</script>', response.text, re.S).group(1))
-    keys = {r['wo'] for r in data['detalle']}
-    assert 'ENTEL-INDEPENDIENTE' in keys and 'OTRO-OPERADOR' not in keys
-    assert data['produccion'] >= 1
+    data = json.loads(re.search(r'<script id="dor-data" type="application/json">(.*?)</script>', response.text, re.S).group(1))
+    keys = {r['id'] for r in data['rows']}
+    assert 'CM-ENTEL-INDEPENDIENTE' in keys and 'CM-OTRO-OPERADOR' not in keys
     with auth_client.session_transaction() as session:
         assert session['current_proyecto_id'] == integratel

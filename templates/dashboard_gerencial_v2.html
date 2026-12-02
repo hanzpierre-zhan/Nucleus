@@ -8,14 +8,13 @@
 {% macro nivel(v) %}{{ '' if v is none else ('dg2-ok' if v >= D.meta_sla else ('dg2-medio' if v >= 85 else 'dg2-mal')) }}{% endmacro %}
 <link rel="stylesheet" href="/static/css/dashboard-integratel.css?v=7">
 <link rel="stylesheet" href="/static/css/analytics-comun.css?v=10">
-<link rel="stylesheet" href="/static/css/dashboard-gerencial-v2.css?v=1">
+<link rel="stylesheet" href="/static/css/dashboard-gerencial-v2.css?v=2">
 <section class="di-page dg2-page">
 {% from '_dashboard_header.html' import dashboard_header with context %}
 {% call dashboard_header('Gerencial', 'Operación y plata en una sola vista', '', 1) %}
 <nav class="dg2-periodos" aria-label="Periodo del SLA">
   {% for clave, texto in D.periodos.items() %}<a href="?periodo={{ clave }}" class="{{ 'activo' if clave == D.periodo }}" {% if clave == D.periodo %}aria-current="true"{% endif %}>{{ texto }}</a>{% endfor %}
   <span class="dg2-rango">SLA del {{ D.desde[8:10] }}/{{ D.desde[5:7] }} al {{ D.hasta[8:10] }}/{{ D.hasta[5:7] }} · backlog y plata a hoy</span>
-  <a class="dg2-clasica" href="?vista=clasica">Ver la versión anterior</a>
 </nav>
 {% endcall %}
 

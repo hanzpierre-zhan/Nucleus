@@ -4,8 +4,8 @@ from models import Proyecto
 
 @pytest.mark.parametrize('nombre', [
     'Rendicion', 'FLM - ENTEL', 'FLM - INTEGRATEL', 'FLM - CLARO',
-    'Cotizaciones', 'Combustible', 'Material', 'Generadores', 'SITE',
-])  # Dataper abre en la vista nueva (/vista/dataper/): ver test_dataper_clave.py
+    'Combustible', 'Material', 'Generadores', 'SITE',
+])  # Dataper abre en la vista nueva (/vista/dataper/): ver test_dataper_clave.py; Cotizaciones va a /cot-new/.
 def test_modulos_cargan_con_ventanas_compartidas(app, auth_client, nombre):
     with app.app_context():
         proyecto = Proyecto.query.filter_by(nombre=nombre).one()

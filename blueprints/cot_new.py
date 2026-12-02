@@ -82,8 +82,9 @@ def documentos_proveedor(datos):
 
 
 def por_pagar(datos):
-    """Aprobada con el flujo de pago y aún sin pagar (las aprobadas antes del flujo se toman como pagadas)."""
-    return pestana_de(datos) == 'sustentar' and bool(datos.get('_PAGO_PENDIENTE'))
+    """Aprobada con el flujo de pago y aún sin pagar (las aprobadas antes del flujo se toman como pagadas).
+    Sigue por pagar aunque Operaciones ya la pase a Atendido."""
+    return pestana_de(datos) in ('sustentar', 'atendido') and bool(datos.get('_PAGO_PENDIENTE'))
 
 
 def en_proveedor(datos):
@@ -143,11 +144,11 @@ def falta_wo_site(datos):
 
 
 def pestanas_de(datos):
-    """Caja chica hasta pagar; Proveedor va a Operaciones en paralelo desde que se aprueba.
-    Luego Operaciones (con Tránsito o Proveedor en paralelo)."""
+    """Desde la aprobación va a Operaciones y, en paralelo, a Caja chica (Caja chica o Tránsito) o a Proveedor
+    hasta pagar. Ya pagada: Operaciones (con Tránsito o Proveedor en paralelo)."""
     base = pestana_de(datos)
     if por_pagar(datos):
-        return ([base, 'proveedor'] if tipo_atencion(datos) == 'Proveedor' else ['cajachica']) + (['pendientes'] if falta_wo_site(datos) else [])
+        return [base, 'proveedor' if tipo_atencion(datos) == 'Proveedor' else 'cajachica'] + (['pendientes'] if falta_wo_site(datos) else [])
     pestanas = [base]
     if (base in ('sustentar', 'atendido') and tipo_atencion(datos) == 'Tránsito'
             and not datos.get('_TRANSITO_A_PROVEEDOR') and datos.get('FECHA PAGO')):
@@ -209,7 +210,8 @@ def _filas():
             fila['items'] = []
         fila.pop('ITEMS_JSON', None)
         pestanas = pestanas_de(datos)
-        fila.update(estado_pago=estado_pago(datos), estado_operativo=estado_operativo(datos))
+        fila.update(estado_pago=estado_pago(datos), estado_operativo=estado_operativo(datos),
+                    documentos_ok=documentos_proveedor(datos))
         inicio, fin = fechas_ejecucion(datos)
         fila.update(id=rid, key=key, pestanas=pestanas, monto=_monto(datos) or '0.00',
                     inicio_ejecucion=inicio, fin_ejecucion=fin,
@@ -530,7 +532,7 @@ def _usuario():
 @bp.post('/api/cot-new/pagar')
 @login_required
 def pagar():
-    """Registra el pago (foto; fecha y hora automáticas) y la cotización pasa a Operaciones."""
+    """Registra el pago (foto; fecha y hora automáticas): sale de Caja chica o Proveedor (ya está en Operaciones)."""
     if not _puede_mover():
         return jsonify(error='No tienes permisos para registrar pagos.'), 403
     entrada = request.get_json(silent=True) or {}

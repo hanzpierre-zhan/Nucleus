@@ -137,11 +137,10 @@
                 {% endif %}
                 {% endif %}
 
-                {# Backup: módulos anteriores (Cotizaciones old solo para administración, Rendición, FLM Entel old y Combustible). #}
+                {# Backup: módulos anteriores (Rendición, FLM Entel old y Combustible). #}
                 {% set _ve_combustible = 'Combustible' in _nombres %}
                 {% set _backup = [] %}
-                {% set _admin_old = _rol in ['zeno', 'suport', 'admin'] %}
-                {% for nombre, etiqueta, icono in [('Cotizaciones','Cotizaciones old','fa-file-invoice-dollar'),('Rendicion','Rendición','fa-wallet'),('Backup FLM ENTEL','FLM Entel old','fa-tower-cell')] %}{% if nombre != 'Cotizaciones' or _admin_old %}{% for p in proyectos_list %}{% if p.nombre == nombre %}{% set _ = _backup.append((p, etiqueta, icono)) %}{% endif %}{% endfor %}{% endif %}{% endfor %}
+                {% for nombre, etiqueta, icono in [('Rendicion','Rendición','fa-wallet'),('Backup FLM ENTEL','FLM Entel old','fa-tower-cell')] %}{% for p in proyectos_list %}{% if p.nombre == nombre %}{% set _ = _backup.append((p, etiqueta, icono)) %}{% endif %}{% endfor %}{% endfor %}
                 {% set _es_admin = _rol in ['zeno', 'suport'] %}
                 {% if _es_admin or _backup or _ve_combustible %}
                 <div class="sidebar-section-label">Administración</div>

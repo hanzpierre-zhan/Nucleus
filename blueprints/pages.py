@@ -121,8 +121,8 @@ def index():
     if session.get('current_proyecto_nombre') == 'Dataper' and not request.args and not contexto_recursos():
         return redirect(url_for('vistas_nuevas.pagina', slug='dataper'))
 
-    # Cotizaciones old ya no se usa: los usuarios van a Cotizaciones (Cot_New); solo administración la puede abrir.
-    if (session.get('current_proyecto_nombre') or '').strip() == 'Cotizaciones' and (user_rol or '').lower() not in ('zeno', 'suport', 'admin'):
+    # Cotizaciones old ya no existe: todos van a Cotizaciones (Cot_New).
+    if (session.get('current_proyecto_nombre') or '').strip() == 'Cotizaciones':
         return redirect('/cot-new/')
 
     # Verify access to current project
@@ -585,7 +585,6 @@ def analytics_operativo():
             restricciones = json.loads(acceso.restricciones or '{}')
         except (ValueError, TypeError):
             restricciones = {}
-    from services.dashboard_integratel import indicadores
     def registros():
         for fila in NucleusData.query.with_entities(NucleusData.key_value, NucleusData.data_json).filter_by(proyecto_id=proy.id).order_by(NucleusData.id).yield_per(500):
             try:
@@ -596,21 +595,11 @@ def analytics_operativo():
                 datos['_key'] = fila.key_value
                 if apply_data_restrictions([datos], restricciones):
                     yield datos
-    titulo = {'pages.analytics_integratel': 'FLM - Integratel', 'pages.analytics_pext': 'FLM - PEXT'}
-    # Integratel y Entel usan el mismo dashboard operativo de SLA que Claro;
-    # la versión anterior queda en ?vista=clasica.
-    # Integratel, Entel y PEXT usan el mismo dashboard de operación diaria CM que Claro;
-    # la versión anterior queda en ?vista=clasica.
-    operador = {'pages.analytics_integratel': 'INTEGRATEL', 'pages.analytics_entel': 'ENTEL', 'pages.analytics_pext': 'PEXT'}.get(request.endpoint)
-    if operador and request.args.get('vista') != 'clasica':
-        from services.dashboard_dor import indicadores as indicadores_dor, ultima_importacion
-        return render_template('dashboard_dor.html', dashboard=indicadores_dor(registros(), operador), ultima_import=ultima_importacion(proy.id),
-                               proyectos_list=proyectos, proyecto_nombre=proy.nombre, proyecto_id=proy.id)
-    dashboard = indicadores(registros(), integratel=request.endpoint == 'pages.analytics_integratel')
-    return render_template('dashboard_integratel.html', dashboard=dashboard,
-                           dashboard_titulo=titulo.get(request.endpoint, 'FLM - Entel'),
-                           proyectos_list=proyectos, proyecto_nombre=proy.nombre,
-                           proyecto_id=proy.id, data_total=dashboard['total'], data_limite=dashboard['total'])
+    # Integratel, Entel y PEXT usan el mismo dashboard de operación diaria CM que Claro.
+    operador = {'pages.analytics_integratel': 'INTEGRATEL', 'pages.analytics_pext': 'PEXT'}.get(request.endpoint, 'ENTEL')
+    from services.dashboard_dor import indicadores as indicadores_dor, ultima_importacion
+    return render_template('dashboard_dor.html', dashboard=indicadores_dor(registros(), operador), ultima_import=ultima_importacion(proy.id),
+                           proyectos_list=proyectos, proyecto_nombre=proy.nombre, proyecto_id=proy.id)
 
 
 @bp.route('/analytics')
@@ -626,14 +615,10 @@ def analytics_gerencial():
     if user_rol in ('contrata', 'gestor'):
         return redirect(url_for('pages.index'))
     proyectos = get_menu_proyectos(user_id, user_rol)
-    # Vista nueva: operación FLM, Caja Chica, cotizaciones y alertas. La anterior queda en ?vista=clasica.
-    if request.args.get('vista') != 'clasica':
-        from services.dashboard_gerencial_v2 import resumen as resumen_v2
-        return render_template('dashboard_gerencial_v2.html', proyectos_list=proyectos,
-                               dashboard=resumen_v2(proyectos, request.args.get('periodo', 'mes')))
-    from services.dashboard_gerencial import resumen
-    dashboard = resumen(proyectos, user_id, user_rol)
-    return render_template('dashboard_gerencial.html', proyectos_list=proyectos, dashboard=dashboard)
+    # Operación FLM, Caja Chica, cotizaciones y alertas.
+    from services.dashboard_gerencial_v2 import resumen as resumen_v2
+    return render_template('dashboard_gerencial_v2.html', proyectos_list=proyectos,
+                           dashboard=resumen_v2(proyectos, request.args.get('periodo', 'mes')))
 
 
 @bp.route('/analytics/claro')
@@ -658,21 +643,16 @@ def analytics_claro():
             if isinstance(d,dict):
                 d['_key']=fila.key_value
                 if apply_data_restrictions([d],restricciones):yield d
-    # Vista "Operación diaria CM" (como el reporte diario del cliente) en la misma ruta con ?vista=diaria.
-    # Claro usa solo la Operación diaria CM; el dashboard anterior queda en ?vista=clasica por si acaso.
-    if request.args.get('vista')!='clasica':
-        from services.dashboard_dor import indicadores as indicadores_dor, ultima_importacion
-        dataper=Proyecto.query.filter_by(nombre='Dataper').first()
-        def filas_dataper():
-            if not dataper:return
-            for fila in NucleusData.query.with_entities(NucleusData.key_value,NucleusData.data_json).filter_by(proyecto_id=dataper.id).yield_per(500):
-                try:d=json.loads(fila.data_json)
-                except (ValueError,TypeError):continue
-                if isinstance(d,dict):d['_key']=fila.key_value;yield d
-        return render_template('dashboard_dor.html',dashboard=indicadores_dor(registros(),'CLARO',filas_dataper()),ultima_import=ultima_importacion(proy.id),
-                               proyectos_list=proyectos,proyecto_nombre=proy.nombre,proyecto_id=proy.id)
-    from services.dashboard_claro import indicadores
-    return render_template('dashboard_claro.html',dashboard=indicadores(registros(),'CLARO'),dashboard_titulo='FLM - Claro',
+    # Claro usa la Operación diaria CM (como el reporte diario del cliente).
+    from services.dashboard_dor import indicadores as indicadores_dor, ultima_importacion
+    dataper=Proyecto.query.filter_by(nombre='Dataper').first()
+    def filas_dataper():
+        if not dataper:return
+        for fila in NucleusData.query.with_entities(NucleusData.key_value,NucleusData.data_json).filter_by(proyecto_id=dataper.id).yield_per(500):
+            try:d=json.loads(fila.data_json)
+            except (ValueError,TypeError):continue
+            if isinstance(d,dict):d['_key']=fila.key_value;yield d
+    return render_template('dashboard_dor.html',dashboard=indicadores_dor(registros(),'CLARO',filas_dataper()),ultima_import=ultima_importacion(proy.id),
                            proyectos_list=proyectos,proyecto_nombre=proy.nombre,proyecto_id=proy.id)
 
 

@@ -20,10 +20,11 @@ def test_switch_bloquea_old_pero_no_la_vista_nueva(app, auth_client):
         # La misma llamada desde Cotizaciones (Cot_New) pasa el bloqueo (responde su propia validación).
         r = auth_client.post('/api/cotizacion/accion', json={'key': 'X', 'accion': 'enviar'}, headers={'X-Nucleus-Vista': 'cot-new'})
         assert r.status_code != 423
+        # La pantalla de Cotizaciones old ya no existe, ni su enlace en el menú.
         pagina = auth_client.get('/')
-        assert 'Módulo desactivado'.encode() in pagina.data and 'solo lectura'.encode() in pagina.data
+        assert pagina.status_code == 302 and pagina.headers['Location'].endswith('/cot-new/')
         menu = auth_client.get('/cot-new/').data.decode()
-        assert 'Cotizaciones old' in menu and '>Backup<' in menu and 'Cot_New' not in menu
+        assert 'Cotizaciones old' not in menu and 'Cot_New' not in menu
     finally:
         _activar(auth_client, False)
     r = auth_client.post('/api/cotizacion/accion', json={'key': 'X', 'accion': 'enviar'})

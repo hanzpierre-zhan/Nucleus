@@ -169,21 +169,3 @@ def test_columnas_fuente_reinstalar_no_duplica_respaldo(app):
 
 
 # ── Carga de página: no reordenar el layout de Cotizaciones ────────────────
-def test_carga_pagina_no_reordena_layout_cotizaciones(app, auth_client):
-    with app.app_context():
-        proy = Proyecto.query.filter_by(nombre='Cotizaciones').one()
-        pid = proy.id
-        cfg_original = _cfg(pid, 'column_layout')
-        original = cfg_original.valor if cfg_original else None
-        try:
-            layout_propio = [{'field': 'GESTOR', 'visible': True},
-                             {'field': 'N° ORDEN', 'visible': False}]
-            _guardar(pid, 'column_layout', layout_propio)
-            with auth_client.session_transaction() as ses:
-                ses['current_proyecto_id'] = pid
-                ses['current_proyecto_nombre'] = 'Cotizaciones'
-            respuesta = auth_client.get('/')
-            assert respuesta.status_code == 200
-            assert json.loads(_cfg(pid, 'column_layout').valor) == layout_propio
-        finally:
-            _restaurar(pid, 'column_layout', original)

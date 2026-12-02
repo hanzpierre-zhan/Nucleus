@@ -264,14 +264,6 @@ def index():
     return render_template('liquidaciones.html', proyectos_list=proyectos_list)
 
 
-@bp.route('/clasico')
-@login_required
-def clasico():
-    """Vista anterior de Liquidaciones (respaldo mientras se valida la nueva)."""
-    _autorizar()
-    return render_template('refacturable.html', proyectos_list=get_menu_proyectos(session.get('user_id'), session.get('rol')))
-
-
 @bp.route('/api/registros')
 @login_required
 def registros():
