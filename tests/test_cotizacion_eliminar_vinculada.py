@@ -21,6 +21,9 @@ def foreign_keys(app):
 def crear(pid,key):
     row=NucleusData(proyecto_id=pid,key_value=key,data_json=json.dumps({'N° COTIZACION':key,'ESTADO COTIZACION':'Aprobado','SUB TOTAL + FEE':'250'}))
     db.session.add(row);db.session.flush()
+    # SQLite reutiliza el id de una fila borrada por otra prueba; su número de liquidación
+    # se conserva a propósito al eliminar, así que se limpia aquí (en Postgres no pasa).
+    LiquidacionNumero.query.filter_by(origen_id=row.id).delete()
     detail=RefacturableDetalle(origen_id=row.id,data_json=json.dumps({'estado_liquidacion':'Pendiente','comentarios':'Conservar seguimiento'}),actualizado_por='qa')
     db.session.add_all([detail,LiquidacionNumero(origen_id=row.id)]);db.session.commit()
     return row.id

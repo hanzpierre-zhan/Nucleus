@@ -2,7 +2,7 @@
 
 
 
-{% block title %}Nucleus{% endblock %}
+{% block title %}{{ session.get('current_proyecto_nombre') or 'Inicio' }} · Nucleus{% endblock %}
 
 
 

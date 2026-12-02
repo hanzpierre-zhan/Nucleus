@@ -25,17 +25,17 @@ def test_dataper_supervisor_completo_y_eliminar(app, auth_client, persona):
     with app.app_context():
         registro = db.session.get(NucleusData, persona)
         datos = json.loads(registro.data_json)
-        registro.data_json = json.dumps({**datos, 'SUPERVISOR': 'Ana Rojas'})
-        usuario = Usuario(username='qa-supervisora-dataper', nombre='Ana María Rojas Pérez',
+        registro.data_json = json.dumps({**datos, 'SUPERVISOR': 'Zoila Huaman'})
+        usuario = Usuario(username='qa-supervisora-dataper', nombre='Zoila Marina Huaman Ccori',
                           rol='supervisor', password_hash='no-login')
         db.session.add(usuario)
         db.session.commit()
         uid = usuario.id
     try:
         filas = auth_client.get('/api/vista/dataper/lista').json['filas']
-        assert next(f for f in filas if f['id'] == persona)['datos']['SUPERVISOR'] == 'Ana María Rojas Pérez'
+        assert next(f for f in filas if f['id'] == persona)['datos']['SUPERVISOR'] == 'Zoila Marina Huaman Ccori'
         excel = auth_client.post('/api/vista/dataper/exportar', json={'ids': [persona], 'columnas': ['SUPERVISOR']})
-        assert load_workbook(io.BytesIO(excel.data)).active['B2'].value == 'ANA MARÍA ROJAS PÉREZ'
+        assert load_workbook(io.BytesIO(excel.data)).active['B2'].value == 'ZOILA MARINA HUAMAN CCORI'
         respuesta = auth_client.post('/api/vista/dataper/eliminar', json={'keys': ['VN-71234567']})
         assert respuesta.status_code == 200
         with app.app_context():

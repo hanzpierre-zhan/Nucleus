@@ -7,8 +7,9 @@ from services.dashboard_gerencial import resumen
 
 
 def test_analytics_abre_gerencial(auth_client):
-    response = auth_client.get('/analytics', follow_redirects=True)
-    assert response.request.path == '/analytics/gerencial'
+    # Desde el 27/11/2026 /analytics abre el dashboard de Cotizaciones; Gerencial sigue en su ruta.
+    assert auth_client.get('/analytics', follow_redirects=True).request.path == '/analytics/cotizaciones'
+    response = auth_client.get('/analytics/gerencial')
     # Vista nueva: operación FLM, plata en la calle y alertas; la anterior sigue en ?vista=clasica.
     assert 'Alertas para gestionar hoy' in response.text and 'vista=clasica' in response.text
     response = auth_client.get('/analytics/gerencial?vista=clasica')

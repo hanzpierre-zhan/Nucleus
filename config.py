@@ -50,6 +50,11 @@ class Config:
         _sk = secrets.token_urlsafe(64)
         # No la persistimos en disco; en producción debe definirse SECRET_KEY
     SECRET_KEY = _sk
+    # Cookie de sesión: nunca legible por JS ni enviada desde otros sitios. En Render (HTTPS)
+    # además solo viaja cifrada; en local (http) se deja sin Secure para poder entrar.
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = 'Lax'
+    SESSION_COOKIE_SECURE = bool(os.environ.get('RENDER')) or os.environ.get('SESSION_COOKIE_SECURE') == '1'
     MAX_CONTENT_LENGTH = 100 * 1024 * 1024  # 100 MB
     _INSTANCE_DIR = os.path.join(BASE_DIR, 'instance')
     os.makedirs(_INSTANCE_DIR, exist_ok=True)

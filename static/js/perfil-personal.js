@@ -8,6 +8,7 @@
       input.name = key; input.required = key !== 'segundo_nombre'; input.type = key === 'fecha_nacimiento' ? 'date' : 'text';
       if (input.type === 'date') {input.min = '1900-01-01'; input.max = new Intl.DateTimeFormat('en-CA', {timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());} else input.maxLength = 60;
       input.value = perfil[key] || '';
+      input.autocomplete = {primer_nombre: 'given-name', segundo_nombre: 'additional-name', apellido_paterno: 'family-name', apellido_materno: 'family-name', fecha_nacimiento: 'bday'}[key];
       label.append(input); grid.append(label);
     }
   }
@@ -36,6 +37,7 @@
     if (datos.perfil.fecha_nacimiento) { await aviso(datos.cumpleanos); return; }
     const dialogo = document.createElement('dialog'); dialogo.className = 'perfil-dialog';
     const titulo = document.createElement('h2'); titulo.textContent = 'Completa tus datos personales';
+    titulo.id = 'perfil-dialog-titulo'; dialogo.setAttribute('aria-labelledby', titulo.id);
     const form = document.createElement('form'), grid = document.createElement('div'); grid.className = 'perfil-grid';
     prepararCampos(grid);
     const error = document.createElement('p'); error.className = 'perfil-error'; error.setAttribute('role', 'alert');

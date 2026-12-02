@@ -60,8 +60,9 @@ def test_recursos_disponibles_y_excepciones(auth_client,recursos,recurso):
     assert auth_client.get('/flm/%s/recursos/personal'%recursos['Cotizaciones']).status_code==404
 
 
-def test_generadores_en_backup_no_se_abre_desde_flm(auth_client,recursos):
-    assert auth_client.get('/flm/%s/recursos/generadores'%recursos['FLM - CLARO'],follow_redirects=True).status_code==403
+def test_generadores_se_abre_desde_flm(auth_client,recursos):
+    # Generadores volvió a estar activo (24/11/2026): se abre desde el FLM como los demás recursos.
+    assert auth_client.get('/flm/%s/recursos/generadores'%recursos['FLM - CLARO'],follow_redirects=True).status_code==200
 
 
 def test_importacion_no_cruza_proyecto(auth_client,recursos):

@@ -1,4 +1,3 @@
-from services.rendicion_estados import estado_de as _estado_de, etapa_de as _etapa_de
 # -*- coding: utf-8 -*-
 """Flujo de Rendicion: pestanas por estado + acciones (validar / rechazar /
    depositar / sustentar) y subida de fotos (comprobante de pago y sustento).
@@ -26,6 +25,7 @@ from werkzeug.utils import secure_filename
 from db import db
 from models import Proyecto, NucleusData, AppConfig, Notificacion, RendicionCorreo
 from services.apoyo import guardar_archivo_atomico, comprobar_error_b2
+from services.rendicion_estados import estado_de as _estado_de, etapa_de as _etapa_de
 from services import (
     login_required,
     safe_json_dumps,
@@ -1374,7 +1374,6 @@ def _importar_sustentos():
             continue
             
         estado_actual = str(target_dict.get('ESTADO', '')).strip().upper()
-        from blueprints.rendicion import _etapa_de
         rechazo_evidencia = estado_actual == 'RECHAZADO' and _etapa_de(target_dict) == 'EVIDENCIA'
         if estado_actual not in ('DEPOSITADO', 'CON SUSTENTO', 'OBSERVADO') and _etapa_de(target_dict) != 'OBSERVADO' and not rechazo_evidencia:
             omitidos += 1

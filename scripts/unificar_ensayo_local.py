@@ -50,10 +50,13 @@ def unificar(base, fuentes, destino):
                 for tabla in orden:
                     q = identificador(tabla)
                     info = list(src.execute('PRAGMA table_info('+q+')'))
-                    pk = [r['name'] for r in sorted(info,key=lambda r:r['pk']) if r['pk']]
-                    if len(pk) != 1:
-                        raise ValueError('Tabla sin clave simple: '+tabla)
-                    pk = pk[0]
+                    pk_cols = [r['name'] for r in sorted(info,key=lambda r:r['pk']) if r['pk']]
+                    if not pk_cols:
+                        raise ValueError('Tabla sin clave primaria: '+tabla)
+                    # Clave compuesta (p. ej. abastecimiento_fotos = solicitud + tipo): nadie la
+                    # referencia, así que se identifica por la unión de sus columnas.
+                    pk = pk_cols[0] if len(pk_cols) == 1 else None
+                    clave_de = lambda fila: fila[pk] if pk else '|'.join(str(fila[c]) for c in pk_cols)
                     destinos = {r['name'] for r in con.execute('PRAGMA table_info('+q+')')}
                     if not destinos:
                         raise ValueError('Tabla ausente en destino: '+tabla)
@@ -63,7 +66,7 @@ def unificar(base, fuentes, destino):
                     mapas[tabla] = {}
                     conteos[tabla] = 0
                     for registro in src.execute('SELECT * FROM '+q):
-                        original = dict(registro); antiguo = original[pk]
+                        original = dict(registro); antiguo = clave_de(original)
                         datos = {k:v for k,v in original.items() if k in destinos}
                         for columna,(padre,_) in fks.items():
                             valor = datos.get(columna)
@@ -109,23 +112,24 @@ def unificar(base, fuentes, destino):
                         elif tabla in ('token_store',):
                             existente = con.execute('SELECT * FROM '+q+' WHERE clave=?',(datos['clave'],)).fetchone()
                         elif pk != 'id':
-                            existente = con.execute('SELECT * FROM '+q+' WHERE '+identificador(pk)+'=?',(datos[pk],)).fetchone()
+                            existente = con.execute('SELECT * FROM '+q+' WHERE '+' AND '.join(identificador(c)+'=?' for c in pk_cols),
+                                                    [datos[c] for c in pk_cols]).fetchone()
                         if existente is None and tabla not in ('usuarios','nucleus_data'):
                             # Maestros con claves naturales repetidas no deben
                             # interrumpir el ensayo ni reemplazar reglas vigentes.
                             for indice in con.execute('PRAGMA index_list('+q+')').fetchall():
                                 if not indice['unique']:continue
                                 claves_unicas=[r['name'] for r in con.execute('PRAGMA index_info('+identificador(indice['name'])+')')]
-                                if not claves_unicas or claves_unicas == [pk] or any(datos.get(k) is None for k in claves_unicas):continue
+                                if not claves_unicas or claves_unicas == pk_cols or any(datos.get(k) is None for k in claves_unicas):continue
                                 existente=con.execute('SELECT * FROM '+q+' WHERE '+' AND '.join(identificador(k)+'=?' for k in claves_unicas),[datos[k] for k in claves_unicas]).fetchone()
                                 if existente:break
                         if existente:
-                            nuevo_id = existente[pk]
+                            nuevo_id = clave_de(existente)
                         else:
                             if pk == 'id':datos.pop(pk,None)
                             columnas = list(datos)
                             cur = con.execute('INSERT INTO '+q+' ('+','.join(map(identificador,columnas))+') VALUES ('+','.join('?' for _ in columnas)+')',[datos[k] for k in columnas])
-                            nuevo_id = cur.lastrowid if pk == 'id' else datos[pk]
+                            nuevo_id = cur.lastrowid if pk == 'id' else clave_de(datos)
                         mapas[tabla][antiguo] = nuevo_id
                         con.execute('INSERT INTO ensayo_procedencia VALUES(?,?,?,?,?)',
                             (sistema,tabla,str(antiguo),str(nuevo_id),json.dumps(original,ensure_ascii=False)))

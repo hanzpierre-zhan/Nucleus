@@ -91,7 +91,8 @@ def api_admin_proyecto():
             db.session.add(nuevo)
             db.session.commit()
             return jsonify({'success': True, 'id': nuevo.id})
-        except:
+        except Exception:
+            db.session.rollback()
             return jsonify({'error': 'Nombre duplicado'}), 400
             
     if request.method == 'DELETE':

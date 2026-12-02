@@ -67,7 +67,8 @@ def test_actualizar_dataper_en_mobile(app, cuadrilla):
         db.session.commit()
     assert cli.get('/form-pruebas/').location.endswith('/form-pruebas/dataper')
     assert cli.get('/form-pruebas/asistencia').location.endswith('/form-pruebas/dataper')
-    assert b'capture="user"' in cli.get('/form-pruebas/dataper').data
+    # La foto de perfil se toma con la cámara propia de Mobile, en modo frontal.
+    assert b'data-camara="user"' in cli.get('/form-pruebas/dataper').data
     datos = {
         'PRIMER NOMBRE': 'Juan', 'APELLIDO PATERNO': 'Pérez', 'APELLIDO MATERNO': 'López',
         'FECHA DE NACIMIENTO': '1998-07-03', 'CARGO': 'TÉCNICO JUNIOR',

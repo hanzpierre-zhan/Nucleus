@@ -157,7 +157,9 @@ def test_refacturable_impide_guardar_si_cancelada(app, auth_client, cot_aprobada
 
 
 def test_refacturable_renderiza_montos_y_controles(auth_client):
-    respuesta = auth_client.get('/refacturable/')
+    # /refacturable/ abre Liquidaciones (vista nueva); el formulario clásico vive en /refacturable/clasico.
+    assert auth_client.get('/refacturable/').status_code == 200
+    respuesta = auth_client.get('/refacturable/clasico')
     assert respuesta.status_code == 200
     assert b'name="codigo_ajb_ejb"' in respuesta.data
     assert b'name="estado_liquidacion"' in respuesta.data

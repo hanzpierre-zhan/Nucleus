@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Usuarios &mdash; Nucleus{% endblock %}
+{% block title %}Usuarios · Nucleus{% endblock %}
 
 {% block content %}
 {% if navegacion_negocio %}<meta name="espacios-csrf" content="{{ session.get('espacios_csrf') }}"><script id="usuarios-ambitos" type="application/json">{{ usuarios_ambitos|tojson }}</script>{% endif %}

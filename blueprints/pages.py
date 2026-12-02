@@ -608,7 +608,7 @@ def analytics_operativo():
                                proyectos_list=proyectos, proyecto_nombre=proy.nombre, proyecto_id=proy.id)
     dashboard = indicadores(registros(), integratel=request.endpoint == 'pages.analytics_integratel')
     return render_template('dashboard_integratel.html', dashboard=dashboard,
-                           dashboard_titulo=titulo.get(request.endpoint, 'Flm - Entel'),
+                           dashboard_titulo=titulo.get(request.endpoint, 'FLM - Entel'),
                            proyectos_list=proyectos, proyecto_nombre=proy.nombre,
                            proyecto_id=proy.id, data_total=dashboard['total'], data_limite=dashboard['total'])
 

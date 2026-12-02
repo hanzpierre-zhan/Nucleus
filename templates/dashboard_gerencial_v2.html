@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Dashboard Gerencial{% endblock %}
+{% block title %}Dashboard Gerencial · Nucleus{% endblock %}
 {% block content %}
 {# Gerencial: operación FLM (SLA y backlog), plata en la calle (Caja Chica), embudo de cotizaciones y alertas.
    Todos los números se ven fijos; clic en una tarjeta o barra abre el módulo o el detalle. #}
@@ -7,7 +7,7 @@
 {% macro soles(v) %}S/ {{ '{:,.0f}'.format(v or 0) }}{% endmacro %}
 {% macro nivel(v) %}{{ '' if v is none else ('dg2-ok' if v >= D.meta_sla else ('dg2-medio' if v >= 85 else 'dg2-mal')) }}{% endmacro %}
 <link rel="stylesheet" href="/static/css/dashboard-integratel.css?v=7">
-<link rel="stylesheet" href="/static/css/analytics-comun.css?v=9">
+<link rel="stylesheet" href="/static/css/analytics-comun.css?v=10">
 <link rel="stylesheet" href="/static/css/dashboard-gerencial-v2.css?v=1">
 <section class="di-page dg2-page">
 {% from '_dashboard_header.html' import dashboard_header with context %}

@@ -1,14 +1,14 @@
-{# Mantener aquí el orden común al incorporar nuevos dashboards: primero Finanzas, luego Operación FLM. #}
+{# Operadores con el mismo logo que el menú lateral. Mantener aquí el orden común al incorporar nuevos dashboards: primero Finanzas, luego Operación FLM. #}
 {% set _grupos = [
     ('Finanzas', [
         ('/analytics/cotizaciones', 'fa-file-invoice-dollar', 'Cotizaciones'),
         ('/analytics/rendicion', 'fa-wallet', 'Caja Chica'),
     ]),
     ('Operación FLM', [
-        ('/analytics/entel', 'fa-tower-cell', 'Entel'),
-        ('/analytics/claro', 'fa-tower-cell', 'Claro'),
-        ('/analytics/integratel', 'fa-tower-cell', 'Integratel'),
-        ('/analytics/pext', 'fa-network-wired', 'PEXT'),
+        ('/analytics/entel', 'img:entel', 'Entel'),
+        ('/analytics/claro', 'img:claro', 'Claro'),
+        ('/analytics/integratel', 'img:integratel', 'Integratel'),
+        ('/analytics/pext', 'img:pext', 'PEXT'),
     ]),
 ] %}
 <nav class="dash-switch" aria-label="Elegir dashboard">
@@ -20,7 +20,7 @@
             {% for url, icon, label in items %}
             {% set activo = request.path == url %}
             <a href="{{ url }}" class="dash-switch-item{% if activo %} is-active{% endif %}"{% if activo %} aria-current="page"{% endif %}>
-                <i class="fa-solid {{ icon }}" aria-hidden="true"></i> {{ label }}
+                {% if icon.startswith('img:') %}<img class="dash-switch-logo" src="/static/img/project-{{ icon[4:] }}.svg?v=1" width="14" height="14" alt="" aria-hidden="true">{% else %}<i class="fa-solid {{ icon }}" aria-hidden="true"></i>{% endif %} {{ label }}
             </a>
             {% endfor %}
         </div>

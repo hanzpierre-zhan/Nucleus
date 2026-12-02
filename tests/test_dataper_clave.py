@@ -14,8 +14,12 @@ def test_restablecer_clave_desde_dataper(app, auth_client):
         claves_tecnico.cambiar('77778888', 'Propia-2026')
     try:
         auth_client.get('/switch_project/%s' % pid)
-        pagina = auth_client.get('/').get_data(as_text=True)
-        assert "_clave_portal" in pagina and '/api/dataper/clave/restablecer' in pagina
+        # Dataper se abre en la vista nueva; el botón "Restablecer clave" vive en vista-nueva.js.
+        pagina = auth_client.get('/', follow_redirects=True)
+        assert pagina.request.path == '/vista/dataper/'
+        assert '/static/js/vista-nueva.js' in pagina.get_data(as_text=True)
+        with open(app.static_folder + '/js/vista-nueva.js', encoding='utf-8') as js:
+            assert '/api/dataper/clave/restablecer' in js.read()
         assert auth_client.post('/api/dataper/clave/restablecer', json={'key': 'NO-EXISTE'}).status_code == 404
         r = auth_client.post('/api/dataper/clave/restablecer', json={'key': '77778888'})
         assert r.status_code == 200, r.json

@@ -18,7 +18,7 @@ BASE_DIR = os.path.abspath(os.path.dirname(os.path.dirname(__file__)))
 # PEXT: reporte fotográfico estilo Excel de 26 fotografías (solo PEXT usa 'pex').
 EVIDENCIA_MAX_PEX = 26
 # Plantilla del reporte fotográfico de PEXT (formato del Excel del cliente).
-PEX_REPORTE_XLSX = os.path.join(BASE_DIR, 'REPORTE FOTOGRAFICO _ CORRECTIVOS.xlsx')
+PEX_REPORTE_XLSX = os.path.join(BASE_DIR, 'data', 'plantillas', 'reporte_fotografico_correctivos.xlsx')
 
 # Slots del reporte: (titulo, observacion por defecto). 13 pares (izq/der) = 26.
 PEX_SLOTS = [

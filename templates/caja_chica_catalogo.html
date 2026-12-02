@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
-{% block title %}Conceptos de gasto · Caja Chica{% endblock %}
+{% block title %}Conceptos de gasto · Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/caja-chica.css', v=26) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/caja-chica.css', v=113) }}">
 <style>.cc-solo-lectura{margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:var(--cc-fondo-suave,rgba(100,116,139,.12));color:var(--cc-texto-suave,#64748b);font-size:13px;font-weight:600}</style>
 <section class="cc-gestion cc-catalogo">
   <form id="cc-catalogo" data-csrf="{{ csrf }}" data-editar="{{ 'si' if puede_editar else 'no' }}">

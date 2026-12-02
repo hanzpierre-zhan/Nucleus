@@ -240,6 +240,9 @@
         color: var(--ios-accent, #007AFF) !important;
     }
     .mob-nav-item.mob-active i { transform: scale(1.1); }
+    /* Logos de operador (Entel, Claro…) copiados del menú lateral. */
+    .mob-nav-logo { width: 22px; height: 22px; object-fit: contain; display: block; border-radius: 5px; transition: transform .15s; }
+    .mob-nav-item.mob-active .mob-nav-logo { transform: scale(1.1); }
 
     /* Badge de notificaciones (avisos rendición) */
     .mob-nav-badge {

@@ -3,10 +3,10 @@
 
 Uso de PRUEBA (p. ej. para construir dashboards con datos reales del cloud):
 
-    python replicate_neon_local.py --url "$DATABASE_URL" --dry-run   # solo contar
-    python replicate_neon_local.py --url "$DATABASE_URL"             # replicar
-    python replicate_neon_local.py --url "sqlite:///C:/ruta/origen.db"
-    python replicate_neon_local.py --url "$DATABASE_URL" --proyectos "FLM - ENTEL,Cotizaciones"
+    python scripts/replicate_neon_local.py --url "$DATABASE_URL" --dry-run   # solo contar
+    python scripts/replicate_neon_local.py --url "$DATABASE_URL"             # replicar
+    python scripts/replicate_neon_local.py --url "sqlite:///C:/ruta/origen.db"
+    python scripts/replicate_neon_local.py --url "$DATABASE_URL" --proyectos "FLM - ENTEL,Cotizaciones"
 
 Qué hace:
   * Por cada proyecto que exista en AMBAS bases (match por NOMBRE), reemplaza
@@ -31,7 +31,7 @@ import sqlite3
 import sys
 import time
 
-BASE_DIR = os.path.abspath(os.path.dirname(__file__))
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # raíz del proyecto
 TABLAS = ('nucleus_data', 'app_config')
 SIN_ID = ('id',)  # columnas que nunca se copian (se autoasignan en local)
 

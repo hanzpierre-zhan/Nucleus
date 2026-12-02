@@ -122,7 +122,7 @@ def test_analytics_usa_flm_seleccionado_sin_mezclar_operadores(app, auth_client)
     auth_client.get(f'/switch_project/{entel}')
     response = auth_client.get('/analytics/entel?vista=clasica')
     assert response.status_code == 200
-    assert '<h1>Flm - Entel</h1>' in response.text
+    assert '<h1>FLM - Entel</h1>' in response.text
     assert 'Producción: Operate Phase' not in response.text
     assert '<nav class="flm-resource-bar"' not in response.text
     data = json.loads(re.search(r'<script id="di-data" type="application/json">(.*?)</script>', response.text, re.S).group(1))

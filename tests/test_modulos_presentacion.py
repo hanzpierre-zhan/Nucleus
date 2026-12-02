@@ -4,8 +4,8 @@ from models import Proyecto
 
 @pytest.mark.parametrize('nombre', [
     'Rendicion', 'FLM - ENTEL', 'FLM - INTEGRATEL', 'FLM - CLARO',
-    'Cotizaciones', 'Combustible', 'Dataper', 'Material', 'Generadores', 'SITE',
-])
+    'Cotizaciones', 'Combustible', 'Material', 'Generadores', 'SITE',
+])  # Dataper abre en la vista nueva (/vista/dataper/): ver test_dataper_clave.py
 def test_modulos_cargan_con_ventanas_compartidas(app, auth_client, nombre):
     with app.app_context():
         proyecto = Proyecto.query.filter_by(nombre=nombre).one()
@@ -18,23 +18,20 @@ def test_modulos_cargan_con_ventanas_compartidas(app, auth_client, nombre):
     assert b'<details id="rend-resumen"' in respuesta.data
 
 
-def test_sites_y_mapa_son_un_solo_modulo(app, auth_client):
-    """Sites y Mapa de Sites comparten módulo: el mapa se abre con un botón
-    dentro de Sites y desde el mapa se vuelve con otro botón."""
+def test_sites_y_mapa_en_el_menu(app, auth_client):
+    """Desde el 01/12/2026 Sites abre en la vista nueva y el Mapa es un subenlace
+    del menú, justo debajo de Sites."""
     with app.app_context():
         pid = Proyecto.query.filter_by(nombre='SITE').one().id
     auth_client.get('/switch_project/%d' % pid)
-    pagina = auth_client.get('/')
+    pagina = auth_client.get('/vista/sites/')
     assert pagina.status_code == 200
-    assert b'Mapa de Site' in pagina.data
-    # Una sola entrada al mapa: el botón del módulo (ya no hay enlace en el menú).
+    # Una sola entrada al mapa: el subenlace del menú.
     assert pagina.data.count(b'href="/mapa-site"') == 1
     mapa = auth_client.get('/mapa-site')
     assert mapa.status_code == 200
-    assert b'Volver a Sites' in mapa.data
-    assert b'href="/"' in mapa.data
-    # El menú marca Sites mientras se está en el mapa.
-    assert b'class="sidebar-link active"' in mapa.data
+    # El menú marca el Mapa mientras se está en él.
+    assert b'class="sidebar-link sb-sub active"' in mapa.data
 
 
 def test_combustible_en_backup_y_generadores_en_abastecimiento(app, auth_client, client):

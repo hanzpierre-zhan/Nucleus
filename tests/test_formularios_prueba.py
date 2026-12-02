@@ -25,6 +25,12 @@ def portal(tmp_path):
     app.register_blueprint(bp)
     from blueprints.auth import bp as auth_bp
     app.register_blueprint(auth_bp)
+    # La portada de Mobile enlaza a Editar perfil, Caja Chica y Abastecimiento.
+    from blueprints.asistencia_movil import bp as movil_bp
+    from blueprints.caja_chica import bp as caja_bp
+    from blueprints.abastecimiento import bp as abast_bp
+    for extra in (movil_bp, caja_bp, abast_bp):
+        app.register_blueprint(extra)
     app.add_url_rule('/otro-modulo', view_func=lambda: 'No permitido al técnico')
     with app.app_context():
         db.create_all()
@@ -261,7 +267,8 @@ def test_identidad_solo_formularios_y_datos_propios(portal):
     client=portal.test_client()
     assert entrar(client).status_code==200
     page=client.get('/form-pruebas/')
-    assert b'Solicitar' in page.data and b'Rendir' in page.data
+    # Portada de Mobile: tarjetas por módulo (Caja Chica…) y la vista para rendir el depósito.
+    assert b'Caja Chica' in page.data and b'Rendir dep' in page.data
     assert b'app-sidebar' not in page.data
     info=client.get('/form-pruebas/datos').json
     assert info['total']=='250.50'

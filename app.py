@@ -66,6 +66,7 @@ from infrastructure.http import (
     _register_error_handlers,
     _register_compress,
     _register_no_cache_html,
+    _register_security_headers,
 )
 from infrastructure.blueprints import _register_blueprints
 
@@ -136,6 +137,7 @@ def create_app(config_object=None):
     _register_error_handlers(app)
     _register_compress(app)
     _register_no_cache_html(app)
+    _register_security_headers(app)
 
     db.init_app(app)
     from services.alcance_proyectos import instalar as instalar_alcance_proyectos

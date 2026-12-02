@@ -1,8 +1,8 @@
 {% extends 'base.html' %}
-{% block title %}SLA{% if vista_operativa %} · {{ proyectos[0][1] }}{% endif %} — Nucleus{% endblock %}
+{% block title %}SLA{% if vista_operativa %} · {{ proyectos[0][1] }}{% endif %} · Nucleus{% endblock %}
 {% block content %}
 {# SLA con el diseño de Caja Chica: pestañas por proyecto, indicadores, casos abiertos por urgencia y cumplimiento por técnico. #}
-<link rel="stylesheet" href="/static/css/caja-chica.css?v=103">
+<link rel="stylesheet" href="/static/css/caja-chica.css?v=113">
 <link rel="stylesheet" href="/static/css/sla.css?v=13">
 <section class="cc-gestion sla-gestion" aria-label="SLA">
   <div class="cc-barra">

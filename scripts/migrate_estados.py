@@ -3,8 +3,8 @@
 MIGRACION SEGURA: "En proceso" → "En Aprobación" (pestaña 2. Cliente)
 ======================================================================
 Pasos:
-  1. python migrate_estados.py --dry-run   → muestra qué cambiaría SIN tocar nada
-  2. python migrate_estados.py             → aplica los cambios reales
+  1. python scripts/migrate_estados.py --dry-run   → muestra qué cambiaría SIN tocar nada
+  2. python scripts/migrate_estados.py             → aplica los cambios reales
 
 Lee DATABASE_URL del entorno o del archivo .env.
 SOLO toca registros del proyecto 'Cotizaciones'.
@@ -16,7 +16,7 @@ import json
 import argparse
 
 # ─── carga .env local si existe ──────────────────────────────────────────────
-env_path = os.path.join(os.path.dirname(__file__), '.env')
+env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.env')
 if os.path.exists(env_path):
     with open(env_path, 'r', encoding='utf-8', errors='ignore') as fh:
         for line in fh:
@@ -138,7 +138,7 @@ print()
 
 if DRY:
     print('  DRY-RUN completado — no se realizaron cambios.')
-    print('  Para aplicar: python migrate_estados.py')
+    print('  Para aplicar: python scripts/migrate_estados.py')
     if conn:
         conn.close()
     sys.exit(0)

@@ -330,6 +330,9 @@ a.cc-foto:hover, a.cc-foto:focus-visible {
 }
 .cc-historial summary { cursor: pointer; font-size: 12px; color: var(--ios-secondary); margin-top: 10px; }
 .cc-vacio { color: var(--ios-secondary); text-align: center; padding: 30px 0; }
+/* En tablas anchas (con scroll horizontal) el aviso queda fijo en la parte visible. */
+.cc-vacio { position: sticky; left: 0; width: min(100%, calc(100vw - 300px)); box-sizing: border-box; }
+@media (max-width: 768px) { .cc-vacio { width: min(100%, calc(100vw - 48px)); } }
 @media (max-width: 900px) {
   .cc-items { display: block; overflow-x: auto; }
 }

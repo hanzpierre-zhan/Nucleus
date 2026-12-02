@@ -471,7 +471,7 @@ Roles: **admin** · **supervisor** (antes editor) · **gestor** · **demo** (sol
 ## 12. NOTAS DE SEGURIDAD Y MANTENIMIENTO
 
 - ⚠️ Credenciales hardcodeadas en `scripts/*.py` y admin default `admin/admin123`.
-- ⚠️ `seed_ejemplos.py` está **obsoleto** (importa modelos que ya no existen).
+- `seed_ejemplos.py` se retiró (02/12/2026): importaba modelos que ya no existen.
 - ⚠️ `.gitignore` NO excluye `nucleus.db` actualmente (la BD se sube al repo).
 - La BD de producción es PostgreSQL v18 (Neon Launch, AWS us-east-2). Local es SQLite.
 - Migraciones automáticas al arranque: multi-proyecto, cotizaciones sin unique, backfill de historial, admin default.
@@ -483,7 +483,7 @@ Roles: **admin** · **supervisor** (antes editor) · **gestor** · **demo** (sol
 ## 13. LISTA DE VERIFICACIÓN ANTES DEL DEPLOY
 
 1. `requirements.txt` completo — incluye `pillow-heif` (fotos HEIC de iPhone) y `psycopg2-binary`.
-2. **Plantilla PEXT:** `REPORTE FOTOGRAFICO _ CORRECTIVOS.xlsx` en la raíz del proyecto.
+2. **Plantilla PEXT:** `data/plantillas/reporte_fotografico_correctivos.xlsx`.
    Sin ella, `GET /api/evidencia/reporte_config` responde **503** con mensaje limpio y
    `reporte_xlsx` **500** (la UI usa los slots por defecto y sigue funcionando).
 3. `DATABASE_URL` apuntando a PostgreSQL; si no existe usa `nucleus.db`.

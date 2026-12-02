@@ -181,7 +181,7 @@ def test_eliminar_cotizaciones_marcadas(app, auth_client, cambiar_rol):
         assert 'id="cc-eliminar"' not in auth_client.get('/cot-new/').get_data(as_text=True)
         assert auth_client.post('/api/cot-new/eliminar', json={'keys': ['CN-DEL-1']}).status_code == 403
         cambiar_rol(auth_client, 'zeno')
-        assert auth_client.post('/api/cot-new/eliminar', json={'keys': ['CN-DEL-1', 'CN-DEL-2']}).json == {'success': True}
+        assert auth_client.post('/api/cot-new/eliminar', json={'keys': ['CN-DEL-1', 'CN-DEL-2']}).json == {'success': True, 'deleted': 2}
         with app.app_context():
             assert not NucleusData.query.filter(NucleusData.key_value.in_(['CN-DEL-1', 'CN-DEL-2'])).count()
     finally:

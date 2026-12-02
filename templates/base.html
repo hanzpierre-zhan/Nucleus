@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="/static/vendor/css/fontawesome.min.css?v=1">
     <link rel="stylesheet" href="/static/css/style.css?v=3.1">
     <link rel="stylesheet" href="/static/css/themes.css?v=8">
-    <link rel="stylesheet" href="/static/css/mobile.css?v=2">
+    <link rel="stylesheet" href="/static/css/mobile.css?v=3">
     <link rel="stylesheet" href="/static/css/platform-refinements.css?v=5">
     <link rel="stylesheet" href="/static/css/platform-density.css?v=2">
     <!-- Librerías servidas en LOCAL: eliminar el bloqueo de ~1,9 s de 4 CDNs en la primera carga -->
@@ -225,7 +225,7 @@
             {# FLM: la tabla usa el diseño de Caja Chica (solo visual, ver flm-tabla.css). #}
             {% set _vista_flm = request.path == '/' and session.get('current_proyecto_nombre') in ['FLM - ENTEL','FLM - INTEGRATEL','FLM - CLARO','FLM - PEXT'] and not flm_resource_context and not vista_operativa %}
             <main class="excel-main{% if _vista_flm %} vista-flm{% endif %}"{% if _vista_flm %} data-proyecto="{{ session.get('current_proyecto_nombre') }}" data-filtros-flm="{{ filtros_flm|default([])|join(' ') }}"{% endif %}>
-            {% if _vista_flm %}<link rel="stylesheet" href="/static/css/caja-chica.css?v=107"><link rel="stylesheet" href="/static/css/flm-tabla.css?v=32">{% endif %}
+            {% if _vista_flm %}<link rel="stylesheet" href="/static/css/caja-chica.css?v=113"><link rel="stylesheet" href="/static/css/flm-tabla.css?v=32">{% endif %}
                 {% if request.path != '/' and request.path != '/salud' and not request.path.startswith('/analytics') %}{% include '_flm_recursos.html' %}{% endif %}
                 {% block content %}{% endblock %}
             </main>
@@ -287,23 +287,30 @@
         const currentHref = window.location.pathname + window.location.search;
 
         items.forEach(link => {
-            const icon = link.querySelector('i');
             const textEl = link.querySelector('.sidebar-link-text');
-            const href = link.getAttribute('href') || '#';
             const label = (textEl ? textEl.textContent : link.textContent).trim();
-            const iconClass = icon ? icon.className : 'fa-solid fa-circle';
-            const isActive = link.classList.contains('active');
             const isRendicion = label.toLowerCase().includes('rendicion') || label.toLowerCase().includes('rendición');
 
             const btn = document.createElement('a');
-            btn.href = href;
-            btn.className = 'mob-nav-item' + (isActive ? ' mob-active' : '');
+            btn.href = link.getAttribute('href') || '#';
+            btn.className = 'mob-nav-item' + (link.classList.contains('active') ? ' mob-active' : '');
             btn.setAttribute('aria-label', label);
-            btn.innerHTML = `
-                <i class="${iconClass}"></i>
-                ${ isRendicion ? '<span id="mob-nav-badge-rend" class="mob-nav-badge"></span>' : '' }
-                <span>${label.length > 7 ? label.slice(0,7) + '…' : label}</span>
-            `;
+            // Mismo ícono que el menú lateral: logo del operador (img) o ícono de Font Awesome.
+            const logo = link.querySelector('img.project-brand-icon');
+            const icono = link.querySelector('i');
+            if (logo) {
+                const copia = logo.cloneNode(); copia.className = 'mob-nav-logo';
+                btn.appendChild(copia);
+            } else {
+                const i = document.createElement('i'); i.className = icono ? icono.className : 'fa-solid fa-circle';
+                i.setAttribute('aria-hidden', 'true'); btn.appendChild(i);
+            }
+            if (isRendicion) {
+                const badge = document.createElement('span'); badge.id = 'mob-nav-badge-rend'; badge.className = 'mob-nav-badge';
+                btn.appendChild(badge);
+            }
+            const texto = document.createElement('span'); texto.className = 'mob-nav-texto'; texto.textContent = label;
+            btn.appendChild(texto);
             nav.appendChild(btn);
         });
 
@@ -447,7 +454,7 @@
     {% include 'cookie_banner.html' %}
     {% if session.get('user_id') %}
     <link rel="stylesheet" href="/static/css/perfil-personal.css?v=4">
-    <script src="/static/js/perfil-personal.js?v=5" defer></script>
+    <script src="/static/js/perfil-personal.js?v=6" defer></script>
     {% endif %}
 </body>
 </html>
