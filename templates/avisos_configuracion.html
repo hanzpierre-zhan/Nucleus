@@ -2,7 +2,7 @@
 {% block title %}Avisos · Nucleus{% endblock %}
 {% block content %}
 {% from '_aviso_nucleus_contenido.html' import contenido_aviso %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/avisos.css', v=4) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/avisos.css', v=5) }}">
 <section class="aviso-config">
   <header class="aviso-config-cabecera">
     <h1>Avisos</h1>
@@ -29,12 +29,11 @@
         <span class="aviso-config-contador" id="aviso-config-contador"></span>
       </section>
       <section class="aviso-nucleus aviso-config-bloque" aria-labelledby="aviso-config-programacion">
-        <h2 id="aviso-config-programacion"><i class="fa-solid fa-clock" aria-hidden="true"></i> Programación <small>Hora de Perú</small></h2>
+        <h2 id="aviso-config-programacion"><i class="fa-solid fa-clock" aria-hidden="true"></i> Programación</h2>
         <div class="aviso-config-fechas">
           <label>Inicio<input type="datetime-local" name="inicio" required value="{{ aviso.inicio }}"></label>
           <label>Vencimiento<input type="datetime-local" name="fin" required value="{{ aviso.fin }}"></label>
         </div>
-        <label class="aviso-config-canal"><input type="checkbox" name="mostrar_hora" {% if aviso.get('mostrar_hora', True) %}checked{% endif %}> Mostrar la hora de vencimiento</label>
         <fieldset>
           <legend>Canales</legend>
           <label class="aviso-config-canal"><input type="checkbox" name="movil" {% if aviso.movil %}checked{% endif %}> <i class="fa-solid fa-mobile-screen" aria-hidden="true"></i> Móvil</label>

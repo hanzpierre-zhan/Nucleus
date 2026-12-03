@@ -1,15 +1,14 @@
 {% set avisos_web = avisos_nucleus_vigentes('web') %}
 {% if avisos_web %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/avisos.css', v=4) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/avisos.css', v=5) }}">
 {% for aviso_web in avisos_web %}
 <aside class="aviso-nucleus aviso-nucleus-flotante" aria-label="Aviso de Nucleus" data-aviso="{{ aviso_web.version }}-{{ session['user_id'] }}"
        data-vence="{{ aviso_web.vence }}" hidden>
   <header>
     <strong>{{ aviso_web.titulo }}</strong>
-    <button type="button" data-cerrar-aviso aria-label="Cerrar aviso">×</button>
+    <button type="button" data-cerrar-aviso aria-label="Cerrar aviso"><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 4l12 12M16 4L4 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
   </header>
   <div class="aviso-nucleus-flotante-cuerpo">
-    <time datetime="{{ aviso_web.vence }}">{{ aviso_web.vence_texto }}</time>
     <p class="aviso-nucleus-mensaje">{{ aviso_web.mensaje | enlazar_aviso | safe }}</p>
   </div>
   <a class="aviso-nucleus-flotante-enlace" href="{{ url_for('auth.inicio') }}#aviso-inicio-{{ aviso_web.clave }}">Ver aviso en Inicio</a>

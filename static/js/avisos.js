@@ -4,20 +4,12 @@
     const campos = formulario.elements;
     const titulo = document.getElementById('aviso-previa-titulo');
     const mensaje = document.querySelector('[data-previa-mensaje]');
-    const fecha = document.querySelector('[data-previa-fecha]');
     const canal = document.getElementById('aviso-previa-canal');
     const contador = document.getElementById('aviso-config-contador');
     const estado = document.getElementById('aviso-config-estado');
     const ventana = document.getElementById('aviso-previa-dialogo');
     const cerrarPrevia = document.getElementById('aviso-previa-cerrar');
     const reabrir = document.getElementById('aviso-previa-reabrir');
-    const formatear = new Intl.DateTimeFormat('es-PE', {
-      timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric',
-      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-    });
-    const formatearFecha = new Intl.DateTimeFormat('es-PE', {
-      timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric',
-    });
     const actualizar = () => {
       const desde = new Date(campos.inicio.value + '-05:00');
       const hasta = new Date(campos.fin.value + '-05:00');
@@ -26,12 +18,6 @@
       titulo.textContent = campos.titulo.value.trim() || 'Título del aviso';
       mensaje.textContent = campos.mensaje.value.trim() || 'Escribe el mensaje para verlo aquí.';
       contador.textContent = campos.mensaje.value.length + ' / 2000';
-      fecha.hidden = !Number.isFinite(+hasta);
-      if (!fecha.hidden) {
-        fecha.dateTime = hasta.toISOString();
-        fecha.textContent = campos.mostrar_hora.checked
-          ? formatear.format(hasta) + ' h (Perú)' : formatearFecha.format(hasta);
-      }
       canal.hidden = campos.movil.checked;
       estado.textContent = !campos.activo.checked ? 'Desactivado'
         : !campos.movil.checked && !campos.web.checked ? 'Sin canales'

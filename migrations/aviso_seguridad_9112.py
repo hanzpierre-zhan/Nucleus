@@ -15,19 +15,12 @@ MENSAJE = ('✅👷🏼‍♂️ EL LUNES Y LA CULTURA DE SEGURIDAD 9112 👷�
            'https://forms.cloud.microsoft/r/484HJ1igiP\n\n'
            'Registro de Asistencia y Evaluación')
 AVISO = {'titulo': TITULO, 'mensaje': MENSAJE, 'inicio': '2026-11-30T00:00', 'fin': '2026-12-31T23:59',
-         'movil': True, 'web': True, 'activo': True, 'mostrar_hora': False}
+         'movil': True, 'web': True, 'activo': True}
 
 
 def aplicar():
     """Crea el aviso si todavía no existe. Devuelve True solo cuando lo creó."""
-    fila = TokenStore.query.filter_by(clave=CLAVE).first()
-    if fila:
-        # Ya publicado antes de existir la opción: se oculta la hora sin tocar el resto.
-        datos = json.loads(fila.valor or '{}')
-        if isinstance(datos, dict) and 'mostrar_hora' not in datos:
-            datos['mostrar_hora'] = False
-            fila.valor = json.dumps(datos, ensure_ascii=False)
-            db.session.commit()
+    if TokenStore.query.filter_by(clave=CLAVE).first():
         return False
     db.session.add(TokenStore(clave=CLAVE, valor=json.dumps(AVISO, ensure_ascii=False)))
     db.session.commit()

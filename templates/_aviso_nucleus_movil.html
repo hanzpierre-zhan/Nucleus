@@ -1,6 +1,6 @@
 {% if avisos_movil %}
 {% from '_aviso_nucleus_contenido.html' import contenido_aviso %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/avisos.css', v=4) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/avisos.css', v=5) }}">
 {% for aviso_movil in avisos_movil %}
 <dialog class="aviso-nucleus aviso-nucleus-modal" aria-labelledby="aviso-movil-titulo-{{ aviso_movil.clave }}"
         data-aviso="{{ aviso_movil.version }}-{{ session.get('form_login_at', session.get('user_id', '')) }}"

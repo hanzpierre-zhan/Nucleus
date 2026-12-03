@@ -36,9 +36,11 @@
 }
 .aviso-nucleus-flotante-cuerpo p { margin: 8px 0 0; }
 .aviso-nucleus-flotante button {
-  flex: none; width: 28px; height: 28px; border: 1px solid var(--ios-hairline, #cbd8e8); border-radius: 8px;
-  background: var(--ios-fill, #f1f5fa); color: inherit; cursor: pointer; font: inherit; padding: 0;
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border: 1px solid var(--ios-hairline, #cbd8e8); border-radius: 8px;
+  background: var(--ios-fill, #f1f5fa); color: inherit; cursor: pointer; font: inherit; line-height: 1; padding: 0;
 }
+.aviso-nucleus-flotante button svg { display: block; }
 .aviso-nucleus-flotante .aviso-nucleus-flotante-enlace {
   flex: none; display: block; margin: 8px 14px 14px; padding: 9px 12px; border-radius: 999px;
   text-align: center; background: #1d4ed8; color: #fff; font-weight: 700; text-decoration: none;

@@ -10,7 +10,6 @@
   <section class="aviso-nucleus aviso-nucleus-inicio" id="aviso-inicio-{{ aviso_inicio.clave }}" aria-labelledby="aviso-inicio-titulo-{{ aviso_inicio.clave }}" data-vence="{{ aviso_inicio.vence }}">
     <span>Novedades del equipo</span>
     <h2 id="aviso-inicio-titulo-{{ aviso_inicio.clave }}">{{ aviso_inicio.titulo }}</h2>
-    <time datetime="{{ aviso_inicio.vence }}">{{ aviso_inicio.vence_texto }}</time>
     <p class="aviso-nucleus-mensaje">{{ aviso_inicio.mensaje | enlazar_aviso | safe }}</p>
   </section>
   {% endfor %}</div>
