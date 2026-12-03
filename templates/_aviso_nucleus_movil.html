@@ -1,0 +1,12 @@
+{% if aviso_movil %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/avisos.css', v=1) }}">
+<dialog class="aviso-nucleus aviso-nucleus-modal" aria-labelledby="aviso-movil-titulo"
+        data-aviso="{{ aviso_movil.version }}-{{ session.get('form_login_at', session.get('user_id', '')) }}"
+        data-vence="{{ aviso_movil.vence }}">
+  <h2 id="aviso-movil-titulo">{{ aviso_movil.titulo }}</h2>
+  <time datetime="{{ aviso_movil.vence }}">{{ aviso_movil.vence_texto }}</time>
+  <p class="aviso-nucleus-mensaje">{{ aviso_movil.mensaje }}</p>
+  <form method="dialog"><button class="aviso-nucleus-primario" autofocus>Cerrar y entrar</button></form>
+</dialog>
+<script src="{{ url_for('static', filename='js/avisos.js', v=2) }}" defer></script>
+{% endif %}

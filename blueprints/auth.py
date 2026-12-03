@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import os, io, re, json, time, glob, zipfile, gzip, mimetypes, tempfile
+import secrets
 BASE_DIR = os.path.abspath(os.path.dirname(os.path.dirname(__file__)))
 from datetime import datetime, timedelta
 from collections import Counter
@@ -103,6 +104,36 @@ def inicio():
     return render_template('inicio.html', frases=frases, cumpleanos=cumpleanos,
                            mes=meses[hoy.month - 1], dia_actual=hoy.day, hoy_mmdd=hoy.strftime('%m/%d'),
                            proyectos_list=get_menu_proyectos(session['user_id'], session.get('rol')))
+
+
+@bp.route('/configuracion/avisos', methods=['GET', 'POST'])
+@login_required
+def avisos_configuracion():
+    from services import avisos
+
+    if str(session.get('rol') or '').lower() not in ('zeno', 'suport'):
+        abort(403)
+    csrf = session.setdefault('aviso_nucleus_csrf', secrets.token_urlsafe(32))
+    fila = avisos.registro()
+    error = ''
+    aviso = avisos.configuracion(fila)
+    if request.method == 'POST':
+        if not secrets.compare_digest(request.form.get('csrf', ''), csrf):
+            abort(400)
+        try:
+            aviso = avisos.validar(request.form)
+        except ValueError as exc:
+            error = str(exc)
+            aviso = {**request.form.to_dict(), **{k: k in request.form for k in ('movil', 'web', 'activo')}}
+        else:
+            if fila is None:
+                fila = TokenStore(clave=avisos.CLAVE)
+                db.session.add(fila)
+            fila.valor = json.dumps(aviso, ensure_ascii=False)
+            db.session.commit()
+            return redirect(url_for('auth.avisos_configuracion', guardado=1))
+    return render_template('avisos_configuracion.html', aviso=aviso, csrf=csrf, error=error,
+                           proyectos_list=get_menu_proyectos(session['user_id'], session.get('rol'))), 400 if error else 200
 
 
 @bp.route('/login', methods=['GET', 'POST'])

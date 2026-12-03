@@ -258,7 +258,7 @@ def pagina():
     pestanas_vista = (('cotizaciones', 'Cotizaciones', 'fa-file-invoice', '#2563eb'), *PESTANAS[2:])
     return render_template('cot_new.html', pestanas=pestanas_vista, proyecto_id=modulo.id, tipos_concepto=list(CATALOGO),
                            subtipos_concepto=CATALOGO,
-                           solicitantes=solicitantes(), solicitante_actual=session.get('username') or '',
+                           solicitantes=solicitantes(),
                            nombres_cliente=NOMBRES_CLIENTE, supervisores=SUPERVISORES, supervisores_cliente=SUPERVISORES_CLIENTE,
                            proyectos_flm=PROYECTOS_FLM,
                            proyecto_inicial='FLM - PEXT' if alcance and alcance['familias'] == {'PEXT'} else '',

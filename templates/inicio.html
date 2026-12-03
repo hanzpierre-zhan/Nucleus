@@ -4,6 +4,15 @@
 <link rel="stylesheet" href="/static/css/inicio.css?v=7">
 <section class="inicio-panel">
   <h1>Bienvenido a Nucleus</h1>
+  {% set aviso_inicio = aviso_nucleus_vigente('web') if aviso_nucleus_vigente is defined else none %}
+  {% if aviso_inicio %}
+  <section class="aviso-nucleus aviso-nucleus-inicio" id="aviso-inicio" aria-labelledby="aviso-inicio-titulo" data-vence="{{ aviso_inicio.vence }}">
+    <span>Novedades del equipo</span>
+    <h2 id="aviso-inicio-titulo">{{ aviso_inicio.titulo }}</h2>
+    <time datetime="{{ aviso_inicio.vence }}">{{ aviso_inicio.vence_texto }}</time>
+    <p class="aviso-nucleus-mensaje">{{ aviso_inicio.mensaje }}</p>
+  </section>
+  {% endif %}
   {# Frase del día: foto del autor en blanco y negro (de Wikipedia) y la frase grande. #}
   <section class="inicio-banner" aria-label="Frase del día">
     <div class="inicio-foto" aria-hidden="true"><span id="inicio-iniciales"></span><img id="inicio-foto" alt="" hidden></div>
@@ -41,10 +50,10 @@
       <a class="inicio-ver-todos" href="{{ url_for('auth.cumpleanos') }}"><i class="fa-solid fa-cake-candles" aria-hidden="true"></i> Ver todos los cumpleaños <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
     </section>
   </div>
-  <section class="inicio-tarjeta inicio-novedades">
+  {% if not aviso_inicio %}<section class="inicio-tarjeta inicio-novedades">
     <h2>📣 Novedades del equipo</h2>
     <p>Todavía no hay publicaciones. Aquí encontrarás los comunicados, guías y nuevos procesos.</p>
-  </section>
+  </section>{% endif %}
 </section>
 <script type="application/json" id="inicio-frases">{{ frases|tojson }}</script>
 <script src="/static/js/inicio.js?v=3" defer></script>

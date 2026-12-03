@@ -344,10 +344,26 @@ body.dark-mode .cn-sla-rojo { color: #fca5a5; } body.dark-mode .cn-sla-ok { colo
 .vn-estado-cesado { color: #991b1b; background: #fee2e2; }
 .vn-gestion .cc-tabla .vn-fila-usuario { padding-block: 6px; }
 /* Personal cesado: fondo rojo suave y barra a la izquierda. */
-.cc-tabla .cc-fila-solicitud.vn-fila-cesada { background: #fef2f2; box-shadow: inset 4px 0 0 #f87171; }
-.cc-tabla .cc-fila-solicitud.vn-fila-cesada:hover { background: #fee2e2; }
-body.dark-mode .cc-tabla .cc-fila-solicitud.vn-fila-cesada { background: rgba(248, 113, 113, .10); }
-body.dark-mode .cc-tabla .cc-fila-solicitud.vn-fila-cesada:hover { background: rgba(248, 113, 113, .16); }
+.cc-tabla .cc-fila-solicitud.vn-fila-cesada {
+  --vn-fondo-cesado: #fef2f2;
+  background: var(--vn-fondo-cesado);
+  box-shadow: inset 4px 0 0 #f87171;
+}
+.cc-tabla .cc-fila-solicitud.vn-fila-cesada:hover { --vn-fondo-cesado: #fee2e2; }
+body.dark-mode .cc-tabla .cc-fila-solicitud.vn-fila-cesada {
+  --vn-fondo-cesado: color-mix(in srgb, #f87171 10%, var(--ios-card-bg, #222));
+}
+body.dark-mode .cc-tabla .cc-fila-solicitud.vn-fila-cesada:hover {
+  --vn-fondo-cesado: color-mix(in srgb, #f87171 16%, var(--ios-card-bg, #222));
+}
+.cc-tabla .vn-fila-cesada > :is(.cc-seleccion, .cc-col-acciones) {
+  background: var(--vn-fondo-cesado);
+  box-shadow: -16px 0 var(--vn-fondo-cesado);
+}
+.cc-tabla .vn-fila-cesada > .cc-seleccion + .cc-col-acciones { box-shadow: -12px 0 var(--vn-fondo-cesado); }
+.cc-tabla .vn-fila-cesada > :first-child:is(.cc-seleccion, .cc-col-acciones) {
+  box-shadow: -12px 0 var(--vn-fondo-cesado), -16px 0 #f87171;
+}
 .vn-usuario-texto {
   display: block;
   min-width: 0;

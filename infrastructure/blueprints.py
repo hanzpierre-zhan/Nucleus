@@ -61,7 +61,8 @@ def _register_blueprints(app):
     @app.context_processor
     def formularios_piloto_contexto():
         from blueprints.formularios_prueba import habilitado
-        return {'form_pruebas_habilitado': habilitado()}
+        from services.avisos import vigente
+        return {'form_pruebas_habilitado': habilitado(), 'aviso_nucleus_vigente': vigente}
 
     @app.context_processor
     def identidades():

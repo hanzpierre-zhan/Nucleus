@@ -16,6 +16,51 @@ def browser_page(auth_client,p,servidor):
     page=context.new_page();page.goto(servidor+'/',wait_until='networkidle');return browser,page
 
 
+def test_aviso_movil_y_flotante_web(app, auth_client, servidor, monkeypatch):
+    from datetime import datetime, timedelta
+    from services import avisos
+
+    ahora = datetime.now(avisos.LIMA)
+    monkeypatch.setattr(avisos, 'PREDETERMINADO', {
+        **avisos.PREDETERMINADO, 'inicio': (ahora - timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M'),
+        'fin': (ahora + timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M'),
+    })
+    monkeypatch.setitem(app.config, 'FORM_PRUEBAS_ENABLED', True)
+    movil = app.test_client()
+    with movil.session_transaction() as sesion:
+        sesion.update(form_documento='00000001', form_personal_id=1, form_login_at=ahora.timestamp())
+    with pw.sync_playwright() as p:
+        try:
+            navegador = p.chromium.launch()
+        except pw.Error:
+            navegador = p.chromium.launch(channel='chrome')
+        try:
+            for cliente, ruta, es_movil in ((movil, '/form-pruebas/', True), (auth_client, '/inicio', False)):
+                contexto = navegador.new_context(viewport={'width': 390 if es_movil else 1280, 'height': 850})
+                contexto.add_cookies([{'name': 'session', 'value': cliente.get_cookie('session').value, 'url': servidor}])
+                pagina = contexto.new_page()
+                pagina.route('**/form-pruebas/datos', lambda r: r.fulfill(json={}))
+                pagina.route('**/api/perfil-personal', lambda r: r.fulfill(
+                    json={'perfil': {'fecha_nacimiento': '1990-02-01'}, 'cumpleanos': []}))
+                pagina.goto(servidor + ruta, wait_until='domcontentloaded')
+                if es_movil:
+                    aviso = pagina.get_by_role('dialog', name='Cierre de rendiciones')
+                    pw.expect(aviso).to_be_visible()
+                    aviso.get_by_role('button', name='Cerrar y entrar').click()
+                    pw.expect(aviso).to_be_hidden()
+                    pagina.reload(wait_until='domcontentloaded')
+                    pw.expect(aviso).to_be_hidden()
+                else:
+                    flotante = pagina.locator('.aviso-nucleus-flotante')
+                    pw.expect(flotante).to_be_visible()
+                    flotante.get_by_role('button', name='Cerrar aviso').click()
+                    pw.expect(flotante).to_be_hidden()
+                    pw.expect(pagina.locator('#aviso-inicio')).to_be_visible()
+                contexto.close()
+        finally:
+            navegador.close()
+
+
 def test_cotizaciones_reune_borradores_y_aprobaciones(auth_client, servidor):
     filas = [
         {'id': 901, 'key': 'QA-BORRADOR', 'pestanas': ['registro', 'pendientes'], 'items': [], 'monto': '0',
@@ -55,6 +100,7 @@ def test_cotizaciones_reune_borradores_y_aprobaciones(auth_client, servidor):
             pendientes.click()
             pw.expect(cliente).to_be_visible()
             pagina.get_by_role('button', name='Nuevo registro').click()
+            pw.expect(pagina.get_by_label('Solicitante', exact=True)).to_have_value('')
             pw.expect(pagina.get_by_role('button', name='Guardar borrador')).to_be_visible()
             pw.expect(pagina.get_by_role('button', name='Continuar a ítems')).to_be_visible()
             solicitudes = [
@@ -266,7 +312,8 @@ def test_material_y_dataper_formularios(auth_client, servidor):
                 respuesta = route.fetch()
                 datos = respuesta.json()
                 datos['filas'].insert(0, {'id': 12345, 'key': '99999999', 'pestana': 'CLARO',
-                    'datos': {'DOCUMENTO': '99999999', 'TECNICO': 'Persona de prueba', 'PROYECTO': 'FLM - CLARO'}})
+                    'datos': {'DOCUMENTO': '99999999', 'TECNICO': 'Persona de prueba', 'PROYECTO': 'FLM - CLARO',
+                              'ESTADO': 'CESADO'}})
                 route.fulfill(response=respuesta, json=datos)
 
             page.route('**/api/vista/dataper/lista', cargar_personal)
@@ -291,6 +338,13 @@ def test_material_y_dataper_formularios(auth_client, servidor):
                     assert dialogo.evaluate('(e) => e.scrollWidth <= e.clientWidth + 1')
                     dialogo.get_by_role('button', name='Cerrar', exact=True).click()
                     page.set_viewport_size({'width': 1280, 'height': 800})
+                    fila = page.locator('.vn-fila-cesada').filter(has_text='99999999')
+                    pw.expect(fila).to_be_visible()
+                    for oscuro in (False, True):
+                        page.evaluate('(oscuro) => document.body.classList.toggle("dark-mode", oscuro)', oscuro)
+                        colores = fila.evaluate('''fila => [fila, ...fila.querySelectorAll('.cc-seleccion, .cc-col-acciones')]
+                            .map(celda => getComputedStyle(celda).backgroundColor)''')
+                        assert len(colores) == 3 and len(set(colores)) == 1
                     page.get_by_role('button', name='Ver y editar', exact=True).first.click()
                     pw.expect(dialogo.get_by_role('heading', name='Identificación', exact=True)).to_be_visible()
                     pw.expect(dialogo.locator('[data-campo="DOCUMENTO"]')).to_have_value('99999999')

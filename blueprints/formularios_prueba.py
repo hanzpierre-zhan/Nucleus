@@ -165,6 +165,8 @@ def tecnico(fn):
 
 @bp.get('/')
 def inicio():
+    from services.avisos import vigente
+
     csrf()
     qr_abastecimiento = False
     mostrar_abastecimiento = current_app.config.get('ABASTECIMIENTO_MOBILE_ENABLED', False)
@@ -174,6 +176,7 @@ def inicio():
             tecnico_id=session['form_personal_id'], estado='llenado').first() is not None
     return render_template('form_pruebas.html', autenticado=bool(session.get('form_documento')),
                            debe_cambiar=bool(session.get('form_debe_cambiar')),
+                           aviso_movil=vigente('movil') if session.get('form_documento') and not session.get('form_debe_cambiar') else None,
                            qr_abastecimiento=qr_abastecimiento,
                            mostrar_abastecimiento=mostrar_abastecimiento,
                            catalogo_gastos=CATALOGO_GASTOS,

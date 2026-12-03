@@ -594,11 +594,9 @@
     const lGasto = el('label', 'cc-pendiente-campo'); lGasto.append(el('span', null, 'Tipo de gasto'), gasto); der.append(lGasto);
     const concepto = camposConcepto(der);
     const solicitante = el('select');
+    solicitante.setAttribute('aria-label', 'Solicitante');
     solicitante.add(new Option('Selecciona el solicitante', ''));
     (CN_CFG.solicitantes || []).forEach(([valor, nombre]) => solicitante.add(new Option(nombre, valor)));
-    if ([...solicitante.options].some(opcion => opcion.value === CN_CFG.solicitante_actual)) {
-      solicitante.value = CN_CFG.solicitante_actual;
-    }
     campo(der, 'Solicitante', solicitante);
     const justificacion = campo(der, 'Justificación de la solicitud', Object.assign(el('textarea'), {rows: 4, maxLength: 500}));
     const error = el('p', 'cc-alerta'); error.hidden = true; der.append(error);

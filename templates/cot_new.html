@@ -101,7 +101,7 @@
     <small>Puede tardar unos segundos. No cierres la página.</small>
   </div>
 </div>
-<script id="cn-config" type="application/json">{{ {'tipos_concepto': tipos_concepto, 'subtipos_concepto': subtipos_concepto, 'proyectos': proyectos_flm, 'solicitantes': solicitantes | dictsort(by='value'), 'solicitante_actual': solicitante_actual, 'nombres_cliente': nombres_cliente, 'supervisores': supervisores, 'supervisores_cliente': supervisores_cliente} | tojson }}</script>
+<script id="cn-config" type="application/json">{{ {'tipos_concepto': tipos_concepto, 'subtipos_concepto': subtipos_concepto, 'proyectos': proyectos_flm, 'solicitantes': solicitantes | dictsort(by='value'), 'nombres_cliente': nombres_cliente, 'supervisores': supervisores, 'supervisores_cliente': supervisores_cliente} | tojson }}</script>
 <script id="cn-proyecto-inicial" type="application/json">{{ proyecto_inicial|tojson }}</script>
-<script src="/static/js/cot-new.js?v=86" defer></script>
+<script src="/static/js/cot-new.js?v=87" defer></script>
 {% endblock %}

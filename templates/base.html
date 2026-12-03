@@ -152,6 +152,9 @@
                 <a href="/salud" class="sidebar-link {% if request.path == '/salud' %}active{% endif %}" data-nav="/salud" title="Resources">
                     <i class="fa-solid fa-heart-pulse"></i> <span class="sidebar-link-text">Resources</span>
                 </a>
+                <a href="{{ url_for('auth.avisos_configuracion') }}" class="sidebar-link {% if request.endpoint == 'auth.avisos_configuracion' %}active{% endif %}" title="Avisos">
+                    <i class="fa-solid fa-bullhorn"></i> <span class="sidebar-link-text">Avisos</span>
+                </a>
                 {% endif %}
                 {% if _backup or _ve_combustible %}
                 <div class="sb-grupo" data-grupo="backup-config" data-cerrado="1">
@@ -452,6 +455,7 @@
     </script>
     {% include 'cookie_banner.html' %}
     {% if session.get('user_id') %}
+    {% if aviso_nucleus_vigente is defined %}{% include '_aviso_nucleus_web.html' %}{% endif %}
     <link rel="stylesheet" href="/static/css/perfil-personal.css?v=4">
     <script src="/static/js/perfil-personal.js?v=6" defer></script>
     {% endif %}

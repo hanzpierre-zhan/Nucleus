@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block title %}Avisos · Nucleus{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/avisos.css', v=1) }}">
+<section class="aviso-config">
+  <h1>Avisos</h1>
+  {% if request.args.get('guardado') %}<p role="status">Aviso guardado.</p>{% endif %}
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  <form method="post" class="aviso-nucleus aviso-config-form" id="aviso-config-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Título<input name="titulo" maxlength="100" required value="{{ aviso.titulo }}"></label>
+    <label>Mensaje<textarea name="mensaje" maxlength="2000" rows="6" required>{{ aviso.mensaje }}</textarea></label>
+    <div class="aviso-config-fechas">
+      <label>Inicio · hora de Perú<input type="datetime-local" name="inicio" required value="{{ aviso.inicio }}"></label>
+      <label>Vencimiento · hora de Perú<input type="datetime-local" name="fin" required value="{{ aviso.fin }}"></label>
+    </div>
+    <fieldset>
+      <legend>Canales</legend>
+      <label><input type="checkbox" name="movil" {% if aviso.movil %}checked{% endif %}> Móvil</label>
+      <label><input type="checkbox" name="web" {% if aviso.web %}checked{% endif %}> Web</label>
+    </fieldset>
+    <label><input type="checkbox" name="activo" {% if aviso.activo %}checked{% endif %}> Habilitar aviso en el período indicado</label>
+    <details class="aviso-config-previa">
+      <summary>Vista previa del aviso</summary>
+      <h2 data-previa-titulo>{{ aviso.titulo }}</h2>
+      <p class="aviso-nucleus-mensaje" data-previa-mensaje>{{ aviso.mensaje }}</p>
+    </details>
+    <button class="aviso-nucleus-primario" type="submit">Guardar aviso</button>
+  </form>
+</section>
+<script src="{{ url_for('static', filename='js/avisos.js', v=2) }}" defer></script>
+{% endblock %}
