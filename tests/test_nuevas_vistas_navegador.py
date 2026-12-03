@@ -16,6 +16,43 @@ def browser_page(auth_client,p,servidor):
     page=context.new_page();page.goto(servidor+'/',wait_until='networkidle');return browser,page
 
 
+def test_cotizaciones_reune_borradores_y_aprobaciones(auth_client, servidor):
+    filas = [
+        {'id': 901, 'key': 'QA-BORRADOR', 'pestanas': ['registro'], 'items': [], 'monto': '0',
+         'ESTADO COTIZACION': 'Pdt. Cotización'},
+        {'id': 902, 'key': 'QA-CLIENTE', 'pestanas': ['cliente'], 'items': [], 'monto': '100',
+         'ESTADO COTIZACION': 'En Aprobación', 'GENERADA': '1'},
+    ]
+    with pw.sync_playwright() as p:
+        try:
+            navegador = p.chromium.launch()
+        except pw.Error:
+            navegador = p.chromium.launch(channel='chrome')
+        try:
+            contexto = navegador.new_context(viewport={'width': 1400, 'height': 900})
+            cookie = auth_client.get_cookie('session')
+            contexto.add_cookies([{'name': 'session', 'value': cookie.value, 'url': servidor}])
+            pagina = contexto.new_page()
+            pagina.route('**/api/perfil-personal', lambda ruta: ruta.fulfill(
+                json={'perfil': {'fecha_nacimiento': '1990-02-01'}, 'cumpleanos': []}))
+            pagina.route('**/api/cot-new/lista', lambda ruta: ruta.fulfill(json={'cotizaciones': filas}))
+            pagina.goto(servidor + '/cot-new/', wait_until='domcontentloaded')
+            borrador = pagina.get_by_role('link', name='QA-BORRADOR')
+            cliente = pagina.get_by_role('link', name='QA-CLIENTE')
+            pw.expect(borrador).to_be_visible()
+            pw.expect(cliente).to_be_visible()
+            pw.expect(pagina.locator('#cn-etapas')).to_have_count(0)
+            pw.expect(pagina.get_by_role('button', name='Devolver a borrador')).to_have_count(0)
+            fila_cliente = cliente.locator('xpath=ancestor::*[contains(@class,"cc-fila")][1]')
+            for titulo in ('Registrar aprobación del cliente', 'Anular'):
+                pw.expect(fila_cliente.get_by_role('button', name=titulo)).to_be_visible()
+            pagina.get_by_role('button', name='Nuevo registro').click()
+            pw.expect(pagina.get_by_role('button', name='Guardar borrador')).to_be_visible()
+            pw.expect(pagina.get_by_role('button', name='Continuar a ítems')).to_be_visible()
+        finally:
+            navegador.close()
+
+
 def test_abastecimiento_prueba_abre_como_celular(auth_client, servidor):
     with pw.sync_playwright() as p:
         opciones_camara = ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']

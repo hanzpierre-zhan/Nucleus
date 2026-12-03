@@ -3,7 +3,7 @@
 {% block content %}
 {# Mismo diseño que Caja Chica: reutiliza su hoja de estilos y sus clases cc-*. #}
 <link rel="stylesheet" href="/static/css/caja-chica.css?v=115">
-<link rel="stylesheet" href="/static/css/cot-new.css?v=47">
+<link rel="stylesheet" href="/static/css/cot-new.css?v=49">
 <section class="cc-gestion cn-gestion" aria-label="Cotizaciones" data-gestionar="{{ 'si' if puede_gestionar else 'no' }}"
          data-proyecto="{{ proyecto_id }}" data-eliminar="{{ 'si' if puede_eliminar else 'no' }}" data-admin-campos="{{ 'si' if puede_admin_campos else 'no' }}"
          data-admin-sustento="{{ 'si' if puede_reabrir_sustento else 'no' }}">
@@ -26,8 +26,8 @@
       <div id="cn-cliente-menu" class="cc-proyecto-menu" role="listbox" aria-label="Clientes" hidden></div>
     </nav>
     {% if puede_gestionar %}
-    <button type="button" id="cn-nueva" class="cn-redondo cn-verde" title="Nueva cotización" aria-label="Nueva cotización">
-      <i class="fa-solid fa-plus" aria-hidden="true"></i>
+    <button type="button" id="cn-nueva" class="cn-nuevo-registro">
+      <i class="fa-solid fa-plus" aria-hidden="true"></i> Nuevo registro
     </button>
     {% endif %}
     {% if puede_eliminar %}
@@ -99,5 +99,5 @@
 </div>
 <script id="cn-config" type="application/json">{{ {'tipos_concepto': tipos_concepto, 'subtipos_concepto': subtipos_concepto, 'proyectos': proyectos_flm, 'solicitantes': solicitantes | dictsort(by='value'), 'solicitante_actual': solicitante_actual, 'nombres_cliente': nombres_cliente, 'supervisores': supervisores, 'supervisores_cliente': supervisores_cliente} | tojson }}</script>
 <script id="cn-proyecto-inicial" type="application/json">{{ proyecto_inicial|tojson }}</script>
-<script src="/static/js/cot-new.js?v=83" defer></script>
+<script src="/static/js/cot-new.js?v=85" defer></script>
 {% endblock %}

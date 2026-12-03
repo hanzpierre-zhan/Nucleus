@@ -33,9 +33,13 @@
   let usuarios = {};
   // Muestra el nombre completo del usuario de Nucleus (rhuaman → Ricardo Huaman).
   const nombreDe = u => usuarios[String(u || '').trim().toLowerCase()] || u;
-  let cotizaciones = [], tab = 'registro', cliente = '', orden = null, filtros = {}, busquedas = {};
+  const TAB_COTIZACIONES = 'cotizaciones';
+  const etapasCotizacion = ['registro', 'cliente'];
+  let cotizaciones = [], tab = TAB_COTIZACIONES, cliente = '', orden = null, filtros = {}, busquedas = {};
   try { tab = localStorage.getItem('cn-tab') || tab; } catch (_) {}
-  if (!document.querySelector('.cn-tab[data-tab="' + tab + '"]')) tab = 'registro';
+  if (!Object.hasOwn(NOMBRE_TAB, tab)) tab = TAB_COTIZACIONES;
+  const enPestana = (c, pestana) => pestana === TAB_COTIZACIONES
+    ? etapasCotizacion.includes(c.pestanas[0]) : c.pestanas.includes(pestana);
 
   // Fecha guardada como '2026-11-07 15:57' o '07/11/2026': se ordena por su valor real.
   function fechaValor(t) {
@@ -127,7 +131,7 @@
                    }},
     provision: {titulo: 'Provisión', ancho: 'minmax(110px, .7fr)', num: true, tabs: T_PROVEEDOR, texto: c => c.PROVISION ? dinero(c.PROVISION) : '—', orden: c => Number(c.PROVISION) || 0,
                 celda: c => c.PROVISION ? el('strong', 'cc-num cn-provision-texto', dinero(c.PROVISION)) : el('span', null, '—')},
-    estado: {titulo: 'Estado', ancho: 'minmax(130px, .9fr)', tabs: ['pendientes'], texto: c => estadoTexto(c),
+    estado: {titulo: 'Estado', ancho: 'minmax(130px, .9fr)', tabs: ['pendientes', ...etapasCotizacion], texto: c => estadoTexto(c),
              celda: c => el('span', 'cc-chip ' + (COLOR_ESTADO[c.pestanas[0]] || ''), estadoTexto(c))},
     falta: {titulo: 'Qué falta', ancho: 'minmax(110px, .7fr)', tabs: ['pendientes'], texto: c => faltaWoSite(c) || '—', celda: c => chipTexto(faltaWoSite(c), 'cn-p-pendiente')},
     fechaAnulacion: fecha('Fecha de anulación', 'FECHA CANCELACION', ['cancelado']),
@@ -190,7 +194,9 @@
   };
   // Orden general (se puede arrastrar); cada pestaña muestra solo las suyas.
   let columnas = Object.keys(COLUMNAS);
-  const columnasTab = () => columnas.filter(id => COLUMNAS[id].tabs.includes(tab));
+  const columnaVisible = id => COLUMNAS[id]?.tabs.some(t => tab === TAB_COTIZACIONES
+    ? etapasCotizacion.includes(t) : t === tab);
+  const columnasTab = () => columnas.filter(columnaVisible);
   function estadoTexto(c) {
     if (c._PAGO_PENDIENTE && c.pestanas.some(p => ['cajachica', 'proveedor'].includes(p))) return 'Por pagar';
     return c.pestanas[0] === 'sustentar' ? 'En operaciones' : (c['ESTADO COTIZACION'] || 'Pdt. Cotización');
@@ -297,11 +303,11 @@
   const delCliente = () => cotizaciones.filter(c => !cliente || c.familia === cliente);
   function base(excepto) {
     const texto = plano($('cc-buscar').value.trim());
-    const filas = delCliente().filter(c => c.pestanas.includes(tab)
+    const filas = delCliente().filter(c => enPestana(c, tab)
       && (!texto || plano([c['N° COTIZACION'], c.key, c['NOMBRE SITE'], c['NUMERO WO'], c.MOTIVO, c.SUPERVISOR].join(' ')).includes(texto))
-      && Object.entries(filtros).every(([id, vals]) => id === excepto || !COLUMNAS[id]?.tabs.includes(tab) || vals.includes(COLUMNAS[id].texto(c)))
-      && Object.entries(busquedas).every(([id, t]) => !COLUMNAS[id]?.tabs.includes(tab) || plano(COLUMNAS[id].texto(c)).includes(plano(t.trim()))));
-    const col = orden && COLUMNAS[orden.col]?.tabs.includes(tab) ? COLUMNAS[orden.col] : null;
+      && Object.entries(filtros).every(([id, vals]) => id === excepto || !columnaVisible(id) || vals.includes(COLUMNAS[id].texto(c)))
+      && Object.entries(busquedas).every(([id, t]) => !columnaVisible(id) || plano(COLUMNAS[id].texto(c)).includes(plano(t.trim()))));
+    const col = orden && columnaVisible(orden.col) ? COLUMNAS[orden.col] : null;
     filas.sort(col ? (a, b) => (col.orden ? col.orden(a) - col.orden(b)
       : String(col.texto(a)).localeCompare(String(col.texto(b)), 'es', {numeric: true, sensitivity: 'base'})) * orden.dir || b.id - a.id
       : (a, b) => fechaValor(b.FECHA) - fechaValor(a.FECHA) || b.id - a.id);
@@ -593,7 +599,6 @@
     }
     campo(der, 'Solicitante', solicitante);
     const justificacion = campo(der, 'Justificación de la solicitud', Object.assign(el('textarea'), {rows: 4, maxLength: 500}));
-    der.append(el('p', 'cc-nota', 'Explica brevemente qué se necesita cotizar. Al enviar queda en Registro como "Pdt. Cotización".'));
     const error = el('p', 'cc-alerta'); error.hidden = true; der.append(error);
 
     let siteElegido = null, buscaSite = 0;
@@ -637,8 +642,12 @@
       sitesWo = (await r.json().catch(() => ({}))).wos || [];
       selWo.input.focus();
     }
-    acciones.prepend(botonRedondo(['Enviar registro', 'cn-verde', 'fa-paper-plane', async () => {
+    const guardarBorrador = el('button', 'cn-nuevo-registro', 'Guardar borrador');
+    const continuarItems = el('button', 'cn-nuevo-registro', 'Continuar a ítems');
+    guardarBorrador.type = continuarItems.type = 'button';
+    const guardarRegistro = async continuar => {
       error.hidden = true;
+      guardarBorrador.disabled = continuarItems.disabled = true;
       try {
         const wos = selWo.valores();
         if (!proyecto.value) throw Error('Elige el proyecto.');
@@ -660,11 +669,25 @@
         const r = await fetch('/api/cot-new/agregar', {method: 'POST', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({key: '', data: datos, numeracion_modo: 'automatico'})});
         const j = await r.json().catch(() => ({}));
-        if (!r.ok || j.error) throw Error(j.error || 'No se pudo enviar el registro.');
-        dialogo.close(); await cargar();
-        avisar('Registro ' + j.key + ' enviado: quedó en Registro como Pdt. Cotización.');
+        if (!r.ok || j.error) throw Error(j.error || 'No se pudo guardar el borrador.');
+        seleccionarPestana(TAB_COTIZACIONES);
+        if (continuar) {
+          editorCotizacion({...datos, key: j.key, 'N° COTIZACION': j.key, familia, pestanas: ['registro'], items: [],
+            concepto_tipo: clasificacion['TIPO DE CONCEPTO'], concepto_subtipo: clasificacion['SUBTIPO DE CONCEPTO']});
+          await cargar();
+        } else {
+          dialogo.close();
+          await cargar();
+          avisar('Borrador ' + j.key + ' guardado.');
+        }
       } catch (e) { error.textContent = e.message; error.hidden = false; }
-    }], 'cn-grande'));
+      finally { guardarBorrador.disabled = continuarItems.disabled = false; }
+    };
+    guardarBorrador.addEventListener('click', () => guardarRegistro(false));
+    continuarItems.addEventListener('click', () => guardarRegistro(true));
+    const pie = el('div', 'cn-registro-pie');
+    pie.append(guardarBorrador, continuarItems);
+    der.append(pie);
     // Las listas de sugerencias se cierran al hacer clic fuera de su buscador.
     izq.addEventListener('click', e => {
       if (!envSite.contains(e.target)) listaSites.hidden = true;
@@ -791,10 +814,10 @@
     derecha.append(cabeza, envoltura, agregar, resumen, pie, condiciones, error);
     recalcular();
 
-    async function guardar() {
+    async function guardar(requiereItems = true) {
       const leidos = [...cuerpo.children].map(tr => tr.leer().item).filter(i => i.texto || num(i.valor_unitario));
       if (leidos.some(i => !i.texto || !(num(i.valor_unitario) > 0) || !(num(i.cantidad) > 0))) throw Error('Cada ítem necesita descripción, cantidad y valor unitario.');
-      if (!leidos.length) throw Error('Agrega al menos un ítem.');
+      if (!leidos.length && requiereItems) throw Error('Agrega al menos un ítem.');
       if (!motivo.value.trim()) throw Error('Escribe el motivo.');
       const s = leidos.reduce((a, i) => a + num(i.valor_total), 0);
       const r = await fetch('/api/cot-new/guardar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key,
@@ -806,14 +829,14 @@
       if (!r.ok || j.error || j.success === false) throw Error(j.error || 'No se pudo guardar la cotización.');
       return s;
     }
-    const guardarSolo = async () => { await guardar(); await cargar(); avisar('Cotización guardada.'); };
-    const enCliente = tab === 'cliente';
+    const guardarSolo = async () => { await guardar(c.pestanas[0] === 'cliente'); await cargar(); avisar('Cotización guardada.'); };
+    const enCliente = c.pestanas[0] === 'cliente';
     const generar = async () => {
       const s = await guardar();
-      const ok = await (window.nucleusConfirm ? window.nucleusConfirm('Se descargará el PDF de ' + (c['N° COTIZACION'] || c.key) + ' por ' + dinero(s) + (enCliente ? ' con los cambios; sigue en Cliente para enviarla al cliente.' : ' y pasará a Cliente.'),
+      const ok = await (window.nucleusConfirm ? window.nucleusConfirm('Se descargará el PDF de ' + (c['N° COTIZACION'] || c.key) + ' por ' + dinero(s) + (enCliente ? ' con los cambios. Seguirá en aprobación.' : ' y quedará en aprobación.'),
         'Generar cotización', {okText: 'Generar', circular: true}) : confirm('¿Generar la cotización?'));
       if (!ok) { await cargar(); return; }
-      await generarClave(c.key); dialogo.close(); await cargar();
+      await generarClave(c.key); dialogo.close(); seleccionarPestana(TAB_COTIZACIONES); await cargar();
     };
     // Plantilla de ítems en Excel: se descarga, se llena y se carga aquí mismo (reemplaza los ítems del editor).
     const bajarPlantilla = async () => {
@@ -841,8 +864,8 @@
     ventana((c['N° COTIZACION'] || c.key) + ' · ' + (CLIENTES[c.familia] || c.CLIENTE || ''), izquierda, derecha, [
       ['Descargar plantilla de ítems (Excel)', 'cn-azul', 'fa-file-excel', conErrorEn(error, bajarPlantilla)],
       ['Cargar ítems desde Excel', 'cn-morado', 'fa-file-import', () => archivoItems.click()],
-      ['Guardar', 'cn-neutro', 'fa-floppy-disk', conErrorEn(error, guardarSolo)],
-      [enCliente ? 'Guardar y volver a generar el PDF' : 'Generar: PDF y pasa a Cliente', 'cn-verde', 'fa-paper-plane', conErrorEn(error, generar)]]);
+      [enCliente ? 'Guardar cambios' : 'Guardar borrador', 'cn-neutro', 'fa-floppy-disk', conErrorEn(error, guardarSolo)],
+      [enCliente ? 'Guardar y volver a generar el PDF' : 'Generar cotización', 'cn-verde', 'fa-paper-plane', conErrorEn(error, generar)]]);
     $('cc-solicitud-contenido').firstChild.classList.add('cn-editor');
   }
   // ── Pago: foto del pago; la fecha y hora se graban solas. Sale de Caja chica (ya está en Operaciones); si es Tránsito, pasa a Tránsito ──
@@ -1481,7 +1504,7 @@
     }
   }
   function accionesDe(c) {
-    const p = tab;
+    const p = tab === TAB_COTIZACIONES ? c.pestanas[0] : tab;
     const lista = [['Descargar cotización (PDF)', 'cn-azul', 'fa-file-arrow-down', async () => {
       try {
         const r = await fetch('/api/cot-new/pdf', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key})});
@@ -1495,7 +1518,7 @@
       ['Generar cotización', 'cn-verde', 'fa-file-invoice-dollar', () => editorCotizacion(c)],
       ['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     else if (p === 'cliente') lista.push(['Editar cotización (antes de la aprobación del cliente)', 'cn-neutro', 'fa-pen', () => editorCotizacion(c)],
-      ['Aprobar (conformidad del cliente)', 'cn-verde', 'fa-check', () => aprobar(c)],
+      ['Registrar aprobación del cliente', 'cn-verde', 'fa-check', () => aprobar(c)],
       ['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     else if (p === 'sustentar') lista.push(['Ficha de sustento y pasar a Atendido', 'cn-azul', 'fa-screwdriver-wrench', () => operaciones(c)]);
     else if (p === 'atendido') lista.push(['Ficha de sustento (todo lo cargado)', 'cn-azul', 'fa-images', () => operaciones(c)],
@@ -1640,9 +1663,9 @@
   function pintar() {
     pintarCliente();
     document.querySelectorAll('.cn-tab').forEach(b => { b.classList.toggle('activa', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
-    document.querySelectorAll('[data-cuenta]').forEach(n => { n.textContent = delCliente().filter(c => c.pestanas.includes(n.dataset.cuenta)).length; });
+    document.querySelectorAll('[data-cuenta]').forEach(n => { n.textContent = delCliente().filter(c => enPestana(c, n.dataset.cuenta)).length; });
     document.querySelectorAll('[data-plata]').forEach(p => {
-      const suma = delCliente().filter(c => c.pestanas.includes(p.dataset.plata)).reduce((t, c) => t + Number(c.monto || 0), 0);
+      const suma = delCliente().filter(c => enPestana(c, p.dataset.plata)).reduce((t, c) => t + Number(c.monto || 0), 0);
       p.textContent = resumenPlata(suma); p.title = 'Total: ' + dinero(suma);
     });
     pintarEncabezado();
@@ -1768,10 +1791,13 @@
   });
 
   document.querySelectorAll('.cn-tab').forEach(b => b.addEventListener('click', () => {
-    tab = b.dataset.tab; filtros = {}; busquedas = {};
-    try { localStorage.setItem('cn-tab', tab); } catch (_) {}
+    seleccionarPestana(b.dataset.tab);
     pintar();
   }));
+  function seleccionarPestana(valor) {
+    tab = valor; filtros = {}; busquedas = {};
+    try { localStorage.setItem('cn-tab', tab); } catch (_) {}
+  }
   $('cc-buscar').addEventListener('input', pintar);
   $('cn-nueva')?.addEventListener('click', nuevoRegistro);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('cn-filtro').hidden = true; cerrarMenu(); cerrarExportar(); cerrarCliente(); } });

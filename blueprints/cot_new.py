@@ -257,7 +257,8 @@ def pagina():
     from services.cotizacion_solicitantes import solicitantes
     alcance = contexto()
     rol = str(session.get('rol') or '').strip().lower()
-    return render_template('cot_new.html', pestanas=PESTANAS, proyecto_id=modulo.id, tipos_concepto=list(CATALOGO),
+    pestanas_vista = (('cotizaciones', 'Cotizaciones', 'fa-file-invoice', '#2563eb'), *PESTANAS[2:])
+    return render_template('cot_new.html', pestanas=pestanas_vista, proyecto_id=modulo.id, tipos_concepto=list(CATALOGO),
                            subtipos_concepto=CATALOGO,
                            solicitantes=solicitantes(), solicitante_actual=session.get('username') or '',
                            nombres_cliente=NOMBRES_CLIENTE, supervisores=SUPERVISORES, supervisores_cliente=SUPERVISORES_CLIENTE,

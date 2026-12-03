@@ -1,5 +1,17 @@
 /* Cot_New: lo propio de Cotizaciones; el resto viene de caja-chica.css. */
 .cn-gestion .cc-tab { border-color: color-mix(in srgb, var(--cc-color) 55%, transparent); }
+.cn-gestion .cn-nuevo-registro {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
+  border-radius: 7px; border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  cursor: pointer; white-space: nowrap; background: #184784; color: #fff; border-color: #184784;
+}
+.cn-registro-pie { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+#cc-solicitud-dialogo .cn-registro-pie button {
+  padding: 7px 12px; border-radius: 7px; border: 1px solid var(--border, #64748b);
+  color: inherit; background: transparent; cursor: pointer;
+}
+#cc-solicitud-dialogo .cn-registro-pie button:last-child { background: #184784; border-color: #184784; color: white; }
+#cc-solicitud-dialogo .cn-registro-pie button:disabled { opacity: .55; cursor: wait; }
 
 /* Botones redondos (mismo diseño que Caja Chica) */
 .cn-gestion .cn-redondo, #cc-solicitud-dialogo .cn-redondo {
