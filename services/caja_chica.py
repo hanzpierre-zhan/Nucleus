@@ -992,7 +992,8 @@ def exportar_excel(solicitudes, dataper=None):
     hoja.append(['Código', 'Fecha solicitud', 'Proyecto', 'Site', 'N.º CM/PM/PLM', 'N.º cotización',
                  'Técnico', 'DNI', 'Supervisor', 'Registrado en Dataper', 'Departamento (Dataper)', 'Estado de solicitud', 'Concepto', 'Tipo de gasto', 'Justificación', 'Solicitado', 'Depositado',
                  'Fecha depósito', 'Gastado', 'Devuelto', 'Estado de rendición', 'Motivo de rechazo', 'Fecha rendición',
-                 'Tiempo de rendición', 'Plazo 24 h', 'RUC', 'Razón social', 'N.º boleta', 'Tiempo de respuesta', 'Año fiscal'])
+                 'Tiempo de rendición', 'Plazo 24 h', 'RUC', 'Razón social', 'N.º boleta', 'Tiempo de respuesta', 'Año fiscal',
+                 'Titular de la cuenta', 'Cuenta de depósito'])
     cero = Decimal('0')
     peru = lambda f: (f - timedelta(hours=5)).replace(second=0, microsecond=0) if f else None  # las fechas se guardan en UTC
     pendientes, resumen = [], []
@@ -1063,7 +1064,9 @@ def exportar_excel(solicitudes, dataper=None):
                     item.monto, por_item[item.id], peru(solicitud.depositado_en), gastado, devuelto,
                     estado_rendicion, item.motivo_rechazo or solicitud.motivo_rechazo or '', peru(rendicion), total, plazo,
                     *(' / '.join(dict.fromkeys(str(c.get(k) or '') for c in comps if c.get(k))) for k in ('ruc', 'razon_social', 'comprobante')),
-                    tiempo_respuesta, datos['anio_fiscal']]
+                    tiempo_respuesta, datos['anio_fiscal'],
+                    formulario.get('titular') or solicitud.tecnico,
+                    ' · '.join(x for x in (solicitud.banco, solicitud.cuenta) if x)]
             hoja.append([ILLEGAL_CHARACTERS_RE.sub('', v) if isinstance(v, str) else v for v in fila])
             for celda in hoja[hoja.max_row]:
                 if isinstance(celda.value, Decimal):

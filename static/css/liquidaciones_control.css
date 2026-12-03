@@ -1,0 +1,28 @@
+/* Liquidaciones · Vista Control (Excel): tabla ancha, solo lectura. */
+.lqc { display: flex; flex-direction: column; gap: 10px; min-height: 0; height: 100%; padding: 14px; }
+.lqc-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.lqc-volver { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ios-secondary); text-decoration: none; }
+.lqc-volver:hover { color: #1d4ed8; }
+.lqc-titulo { display: flex; flex-direction: column; line-height: 1.15; margin-right: 4px; }
+.lqc-titulo h1 { margin: 0; font-size: 17px; color: var(--ios-label); }
+.lqc-titulo small { font-size: 11.5px; color: var(--ios-secondary); }
+.lqc-buscar { flex: 1 1 260px; min-width: 180px; min-height: 30px; padding: 6px 10px; border: 1px solid var(--ios-hairline); border-radius: 8px; background: var(--ios-card-bg, #fff); color: var(--ios-label); }
+.lqc-select { min-height: 30px; padding: 6px 10px; border: 1px solid var(--ios-hairline); border-radius: 8px; background: var(--ios-card-bg, #fff); color: var(--ios-label); }
+.lqc-boton { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 6px 12px; border: 0; border-radius: 8px; background: #16a34a; color: #fff; font-weight: 600; font-size: 13px; cursor: pointer; }
+.lqc-boton:hover { filter: brightness(.95); }
+.lqc-cuenta { margin-left: auto; font-size: 12.5px; font-weight: 600; color: var(--ios-secondary); white-space: nowrap; }
+
+.lqc-tabla-caja { flex: 1 1 auto; min-height: 260px; overflow: auto; border: 1px solid var(--ios-hairline); border-radius: 8px; background: var(--ios-card-bg, #fff); }
+.lqc-tabla { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 12px; }
+.lqc-tabla th, .lqc-tabla td { padding: 6px 9px; border-bottom: 1px solid var(--ios-hairline); border-right: 1px solid var(--ios-hairline); text-align: left; white-space: nowrap; }
+.lqc-tabla th { position: sticky; top: 0; z-index: 2; background: var(--ios-fill, #f1f5f9); color: var(--ios-label); font-size: 11px; font-weight: 700; }
+.lqc-tabla th:first-child { left: 0; z-index: 3; }
+.lqc-tabla td:first-child { position: sticky; left: 0; z-index: 1; background: var(--ios-card-bg, #fff); font-weight: 600; }
+.lqc-tabla tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--ios-fill, #f1f5f9) 45%, transparent); }
+.lqc-tabla tbody tr:nth-child(even) td:first-child { background: color-mix(in srgb, var(--ios-fill, #f1f5f9) 70%, var(--ios-card-bg, #fff)); }
+.lqc-tabla tbody tr:hover td { background: color-mix(in srgb, #1d4ed8 8%, transparent); }
+.lqc-tabla td.num, .lqc-tabla th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.lqc-estado { margin: 0; font-size: 13px; color: var(--ios-secondary); }
+body.dark-mode .lqc-tabla th { background: #1e293b; }
+body.dark-mode .lqc-tabla td:first-child { background: #0f172a; }
+@media (max-width: 760px) { .lqc { padding: 8px; } .lqc-cuenta { margin-left: 0; } }

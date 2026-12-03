@@ -271,6 +271,205 @@ def registros():
     return jsonify({'registros': _registros(resumen=request.args.get('resumen') == '1')})
 
 
+# ── Vista Control (Excel de refacturables): primera versión paralela ──
+# No cambia la tabla actual de Liquidaciones. Solo muestra otra forma de leer
+# los mismos casos, con los nombres y columnas del Excel de control.
+
+_PROYECTO_POR_FAMILIA = {
+    'CLARO': 'FLM - CLARO',
+    'ENTEL': 'FLM - ENTEL',
+    'INTEGRATEL': 'FLM - INTEGRATEL',
+    'PEXT': 'FLM - PEXT',
+}
+
+# Campo de FM Office según cómo lo guarda cada FLM (el CM asociado vive en ese proyecto).
+_OFICINA_POR_PROYECTO = {
+    'FLM - CLARO': ('FM Office', 'FM  Office Site', 'FM Office Site'),
+    'FLM - ENTEL': ('fm_office', 'FM Office', 'Departamento'),
+    'FLM - INTEGRATEL': ('Fm Office', 'FM Office', 'Region'),
+    'FLM - PEXT': ('Departamento',),
+}
+
+
+def _tickets(datos):
+    """CM/PM/PLM válidos declarados en la cotización."""
+    from blueprints.cotizacion import _split_wos
+    fuera = {'pendiente', 'no aplica', 'no tiene', 'sin wo', 'sin ticket'}
+    return [str(wo).strip() for wo in _split_wos(datos.get('NUMERO WO'))
+            if str(wo or '').strip() and str(wo).strip().lower() not in fuera]
+
+
+def _site_id(datos):
+    codigo = str(datos.get('CODIGO SITE') or '').strip()
+    if codigo:
+        return codigo
+    # En registros históricos el código viene dentro de NOMBRE SITE ("10936_10936_CANCHAPILCA").
+    site = str(datos.get('NOMBRE SITE') or '').strip()
+    return site.split('_', 1)[0] if site else ''
+
+
+def _periodo(fecha):
+    texto = str(fecha or '').strip()
+    if len(texto) >= 7 and texto[4:5] == '-':
+        return texto[:4] + texto[5:7] + 'M'
+    return ''
+
+
+def _fm_offices(casos):
+    """FM Office de cada caso: se busca su CM en el proyecto FLM que corresponde."""
+    from models import NucleusData, Proyecto
+    from sqlalchemy import func as _func
+    busqueda = {}
+    for caso in casos:
+        proyecto = _PROYECTO_POR_FAMILIA.get(caso['familia'])
+        if not proyecto:
+            continue
+        for codigo in caso['tickets']:
+            busqueda.setdefault(proyecto, set()).add(codigo.lower())
+    if not busqueda:
+        return {}
+    ids = {p.nombre: p.id for p in Proyecto.query.filter(Proyecto.nombre.in_(list(busqueda))).all()}
+    resultado = {}
+    for nombre, codigos in busqueda.items():
+        pid = ids.get(nombre)
+        if not pid:
+            continue
+        claves = sorted(codigos)
+        for inicio in range(0, len(claves), 900):
+            lote = claves[inicio:inicio + 900]
+            filas = (NucleusData.query
+                     .filter(NucleusData.proyecto_id == pid,
+                             _func.lower(NucleusData.key_value).in_(lote))
+                     .with_entities(NucleusData.key_value, NucleusData.data_json))
+            for clave, crudo in filas:
+                try:
+                    ticket = json.loads(crudo or '{}')
+                except (ValueError, TypeError):
+                    continue
+                oficina = ''
+                for campo in _OFICINA_POR_PROYECTO.get(nombre, ()):
+                    oficina = str(ticket.get(campo) or '').strip()
+                    if oficina:
+                        break
+                if oficina:
+                    resultado[(nombre, str(clave).strip().lower())] = oficina
+    return resultado
+
+
+def _control_registros():
+    """Casos de Liquidaciones con los campos y nombres del Excel de control."""
+    from blueprints import cot_new
+    from services.rendicion_presupuesto_cotizacion import proyecto as familia_cot
+    from services.cotizacion_conceptos import clasificar
+
+    base = _registros(resumen=True)
+    if not base:
+        return []
+    ids = [r['id'] for r in base]
+    proyecto = Proyecto.query.filter_by(nombre='Cotizaciones').first()
+    crudos, detalles = {}, {}
+    if proyecto:
+        for rid, crudo in (NucleusData.query
+                           .filter(NucleusData.proyecto_id == proyecto.id, NucleusData.id.in_(ids))
+                           .with_entities(NucleusData.id, NucleusData.data_json)):
+            try:
+                crudos[rid] = json.loads(crudo or '{}')
+            except (ValueError, TypeError):
+                crudos[rid] = {}
+    for detalle in RefacturableDetalle.query.filter(RefacturableDetalle.origen_id.in_(ids)).all():
+        detalles[detalle.origen_id] = detalle
+
+    casos = []
+    for r in base:
+        datos = crudos.get(r['id']) or {}
+        familia = familia_cot(datos) or str(datos.get('CLIENTE') or '').strip().upper()
+        casos.append({'id': r['id'], 'familia': familia, 'tickets': _tickets(datos)})
+    oficinas = _fm_offices(casos)
+
+    filas = []
+    for r in base:
+        datos = crudos.get(r['id']) or {}
+        detalle = detalles.get(r['id'])
+        familia = familia_cot(datos) or str(datos.get('CLIENTE') or '').strip().upper()
+        tickets = _tickets(datos)
+        ticket = str(datos.get('NUMERO WO') or '').strip() if tickets else ''
+        proyecto_flm = _PROYECTO_POR_FAMILIA.get(familia)
+        oficina = next((oficinas.get((proyecto_flm, t.lower())) for t in tickets
+                        if oficinas.get((proyecto_flm, t.lower()))), '')
+        tipo, subtipo = clasificar(datos)
+        sub_total = _monto(r.get('sub_total'))
+        costo = _monto(r.get('monto_factura_proveedor'))
+        total = _monto(r.get('monto'))
+        faltante = sub_total - costo if sub_total is not None and costo is not None else None
+        fee = total - sub_total if total is not None and sub_total is not None else None
+        facturas = r.get('facturas_proveedor') or []
+        if r.get('factura_proveedor'):
+            facturas = [r['factura_proveedor']] + list(facturas)
+        filas.append({
+            'id': r['id'],
+            'expense': r.get('numero_expense') or '',
+            'anexo': r.get('codigo_ajb_ejb') or '',
+            'po': r.get('numero_po') or '',
+            'cooperador': 'COBRA',
+            'gestor_hw': str(datos.get('NOMBRE CLIENTE') or datos.get('SUPERVISOR') or '').strip(),
+            'site_id': _site_id(datos),
+            'site': str(datos.get('NOMBRE SITE') or r.get('site') or '').strip(),
+            'fm_office': oficina,
+            'region': str(datos.get('REGION') or datos.get('DEPARTAMENTO') or '').strip(),
+            'tipo': tipo,
+            'subtipo': subtipo,
+            'descripcion': str(datos.get('MOTIVO') or datos.get('OBJETIVO') or r.get('objetivo') or '').strip(),
+            'fecha_ejecucion': str(r.get('fecha_fin') or r.get('fecha_inicio') or '').strip(),
+            'periodo': _periodo(r.get('fecha_fin') or r.get('fecha_inicio')),
+            'condicion': 'Factura',
+            'lpus': '',
+            'facturas_asociadas': len(facturas),
+            'costo_facturas': _importe(costo),
+            'valor_faltante': _importe(faltante),
+            'facturas': _importe(sub_total),
+            'fee': _importe(fee),
+            'total_fee': _importe(total),
+            'reporte_fotografico': 1 if r.get('tiene_sustento') else 0,
+            'comprobante': 1 if facturas else 0,
+            'cotizacion': 1 if r.get('cotizacion_generada') else 0,
+            'correo_ppto': 1 if r.get('correo_cliente') else 0,
+            'correo_reporte': 1 if str(datos.get('_SUSTENTO_APROBADO') or '').strip() == '1' else 0,
+            'documentacion': round((r.get('avance') or 0) / 100, 2),
+            'status': r.get('estado_liquidacion') or 'Pendiente',
+            'cliente': str(datos.get('CLIENTE') or familia or '').strip(),
+            'repositorio': r.get('correlativo') or '',
+            'mes': r.get('mes_cierre') or '',
+            'ultimo_cambio_por': (detalle.actualizado_por if detalle else '') or '',
+            'ultimo_cambio': detalle.actualizado_en.strftime('%Y-%m-%d %H:%M') if detalle and detalle.actualizado_en else '',
+            'creado_por': str(datos.get('COTIZADO POR') or datos.get('SOLICITADO POR') or '').strip(),
+            'fecha_creacion': str(datos.get('FECHA') or '').replace('T', ' ')[:16],
+            'ticket': ticket,
+            'presupuesto': str(datos.get('N° COTIZACION') or r.get('cotizacion') or '').strip(),
+            'correo_asunto': str(datos.get('NOMBRE CORREO CLIENTE') or '').strip(),
+            'documentador': '',
+            'observaciones': r.get('observacion') or '',
+            'estado_correo': str(datos.get('ESTADO COTIZACION') or '').strip(),
+            'proveedor': cot_new.tipo_atencion(datos),
+        })
+    return filas
+
+
+@bp.route('/control')
+@login_required
+def control():
+    """Versión paralela con las columnas del Excel de control (no reemplaza la actual)."""
+    _autorizar()
+    return render_template('liquidaciones_control.html',
+                           proyectos_list=get_menu_proyectos(session.get('user_id'), session.get('rol')))
+
+
+@bp.route('/api/control/registros')
+@login_required
+def control_registros():
+    _autorizar()
+    return jsonify({'registros': _control_registros()})
+
+
 @bp.route('/api/registros/<int:origen_id>/sustento')
 @login_required
 def sustento(origen_id):
