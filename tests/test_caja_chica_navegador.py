@@ -9,7 +9,7 @@ from test_caja_chica import tecnico
 
 def test_justificacion_en_etapas_y_editor_conserva_detalles(app, auth_client, servidor, tecnico, tmp_path):
     cli, headers = tecnico
-    result = cli.post('/form-pruebas/caja-chica/solicitar', headers=headers, json={
+    result = cli.post('/mobile/caja-chica/solicitar', headers=headers, json={
         'proyecto': 'CLARO', 'motivo': 'Justificación completa\nSegunda línea', 'banco': 'BCP',
         'cuenta': '00123456789012345678',
         'items': [{'tipo_gasto': 'Peajes', 'monto': '50', 'descripcion': 'Detalle original'},
@@ -81,7 +81,7 @@ def test_justificacion_en_etapas_y_editor_conserva_detalles(app, auth_client, se
 
 def test_portal_tecnico_con_tres_filtros_y_botones_redondos(app, servidor, tecnico):
     cli, headers = tecnico
-    result = cli.post('/form-pruebas/caja-chica/solicitar', headers=headers, json={
+    result = cli.post('/mobile/caja-chica/solicitar', headers=headers, json={
         'proyecto': 'CLARO', 'motivo': 'Solicitud activa de prueba', 'banco': 'BCP',
         'cuenta': '00123456789012345678', 'items': [{'tipo_gasto': 'Peajes', 'monto': '50'}]})
     assert result.status_code == 200, result.json
@@ -94,7 +94,7 @@ def test_portal_tecnico_con_tres_filtros_y_botones_redondos(app, servidor, tecni
             page = context.new_page()
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
-            page.goto(servidor + '/form-pruebas/caja-chica')
+            page.goto(servidor + '/mobile/caja-chica')
             expect(page.locator('#cc-inicio')).to_be_visible()
             assert page.locator('#cc-filtros button').count() == 3
             assert 'Rechazado' not in page.locator('#cc-filtros').inner_text()
@@ -115,7 +115,7 @@ def test_portal_tecnico_con_tres_filtros_y_botones_redondos(app, servidor, tecni
 
 def test_acciones_abren_detalle_y_header_valida_o_anula(app, auth_client, servidor, tecnico):
     cli, headers = tecnico
-    result = cli.post('/form-pruebas/caja-chica/solicitar', headers=headers, json={
+    result = cli.post('/mobile/caja-chica/solicitar', headers=headers, json={
         'proyecto': 'CLARO', 'motivo': 'Validar desde detalle', 'banco': 'BCP',
         'cuenta': '00123456789012345678', 'items': [{'tipo_gasto': 'Peajes', 'monto': '50'}]})
     assert result.status_code == 200, result.json

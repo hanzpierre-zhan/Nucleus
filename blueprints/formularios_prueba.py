@@ -24,7 +24,7 @@ from services import formularios_prueba as piloto
 from services import claves_tecnico as claves
 from services.recursos_flm import FLM_NOMBRES, familia
 
-bp = Blueprint('form_pruebas', __name__, url_prefix='/form-pruebas')
+bp = Blueprint('form_pruebas', __name__, url_prefix='/mobile')
 ROLES_ADMIN_PILOTO = ('zeno', 'suport', 'admin')
 PROYECTOS = ('ENTEL', 'CLARO', 'INTEGRATEL', 'PEXT')
 COBRA = 'Gasto Cobra'
@@ -114,7 +114,12 @@ def iniciar_tecnico(person):
 
 @bp.before_app_request
 def aislar_sesion_tecnica():
-    if session.get('form_documento') and not request.path.startswith(('/form-pruebas', '/static/')):
+    if request.path == '/form-pruebas' or request.path.startswith('/form-pruebas/'):
+        destino = '/mobile' + (request.path.removeprefix('/form-pruebas') or '/')
+        if request.query_string:
+            destino += '?' + request.query_string.decode('ascii', errors='replace')
+        return redirect(destino, code=308)
+    if session.get('form_documento') and request.path != '/mobile' and not request.path.startswith(('/mobile/', '/static/')):
         if request.method != 'GET' or request.path.startswith('/api/'):
             return jsonify(error='Tu acceso permite únicamente Solicitar y Rendir.'), 403
         return redirect(url_for('form_pruebas.inicio'))
@@ -165,7 +170,7 @@ def tecnico(fn):
 
 @bp.get('/')
 def inicio():
-    from services.avisos import vigente
+    from services.avisos import vigentes
 
     csrf()
     qr_abastecimiento = False
@@ -176,7 +181,7 @@ def inicio():
             tecnico_id=session['form_personal_id'], estado='llenado').first() is not None
     return render_template('form_pruebas.html', autenticado=bool(session.get('form_documento')),
                            debe_cambiar=bool(session.get('form_debe_cambiar')),
-                           aviso_movil=vigente('movil') if session.get('form_documento') and not session.get('form_debe_cambiar') else None,
+                           avisos_movil=vigentes('movil') if session.get('form_documento') and not session.get('form_debe_cambiar') else [],
                            qr_abastecimiento=qr_abastecimiento,
                            mostrar_abastecimiento=mostrar_abastecimiento,
                            catalogo_gastos=CATALOGO_GASTOS,

@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const base = '/form-pruebas', $ = id => document.getElementById(id);
+  const base = '/mobile', $ = id => document.getElementById(id);
   let state = null;
   let filtroRendicion = 'Por rendir';
   const keys = {};
@@ -137,7 +137,7 @@
   async function totalCajaChica(){
     if(!$('cc-home-total'))return;
     try{
-      const r=await fetch('/form-pruebas/caja-chica/datos',{credentials:'same-origin'});const j=await r.json();if(!r.ok)throw Error(j.error);
+      const r=await fetch('/mobile/caja-chica/datos',{credentials:'same-origin'});const j=await r.json();if(!r.ok)throw Error(j.error);
       let centimos=0,depositos=0;
       for(const s of j.solicitudes){
         let p=0;
@@ -152,7 +152,7 @@
   // Asistencia de hoy en la tarjeta del inicio.
   async function estadoAsistencia(){
     const e=$('asis-home-estado');if(!e)return;
-    try{const r=await fetch('/form-pruebas/asistencia/estado',{credentials:'same-origin'});const j=await r.json();if(!r.ok)return;
+    try{const r=await fetch('/mobile/asistencia/estado',{credentials:'same-origin'});const j=await r.json();if(!r.ok)return;
       const aviso=$('asis-rechazo');if(aviso && j.rechazo){aviso.textContent='Asistencia rechazada · '+j.rechazo.fecha+'. Motivo: '+j.rechazo.motivo;aviso.hidden=false;}
       e.textContent=j.marcado?`Hoy marcaste a las ${j.hora}`:'Hoy aún no marcas';e.closest('.action').classList.toggle('asistencia-pendiente',!j.marcado);}catch(_){}
   }

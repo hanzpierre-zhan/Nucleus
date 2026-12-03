@@ -1,6 +1,8 @@
-"""Aviso general programable y compartido por Nucleus web y móvil."""
+"""Avisos programables para Nucleus web y móvil."""
 import hashlib
+import html
 import json
+import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -11,6 +13,8 @@ from models import TokenStore
 
 LIMA = ZoneInfo('America/Lima')
 CLAVE = 'aviso_general_nucleus'
+PREFIJO = 'aviso_nucleus_'
+URL = re.compile(r'https?://[^\s<>"\']+')
 PREDETERMINADO = {
     'titulo': 'Cierre de rendiciones',
     'mensaje': ('Estimado personal:\n\n'
@@ -25,16 +29,36 @@ PREDETERMINADO = {
 }
 
 
-def registro():
-    return TokenStore.query.filter_by(clave=CLAVE).one_or_none()
+def registro(clave=CLAVE):
+    return TokenStore.query.filter_by(clave=clave).one_or_none()
 
 
 def configuracion(fila):
     return json.loads(fila.valor) if fila else dict(PREDETERMINADO)
 
 
+def listado():
+    filas = (TokenStore.query.filter((TokenStore.clave == CLAVE) | TokenStore.clave.startswith(PREFIJO, autoescape=True))
+             .order_by(TokenStore.id.desc()))
+    avisos = [{**configuracion(fila), 'clave': fila.clave} for fila in filas]
+    if not any(aviso['clave'] == CLAVE for aviso in avisos):
+        avisos.append({**PREDETERMINADO, 'clave': CLAVE})
+    return avisos
+
+
 def _fecha(valor):
     return datetime.strptime(valor, '%Y-%m-%dT%H:%M').replace(tzinfo=LIMA)
+
+
+def enlazar(texto):
+    """Escapa el mensaje y convierte los enlaces http(s) en enlaces reales.
+
+    Los avisos se escriben como texto plano; este filtro evita que el enlace de
+    un formulario quede como texto sin poder abrirse.
+    """
+    escapado = html.escape(str(texto or ''))
+    return URL.sub(lambda match: '<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>'
+                   % (match.group(0), match.group(0)), escapado)
 
 
 def validar(form):
@@ -53,16 +77,27 @@ def validar(form):
     return aviso
 
 
-def vigente(canal, ahora=None):
-    clave_contexto = 'nucleus.aviso_general'
+def estado(aviso, ahora):
+    if not aviso['activo']:
+        return 'Desactivado'
+    if ahora < _fecha(aviso['inicio']):
+        return 'Programado'
+    if ahora >= _fecha(aviso['fin']):
+        return 'Vencido'
+    return 'Activo'
+
+
+def vigentes(canal, ahora=None):
+    clave_contexto = 'nucleus.avisos'
     if clave_contexto not in request.environ:
-        request.environ[clave_contexto] = configuracion(registro())
-    aviso = request.environ[clave_contexto]
-    if not aviso['activo'] or not aviso[canal]:
-        return None
-    fin = _fecha(aviso['fin'])
-    if not _fecha(aviso['inicio']) <= (ahora or datetime.now(LIMA)) < fin:
-        return None
-    version = hashlib.sha256(json.dumps(aviso, sort_keys=True).encode()).hexdigest()[:16]
-    return {**aviso, 'version': version, 'vence': fin.isoformat(),
-            'vence_texto': fin.strftime('%d/%m/%Y · %H:%M h (Perú)')}
+        request.environ[clave_contexto] = listado()
+    ahora = ahora or datetime.now(LIMA)
+    resultado = []
+    for aviso in request.environ[clave_contexto]:
+        if not aviso[canal] or estado(aviso, ahora) != 'Activo':
+            continue
+        fin = _fecha(aviso['fin'])
+        version = hashlib.sha256(json.dumps(aviso, sort_keys=True).encode()).hexdigest()[:16]
+        resultado.append({**aviso, 'version': version, 'vence': fin.isoformat(),
+                          'vence_texto': fin.strftime('%d/%m/%Y · %H:%M h (Perú)')})
+    return resultado

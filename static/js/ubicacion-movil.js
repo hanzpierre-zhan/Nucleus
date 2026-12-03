@@ -1,7 +1,7 @@
 // Nucleus Mobile: la ubicación es obligatoria. Cada acción (POST) viaja con la ubicación del momento
 // y el identificador del celular; sin ubicación se bloquea la pantalla hasta activarla.
 (() => {
-  const LIBRES = ['/form-pruebas/ingresar', '/form-pruebas/clave', '/form-pruebas/salir'];
+  const LIBRES = ['/mobile/ingresar', '/mobile/clave', '/mobile/salir'];
   let ultima = null, velo = null;
 
   const dispositivo = (() => {
@@ -54,7 +54,7 @@
   window.fetch = async (recurso, opciones = {}) => {
     const url = new URL(typeof recurso === 'string' ? recurso : recurso.url, location.href);
     const metodo = String(opciones.method || (typeof recurso !== 'string' && recurso.method) || 'GET').toUpperCase();
-    if (metodo !== 'POST' || url.origin !== location.origin || !url.pathname.startsWith('/form-pruebas') || LIBRES.includes(url.pathname)) return original(recurso, opciones);
+    if (metodo !== 'POST' || url.origin !== location.origin || !url.pathname.startsWith('/mobile') || LIBRES.includes(url.pathname)) return original(recurso, opciones);
     const u = await actual();
     const headers = new Headers(opciones.headers || {});
     headers.set('X-Ubicacion', [u.lat, u.lng, Math.round(u.acc)].join(','));
@@ -73,7 +73,7 @@
       if (sessionStorage.getItem('nucleus_inicio')) return;
       const token = document.getElementById('csrf')?.value;
       if (!token) return;
-      const r = await window.fetch('/form-pruebas/ubicacion', {method: 'POST', credentials: 'same-origin',
+      const r = await window.fetch('/mobile/ubicacion', {method: 'POST', credentials: 'same-origin',
         headers: {'Content-Type': 'application/json', 'X-CSRF-Token': token}, body: JSON.stringify({evento: 'Abrió Nucleus'})});
       if (r.ok) sessionStorage.setItem('nucleus_inicio', '1');
     } catch (_) { /* el velo ya avisa */ }

@@ -239,7 +239,7 @@ def catalogos_gestion():
     return datos_catalogo(proyecto, prueba=rol in ADMIN and request.args.get('prueba') == '1')
 
 
-@bp.get('/form-pruebas/abastecimiento/catalogos')
+@bp.get('/mobile/abastecimiento/catalogos')
 @tecnico
 def catalogos_tecnico():
     exigir_mobile()
@@ -372,7 +372,7 @@ def revisar(sid, accion):
     return jsonify(ok=True)
 
 
-@bp.get('/form-pruebas/abastecimiento')
+@bp.get('/mobile/abastecimiento')
 def entrada():
     exigir_mobile()
     if not session.get('form_documento') or session.get('form_debe_cambiar'):
@@ -406,7 +406,7 @@ def pantalla_tecnico(persona, prueba=False):
                            fotos_llenado=FOTOS_LLENADO, fotos_recarga=FOTOS_RECARGA)
 
 
-@bp.post('/form-pruebas/abastecimiento/solicitar')
+@bp.post('/mobile/abastecimiento/solicitar')
 @tecnico
 def solicitar():
     exigir_mobile()
@@ -438,7 +438,7 @@ def crear_pedido(persona, prueba=False):
     return jsonify(ok=True, id=sol.id, codigo=sol.codigo, destino=url_for(ruta, seccion='bandeja', _anchor=f'pedido-{sol.id}'))
 
 
-@bp.post('/form-pruebas/abastecimiento/<int:sid>/<accion>')
+@bp.post('/mobile/abastecimiento/<int:sid>/<accion>')
 @tecnico
 def evidencias(sid, accion):
     exigir_mobile()
@@ -486,7 +486,7 @@ def mostrar_foto(sid, tipo):
     return respuesta
 
 
-@bp.get('/form-pruebas/abastecimiento/<int:sid>/foto/<tipo>')
+@bp.get('/mobile/abastecimiento/<int:sid>/foto/<tipo>')
 @tecnico
 def foto_tecnico(sid, tipo):
     exigir_mobile()

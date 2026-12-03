@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f7fa"><title>Depósitos · Caja Chica</title><link rel="icon" type="image/svg+xml" href="/static/img/brand-symbol.svg?v=5"><script src="{{ url_for('static',filename='js/form-pruebas-theme.js') }}"></script><link rel="stylesheet" href="{{ url_for('static',filename='css/form-pruebas.css',v=11) }}"><link rel="stylesheet" href="{{ url_for('static',filename='css/caja-chica-movil.css',v=7) }}"></head>
 <body>
-{% if aviso_nucleus_vigente is defined %}
-{% set aviso_movil = aviso_nucleus_vigente('movil') %}{% include '_aviso_nucleus_movil.html' %}
+{% if avisos_nucleus_vigentes is defined %}
+{% set avisos_movil = avisos_nucleus_vigentes('movil') %}{% include '_aviso_nucleus_movil.html' %}
 {% endif %}
 <header class="top"><a href="/caja-chica/movil" class="brand"><img src="{{ url_for('static',filename='img/brand-symbol.svg',v=5) }}" alt="" width="28" height="28">Nucleus<span>CAJA CHICA</span></a>
   <div class="top-actions">
@@ -16,7 +16,7 @@
       <button type="button" role="menuitemradio" data-etapa="archivado"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M10 12h4"/></svg>Archivado</button>
       <hr class="cm-menu-separador" aria-hidden="true">
       {# Opciones del usuario de Caja Chica: restricciones de Mobile y conceptos de gasto. #}
-      <a role="menuitem" class="cm-menu-enlace" href="/form-pruebas/administrar#restricciones"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>Restricciones Mobile</a>
+      <a role="menuitem" class="cm-menu-enlace" href="/mobile/administrar#restricciones"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>Restricciones Mobile</a>
       {% if es_asignado %}
       <a role="menuitem" class="cm-menu-enlace" href="/caja-chica/solicitar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Solicitar (Caja Chica o Compras)</a>
       <a role="menuitem" class="cm-menu-enlace" href="/caja-chica/solicitar?ver=mis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/></svg>Mis solicitudes</a>
@@ -65,7 +65,7 @@
   <div id="cm-hoja-cuerpo" class="cm-hoja-cuerpo"></div>
   <div class="cm-hoja-pie"><button type="button" id="cm-hoja-cancelar" class="cm-hoja-cancelar">Cancelar</button><button type="button" id="cm-hoja-ver" class="cm-hoja-ver">Ver resultados</button></div>
 </section>
-<script src="{{ url_for('static',filename='js/caja-chica-movil.js',v=7) }}" defer></script>
+<script src="{{ url_for('static',filename='js/caja-chica-movil.js',v=8) }}" defer></script>
 <link rel="stylesheet" href="/static/css/perfil-personal.css?v=2">
 <script src="/static/js/perfil-personal.js?v=6" defer></script>
 </body></html>

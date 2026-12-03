@@ -13,6 +13,18 @@ from models import AppConfig, CajaChicaSolicitud, ClaveTecnico, NucleusData, Pro
 DOC = '44445555'
 
 
+def test_corte_anio_fiscal_caja_chica():
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    from services.caja_chica import anio_fiscal
+
+    corte_lima = datetime(2026, 12, 5, 13, tzinfo=ZoneInfo('America/Lima'))
+    assert anio_fiscal(corte_lima) == 2026
+    assert anio_fiscal(datetime(2026, 12, 5, 17, 59, 59)) == 2026
+    assert anio_fiscal(datetime(2026, 12, 5, 18)) == 2026
+    assert anio_fiscal(corte_lima + timedelta(microseconds=1)) == 2027
+
+
 @pytest.fixture
 def tecnico(app, monkeypatch, tmp_path):
     from werkzeug.security import generate_password_hash
@@ -40,9 +52,9 @@ def tecnico(app, monkeypatch, tmp_path):
         db.session.commit()
     cliente = app.test_client()
     cliente.environ_base['HTTP_X_UBICACION'] = '-12.0464,-77.0428,15'  # Mobile exige ubicación
-    pagina = cliente.get('/form-pruebas/')
+    pagina = cliente.get('/mobile/')
     token = re.search(rb'id="csrf" type="hidden" value="([^"]+)"', pagina.data).group(1).decode()
-    assert cliente.post('/form-pruebas/ingresar', json={'documento': DOC, 'clave': 'Clave-123'},
+    assert cliente.post('/mobile/ingresar', json={'documento': DOC, 'clave': 'Clave-123'},
                         headers={'X-CSRF-Token': token}).json['debe_cambiar'] is False
     with cliente.session_transaction() as s:  # el ingreso renueva el token
         token = s['form_csrf']
@@ -79,7 +91,7 @@ def cotizaciones_de_prueba(app):
 
 def test_solo_cotizaciones_aprobadas_con_correo_del_cliente(app, auth_client, tecnico):
     cli, h = tecnico
-    sid = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={
+    sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json={
         'proyecto': 'CLARO', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678',
         'items': [{'tipo_gasto': 'Peajes', 'monto': '50'}]}).json['solicitud']['id']
     token = re.search(rb'data-csrf="([^"]+)"', auth_client.get('/caja-chica/').data).group(1).decode()
@@ -107,7 +119,7 @@ def test_catalogo_aplica_por_proyecto_y_conserva_regla_de_solicitud(app, auth_cl
     assert cli.get(ruta).status_code in (302, 401, 403)
     token = re.search(rb'data-csrf="([^"]+)"', pagina.data).group(1).decode()
     permisos = {'X-CSRF-Token': token}
-    base = '/form-pruebas/caja-chica'
+    base = '/mobile/caja-chica'
     catalogo = cli.get(base + '/datos').json['catalogo']
     materiales = next(c for c in catalogo if 'repuestos' in c['nombre'])
     assert materiales['proyectos']['PEXT'] == ''
@@ -171,8 +183,8 @@ def test_catalogo_aplica_por_proyecto_y_conserva_regla_de_solicitud(app, auth_cl
 
 def test_flujo_completo_con_item_rechazado_y_devolucion(app, auth_client, tecnico):
     cli, h = tecnico
-    assert cli.get('/form-pruebas/caja-chica').status_code == 200
-    r = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={
+    assert cli.get('/mobile/caja-chica').status_code == 200
+    r = cli.post('/mobile/caja-chica/solicitar', headers=h, json={
         'proyecto': 'CLARO', 'motivo': 'Correctivo LA2859', 'banco': 'BCP', 'cuenta': '00123456789012345678', 'site': 'LA2859', 'wo': 'CM-20260904-00000410',
         'items': [{'tipo_gasto': 'Peajes', 'monto': '50'}, {'tipo_gasto': 'Peajes', 'descripcion': 'vuelta', 'monto': '50.00'}]})
     assert r.status_code == 200, r.json
@@ -207,7 +219,7 @@ def test_flujo_completo_con_item_rechazado_y_devolucion(app, auth_client, tecnic
     assert fila['Justificación'] == 'Correctivo LA2859'
     listado = next(x for x in auth_client.get('/api/caja-chica/solicitudes').json['solicitudes'] if x['id'] == sid)
     assert listado['dataper'] is True and listado['supervisor'] == 'Supervisor Caja'
-    assert cli.get('/form-pruebas/caja-chica/datos', headers=h).json['cuenta_devolucion']['numero'] == '988191318'
+    assert cli.get('/mobile/caja-chica/datos', headers=h).json['cuenta_devolucion']['numero'] == '988191318'
     assert gestion('validar', tiempo='Menor a 4 horas').status_code == 200
     # Depósito: monto exacto y foto
     r = auth_client.post('/api/caja-chica/%d/depositar' % sid, data={'monto': '90', 'foto': foto()})
@@ -222,11 +234,11 @@ def test_flujo_completo_con_item_rechazado_y_devolucion(app, auth_client, tecnic
     items = r.json['solicitud']['items']
 
     def rendir(item, gastado):
-        return cli.post('/form-pruebas/caja-chica/%d/item/%d/rendir' % (sid, item['id']), headers=h,
+        return cli.post('/mobile/caja-chica/%d/item/%d/rendir' % (sid, item['id']), headers=h,
                         data={'ruc': '20123456789', 'comprobante': 'F001-1', 'monto_gastado': gastado, 'fotos': [foto()],
                               'evidencia': foto('uso.png'), 'razon_social': 'FERRETERIA EL PERNO SAC'})
     # Gastar más que el ítem ya se permite (lo revisa la responsable); ver test_rendir_puede_gastar_mas_de_lo_depositado.
-    sin_evidencia = cli.post('/form-pruebas/caja-chica/%d/item/%d/rendir' % (sid, items[0]['id']), headers=h,
+    sin_evidencia = cli.post('/mobile/caja-chica/%d/item/%d/rendir' % (sid, items[0]['id']), headers=h,
                              data={'ruc': '20123456789', 'comprobante': 'F001-1', 'monto_gastado': '50', 'fotos': [foto()]})
     assert sin_evidencia.status_code == 400 and 'evidencia' in sin_evidencia.json['error']
     assert rendir(items[0], '50').status_code == 200
@@ -247,7 +259,7 @@ def test_flujo_completo_con_item_rechazado_y_devolucion(app, auth_client, tecnic
     s = r.json['solicitud']
     assert s['estado'] == 'POR_DEVOLVER' and s['diferencia'] == '10.00'
     # Devolución exacta y confirmación → archivado
-    url = '/form-pruebas/caja-chica/%d/devolucion' % sid
+    url = '/mobile/caja-chica/%d/devolucion' % sid
     assert cli.post(url, headers=h, data={'monto': '5', 'foto': foto()}).status_code == 400
     assert cli.post(url, headers=h, data={'monto': '10', 'foto': foto()}).status_code == 200
     r = gestion('devolucion', aceptar=True)
@@ -266,7 +278,8 @@ def test_flujo_completo_con_item_rechazado_y_devolucion(app, auth_client, tecnic
     assert gestion('revisar_item', item=items[0]['id'], aprobar=True).status_code == 200
     r = gestion('revisar_item', item=items[1]['id'], aprobar=True)
     assert r.json['solicitud']['estado'] == 'SUSTENTO'
-    assert gestion('archivar').status_code == 200
+    archivada = gestion('archivar')
+    assert archivada.status_code == 200
     reporte = auth_client.post('/api/caja-chica/exportar', json=[sid], headers={'X-CSRF-Token': token})
     assert reporte.status_code == 200
     libro_final = load_workbook(io.BytesIO(reporte.data))
@@ -274,6 +287,7 @@ def test_flujo_completo_con_item_rechazado_y_devolucion(app, auth_client, tecnic
     columnas = filas[0]
     items_excel = [dict(zip(columnas, fila)) for fila in filas[1:]]
     assert all(i['Tiempo de respuesta'] == 'Menor a 4 horas' for i in items_excel)
+    assert all(i['Año fiscal'] == archivada.json['solicitud']['anio_fiscal'] for i in items_excel)
     assert len(items_excel) == 2 and {'Fecha solicitud', 'Site', 'N.º CM/PM/PLM', 'Motivo de rechazo'} <= set(columnas)
     assert sum(i['Gastado'] for i in items_excel) == 90 and sum(i['Devuelto'] for i in items_excel) == 10
     assert all(i['Solicitado'] == i['Gastado'] + i['Devuelto'] for i in items_excel)
@@ -285,31 +299,31 @@ def test_flujo_completo_con_item_rechazado_y_devolucion(app, auth_client, tecnic
     nombre = r.json['solicitud']['items'][0]['fotos'][0]
     rendido = r.json['solicitud']['items'][0]
     assert rendido['razon_social'] == 'FERRETERIA EL PERNO SAC' and rendido['evidencia']
-    assert auth_client.get('/form-pruebas/caja-chica/foto/%d/%s' % (sid, rendido['evidencia'])).status_code == 200
-    assert auth_client.get('/form-pruebas/caja-chica/foto/%d/%s' % (sid, nombre)).status_code == 200
-    assert cli.get('/form-pruebas/caja-chica/foto/%d/%s' % (sid, nombre)).status_code == 200
-    assert cli.get('/form-pruebas/caja-chica/foto/%d/otra.jpg' % sid).status_code == 404
+    assert auth_client.get('/mobile/caja-chica/foto/%d/%s' % (sid, rendido['evidencia'])).status_code == 200
+    assert auth_client.get('/mobile/caja-chica/foto/%d/%s' % (sid, nombre)).status_code == 200
+    assert cli.get('/mobile/caja-chica/foto/%d/%s' % (sid, nombre)).status_code == 200
+    assert cli.get('/mobile/caja-chica/foto/%d/otra.jpg' % sid).status_code == 404
 
 
 def test_item_rechazado_que_no_se_sustenta_pasa_a_devolucion(app, auth_client, tecnico):
     cli, h = tecnico
-    sol = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={
+    sol = cli.post('/mobile/caja-chica/solicitar', headers=h, json={
         'proyecto': 'CLARO', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678',
         'items': [{'tipo_gasto': 'Peajes', 'monto': '50'}, {'tipo_gasto': 'Peajes', 'monto': '50'}]}).json['solicitud']
     sid = sol['id']
     gestion = lambda accion, **cuerpo: auth_client.post('/api/caja-chica/%d/%s' % (sid, accion), json=cuerpo)
     assert gestion('validar').status_code == 200
     items = auth_client.post('/api/caja-chica/%d/depositar' % sid, data={'monto': '100', 'foto': foto()}).json['solicitud']['items']
-    devolver = lambda item: cli.post('/form-pruebas/caja-chica/%d/item/%d/devolver' % (sid, item['id']), headers=h)
+    devolver = lambda item: cli.post('/mobile/caja-chica/%d/item/%d/devolver' % (sid, item['id']), headers=h)
     # Un ítem por rendir también se puede devolver completo, y deshacer mientras no se envía la devolución.
     r = devolver(items[1])
     assert r.status_code == 200 and r.json['solicitud']['items'][1]['estado'] == 'DEVUELTO'
-    deshacer = lambda item: cli.post('/form-pruebas/caja-chica/%d/item/%d/deshacer' % (sid, item['id']), headers=h)
+    deshacer = lambda item: cli.post('/mobile/caja-chica/%d/item/%d/deshacer' % (sid, item['id']), headers=h)
     r = deshacer(items[1])
     assert r.status_code == 200 and r.json['solicitud']['items'][1]['estado'] == 'POR_RENDIR'
     assert deshacer(items[1]).status_code == 400
     for item in items:
-        assert cli.post('/form-pruebas/caja-chica/%d/item/%d/rendir' % (sid, item['id']), headers=h, data={
+        assert cli.post('/mobile/caja-chica/%d/item/%d/rendir' % (sid, item['id']), headers=h, data={
             'ruc': '20123456789', 'comprobante': 'F001-1', 'monto_gastado': '50',
             'fotos': [foto()], 'evidencia': foto('uso.png')}).status_code == 200
     assert gestion('revisar_item', item=items[0]['id'], aprobar=True).status_code == 200
@@ -323,22 +337,22 @@ def test_item_rechazado_que_no_se_sustenta_pasa_a_devolucion(app, auth_client, t
     r = deshacer(items[1])
     assert r.status_code == 200 and r.json['solicitud']['estado'] == 'DEPOSITADO'
     assert devolver(items[1]).json['solicitud']['estado'] == 'POR_DEVOLVER'
-    assert cli.post('/form-pruebas/caja-chica/%d/devolucion' % sid, headers=h, data={'monto': '50', 'foto': foto()}).status_code == 200
+    assert cli.post('/mobile/caja-chica/%d/devolucion' % sid, headers=h, data={'monto': '50', 'foto': foto()}).status_code == 200
     assert deshacer(items[1]).status_code == 400
 
 
 def test_saldo_no_gastado_de_un_item_se_suma_a_la_devolucion(app, auth_client, tecnico):
     cli, h = tecnico
-    sid = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={
+    sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json={
         'proyecto': 'CLARO', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678',
         'items': [{'tipo_gasto': 'Peajes', 'monto': '50'}, {'tipo_gasto': 'Peajes', 'monto': '50'}]}).json['solicitud']['id']
     assert auth_client.post('/api/caja-chica/%d/validar' % sid).status_code == 200
     items = auth_client.post('/api/caja-chica/%d/depositar' % sid, data={'monto': '100', 'foto': foto()}).json['solicitud']['items']
-    assert cli.post('/form-pruebas/caja-chica/%d/item/%d/rendir' % (sid, items[0]['id']), headers=h, data={
+    assert cli.post('/mobile/caja-chica/%d/item/%d/rendir' % (sid, items[0]['id']), headers=h, data={
         'ruc': '20123456789', 'comprobante': 'F001-1', 'monto_gastado': '40',
         'fotos': [foto()], 'evidencia': foto('uso.png')}).status_code == 200
     assert auth_client.post('/api/caja-chica/%d/revisar_item' % sid, json={'item': items[0]['id'], 'aprobar': True}).status_code == 200
-    s = cli.post('/form-pruebas/caja-chica/%d/item/%d/devolver' % (sid, items[1]['id']), headers=h).json['solicitud']
+    s = cli.post('/mobile/caja-chica/%d/item/%d/devolver' % (sid, items[1]['id']), headers=h).json['solicitud']
     assert s['estado'] == 'POR_DEVOLVER' and s['diferencia'] == '60.00'  # 10 de saldo + 50 del ítem devuelto
     # Lo aprobado espera en Sustentado la devolución: igual se puede rechazar y vuelve a Por rendir.
     r = auth_client.post('/api/caja-chica/%d/rechazar_sustentada' % sid, json={'motivo': 'Boleta no corresponde'})
@@ -347,12 +361,12 @@ def test_saldo_no_gastado_de_un_item_se_suma_a_la_devolucion(app, auth_client, t
     assert s['estado'] == 'DEPOSITADO' and s['items'][0]['estado'] == 'RECHAZADO'
 
     # Y también se puede archivar lo aprobado aunque falte la devolución.
-    sid = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={
+    sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json={
         'proyecto': 'CLARO', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678',
         'items': [{'tipo_gasto': 'Peajes', 'monto': '50'}]}).json['solicitud']['id']
     assert auth_client.post('/api/caja-chica/%d/validar' % sid).status_code == 200
     item = auth_client.post('/api/caja-chica/%d/depositar' % sid, data={'monto': '50', 'foto': foto()}).json['solicitud']['items'][0]
-    assert cli.post('/form-pruebas/caja-chica/%d/item/%d/rendir' % (sid, item['id']), headers=h, data={
+    assert cli.post('/mobile/caja-chica/%d/item/%d/rendir' % (sid, item['id']), headers=h, data={
         'ruc': '20123456789', 'comprobante': 'F001-1', 'monto_gastado': '40',
         'fotos': [foto()], 'evidencia': foto('uso.png')}).status_code == 200
     s = auth_client.post('/api/caja-chica/%d/revisar_item' % sid, json={'item': item['id'], 'aprobar': True}).json['solicitud']
@@ -365,12 +379,12 @@ def test_saldo_no_gastado_de_un_item_se_suma_a_la_devolucion(app, auth_client, t
 
 def test_rendir_varios_comprobantes_con_su_foto_y_evidencias(app, auth_client, tecnico):
     cli, h = tecnico
-    sid = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={
+    sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json={
         'proyecto': 'CLARO', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678',
         'items': [{'tipo_gasto': 'Peajes', 'monto': '100'}]}).json['solicitud']['id']
     assert auth_client.post('/api/caja-chica/%d/validar' % sid).status_code == 200
     item = auth_client.post('/api/caja-chica/%d/depositar' % sid, data={'monto': '100', 'foto': foto()}).json['solicitud']['items'][0]
-    url = '/form-pruebas/caja-chica/%d/item/%d/rendir' % (sid, item['id'])
+    url = '/mobile/caja-chica/%d/item/%d/rendir' % (sid, item['id'])
 
     def datos(montos=('45', '40'), numeros=('B001-452', 'B001-453'), fotos=True, evidencias=2,
               rucs=('20123456789', '20600000001')):
@@ -393,7 +407,7 @@ def test_rendir_varios_comprobantes_con_su_foto_y_evidencias(app, auth_client, t
     assert [c['monto'] for c in rendido['comprobantes']] == ['45.00', '40.00']
     assert len(rendido['fotos']) == 2 and len(rendido['evidencias']) == 6
     for nombre in rendido['fotos'] + rendido['evidencias']:
-        assert cli.get('/form-pruebas/caja-chica/foto/%d/%s' % (sid, nombre)).status_code == 200
+        assert cli.get('/mobile/caja-chica/foto/%d/%s' % (sid, nombre)).status_code == 200
     assert auth_client.get('/caja-chica/').status_code == 200
     with auth_client.session_transaction() as sesion:
         token = sesion['form_csrf']
@@ -408,8 +422,8 @@ BASE = {'proyecto': 'CLARO', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '001234567
 
 def test_eliminar_solicitud_solo_admin_y_conserva_historial(app, auth_client, tecnico, cambiar_rol):
     cli, headers = tecnico
-    sol = cli.post('/form-pruebas/caja-chica/solicitar', headers=headers, json=BASE).json['solicitud']
-    otra = cli.post('/form-pruebas/caja-chica/solicitar', headers=headers, json=BASE).json['solicitud']
+    sol = cli.post('/mobile/caja-chica/solicitar', headers=headers, json=BASE).json['solicitud']
+    otra = cli.post('/mobile/caja-chica/solicitar', headers=headers, json=BASE).json['solicitud']
     lote = '/api/caja-chica/eliminar'
     ruta = f"/api/caja-chica/{sol['id']}/eliminar"
     assert auth_client.get('/caja-chica/').status_code == 200
@@ -420,11 +434,11 @@ def test_eliminar_solicitud_solo_admin_y_conserva_historial(app, auth_client, te
     assert auth_client.post(lote, headers=csrf, json=[sol['id']]).status_code == 403
     cambiar_rol(auth_client, 'zeno')
     assert auth_client.post(lote, headers=csrf, json=[sol['id'], 2147483647]).status_code == 404
-    assert len(cli.get('/form-pruebas/caja-chica/datos').json['solicitudes']) == 2
+    assert len(cli.get('/mobile/caja-chica/datos').json['solicitudes']) == 2
     assert auth_client.post(lote, headers=csrf, json=[sol['id'], otra['id']]).status_code == 200
     assert auth_client.post(ruta, headers=csrf).status_code == 404
     assert all(s['id'] != sol['id'] for s in auth_client.get('/api/caja-chica/solicitudes').json['solicitudes'])
-    assert cli.get('/form-pruebas/caja-chica/datos').json['solicitudes'] == []
+    assert cli.get('/mobile/caja-chica/datos').json['solicitudes'] == []
     with app.app_context():
         registro = db.session.get(CajaChicaSolicitud, sol['id'])
         assert registro.codigo == sol['codigo']
@@ -433,14 +447,14 @@ def test_eliminar_solicitud_solo_admin_y_conserva_historial(app, auth_client, te
 
 def test_rechazo_en_validacion_vuelve_al_tecnico(app, auth_client, tecnico):
     cli, h = tecnico
-    sid = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json=BASE).json['solicitud']['id']
+    sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json=BASE).json['solicitud']['id']
     assert auth_client.post('/api/caja-chica/%d/rechazar' % sid, json={}).status_code == 400  # sin motivo
     s = auth_client.post('/api/caja-chica/%d/rechazar' % sid, json={'motivo': 'Monto alto'}).json['solicitud']
     # Sigue visible en Validación, pero está con el técnico: no se valida hasta que la corrija.
     assert s['estado'] == 'RECHAZADO' and s['etapas'] == ['validacion'] and s['retorno'] == 'con_tecnico'
     assert auth_client.post('/api/caja-chica/%d/validar' % sid, json={}).status_code == 400
     # El técnico corrige (cambia ítems) y reenvía: vuelve a Validación como reenviada.
-    url = '/form-pruebas/caja-chica/%d/reenviar' % sid
+    url = '/mobile/caja-chica/%d/reenviar' % sid
     assert cli.post(url, headers=h, json={**BASE, 'items': []}).status_code == 400
     r = cli.post(url, headers=h, json={**BASE, 'items': [{'tipo_gasto': 'Peajes', 'monto': '15'}, {'tipo_gasto': 'Peajes', 'monto': '3'}]})
     s = r.json['solicitud']
@@ -453,7 +467,7 @@ def test_rechazo_en_validacion_vuelve_al_tecnico(app, auth_client, tecnico):
 
 def test_rechazo_en_deposito_vuelve_a_validacion(app, auth_client, tecnico):
     cli, h = tecnico
-    sid = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json=BASE).json['solicitud']['id']
+    sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json=BASE).json['solicitud']['id']
     assert auth_client.post('/api/caja-chica/%d/validar' % sid, json={}).status_code == 200
     s = auth_client.post('/api/caja-chica/%d/rechazar' % sid, json={'motivo': 'Cuenta no coincide'}).json['solicitud']
     assert s['estado'] == 'PENDIENTE' and s['etapas'] == ['validacion'] and s['retorno'] == 'desde_deposito'
@@ -465,7 +479,7 @@ def test_rechazo_en_deposito_vuelve_a_validacion(app, auth_client, tecnico):
 
 def test_anulacion_va_a_anuladas(app, auth_client, tecnico):
     cli, h = tecnico
-    a, b = (cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json=BASE).json['solicitud']['id'] for _ in range(2))
+    a, b = (cli.post('/mobile/caja-chica/solicitar', headers=h, json=BASE).json['solicitud']['id'] for _ in range(2))
     r = auth_client.post('/api/caja-chica/%d/anular' % a, json={'motivo': 'Ya no se necesita'})
     assert r.json['solicitud']['etapas'] == ['anuladas']
     auth_client.post('/api/caja-chica/%d/rechazar' % b, json={'motivo': 'x'})  # también se anula estando con el técnico
@@ -478,12 +492,12 @@ def test_validaciones_de_la_solicitud(tecnico):
     for cambio in ({'motivo': ''}, {'banco': 'Inventado'}, {'cuenta': 'abc'},
                    {'cuenta': '1' * 19}, {'cuenta': '1' * 21}, {'items': []},
                    {'items': [{'tipo_gasto': 'Inventado', 'monto': '5'}]}, {'items': [{'tipo_gasto': 'Peajes', 'monto': '0'}]}):
-        assert cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={**base, **cambio}).status_code == 400, cambio
-    assert cli.post('/form-pruebas/caja-chica/solicitar', json=base).status_code == 403  # sin CSRF
+        assert cli.post('/mobile/caja-chica/solicitar', headers=h, json={**base, **cambio}).status_code == 400, cambio
+    assert cli.post('/mobile/caja-chica/solicitar', json=base).status_code == 403  # sin CSRF
     interbank = {**base, 'banco': 'Interbank'}
-    assert cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json=interbank).status_code == 400
+    assert cli.post('/mobile/caja-chica/solicitar', headers=h, json=interbank).status_code == 400
     cuenta = '0012345678901'
-    respuesta = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={**interbank, 'cuenta': cuenta})
+    respuesta = cli.post('/mobile/caja-chica/solicitar', headers=h, json={**interbank, 'cuenta': cuenta})
     assert respuesta.status_code == 200, respuesta.json
     assert respuesta.json['solicitud']['cuenta'] == cuenta
 
@@ -506,14 +520,14 @@ def test_usuario_sin_modulo_no_entra(app, client):
 
 def test_devolucion_se_envia_al_terminar_de_rendir_sin_esperar_la_revision(app, auth_client, tecnico):
     cli, h = tecnico
-    sid = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={
+    sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json={
         'proyecto': 'CLARO', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678',
         'items': [{'tipo_gasto': 'Peajes', 'monto': '50'}, {'tipo_gasto': 'Peajes', 'monto': '50'}]}).json['solicitud']['id']
     assert auth_client.post('/api/caja-chica/%d/validar' % sid).status_code == 200
     items = auth_client.post('/api/caja-chica/%d/depositar' % sid, data={'monto': '100', 'foto': foto()}).json['solicitud']['items']
-    rendir = lambda item, monto: cli.post('/form-pruebas/caja-chica/%d/item/%d/rendir' % (sid, item['id']), headers=h, data={
+    rendir = lambda item, monto: cli.post('/mobile/caja-chica/%d/item/%d/rendir' % (sid, item['id']), headers=h, data={
         'ruc': '20123456789', 'comprobante': 'F001-1', 'monto_gastado': monto, 'fotos': [foto()], 'evidencia': foto('uso.png')})
-    devolver = lambda monto: cli.post('/form-pruebas/caja-chica/%d/devolucion' % sid, headers=h, data={'monto': monto, 'foto': foto()})
+    devolver = lambda monto: cli.post('/mobile/caja-chica/%d/devolucion' % sid, headers=h, data={'monto': monto, 'foto': foto()})
     s = rendir(items[0], '40').json['solicitud']
     assert not s['puede_devolver'] and devolver('10').status_code == 400  # aún falta rendir un ítem
     s = rendir(items[1], '50').json['solicitud']
@@ -529,31 +543,31 @@ def test_devolucion_se_envia_al_terminar_de_rendir_sin_esperar_la_revision(app, 
 
 def test_devolucion_anticipada_se_pide_de_nuevo_si_cambia_el_monto(app, auth_client, tecnico):
     cli, h = tecnico
-    sid = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={
+    sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json={
         'proyecto': 'CLARO', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678',
         'items': [{'tipo_gasto': 'Peajes', 'monto': '50'}, {'tipo_gasto': 'Peajes', 'monto': '50'}]}).json['solicitud']['id']
     assert auth_client.post('/api/caja-chica/%d/validar' % sid).status_code == 200
     items = auth_client.post('/api/caja-chica/%d/depositar' % sid, data={'monto': '100', 'foto': foto()}).json['solicitud']['items']
     for item, monto in zip(items, ('40', '50')):
-        assert cli.post('/form-pruebas/caja-chica/%d/item/%d/rendir' % (sid, item['id']), headers=h, data={
+        assert cli.post('/mobile/caja-chica/%d/item/%d/rendir' % (sid, item['id']), headers=h, data={
             'ruc': '20123456789', 'comprobante': 'F001-1', 'monto_gastado': monto, 'fotos': [foto()], 'evidencia': foto('uso.png')}).status_code == 200
-    assert cli.post('/form-pruebas/caja-chica/%d/devolucion' % sid, headers=h, data={'monto': '10', 'foto': foto()}).status_code == 200
+    assert cli.post('/mobile/caja-chica/%d/devolucion' % sid, headers=h, data={'monto': '10', 'foto': foto()}).status_code == 200
     assert auth_client.post('/api/caja-chica/%d/revisar_item' % sid, json={'item': items[0]['id'], 'aprobar': True}).status_code == 200
     assert auth_client.post('/api/caja-chica/%d/revisar_item' % sid, json={'item': items[1]['id'], 'aprobar': False, 'motivo': 'x'}).status_code == 200
-    s = cli.post('/form-pruebas/caja-chica/%d/item/%d/devolver' % (sid, items[1]['id']), headers=h).json['solicitud']
+    s = cli.post('/mobile/caja-chica/%d/item/%d/devolver' % (sid, items[1]['id']), headers=h).json['solicitud']
     assert s['estado'] == 'POR_DEVOLVER' and s['diferencia'] == '60.00' and not s['devolucion_foto'] and s['puede_devolver']
 
 
 def test_devolucion_anticipada_se_aprueba_o_rechaza_antes_de_revisar_los_items(app, auth_client, tecnico):
     cli, h = tecnico
-    sid = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={
+    sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json={
         'proyecto': 'CLARO', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678',
         'items': [{'tipo_gasto': 'Peajes', 'monto': '50'}]}).json['solicitud']['id']
     assert auth_client.post('/api/caja-chica/%d/validar' % sid).status_code == 200
     item = auth_client.post('/api/caja-chica/%d/depositar' % sid, data={'monto': '50', 'foto': foto()}).json['solicitud']['items'][0]
-    assert cli.post('/form-pruebas/caja-chica/%d/item/%d/rendir' % (sid, item['id']), headers=h, data={
+    assert cli.post('/mobile/caja-chica/%d/item/%d/rendir' % (sid, item['id']), headers=h, data={
         'ruc': '20123456789', 'comprobante': 'F001-1', 'monto_gastado': '40', 'fotos': [foto()], 'evidencia': foto('uso.png')}).status_code == 200
-    devolver = lambda: cli.post('/form-pruebas/caja-chica/%d/devolucion' % sid, headers=h, data={'monto': '10', 'foto': foto()})
+    devolver = lambda: cli.post('/mobile/caja-chica/%d/devolucion' % sid, headers=h, data={'monto': '10', 'foto': foto()})
     gestion = lambda **cuerpo: auth_client.post('/api/caja-chica/%d/devolucion' % sid, json=cuerpo)
     assert devolver().status_code == 200
     # Rechazo: la transferencia no llegó. El técnico vuelve a subir la captura.
@@ -582,11 +596,11 @@ def test_el_proyecto_sale_de_dataper(app, tecnico):
     cli, h = tecnico
     datos = {'proyecto': 'ENTEL', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678',
              'items': [{'tipo_gasto': 'Peajes', 'monto': '20'}]}
-    r = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json=datos)
+    r = cli.post('/mobile/caja-chica/solicitar', headers=h, json=datos)
     assert r.status_code == 200 and r.json['solicitud']['proyecto'] == 'CLARO', r.json  # se ignora lo que mande
     _proyecto_tecnico(app, '')
     try:
-        assert cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json=datos).status_code == 400
+        assert cli.post('/mobile/caja-chica/solicitar', headers=h, json=datos).status_code == 400
     finally:
         _proyecto_tecnico(app, 'FLM - CLARO')
 
@@ -595,7 +609,7 @@ def test_catalogo_correo_y_cotizacion_por_proyecto(app, auth_client, tecnico):
     cli, headers = tecnico
     ruta = '/caja-chica/catalogo'
     token = re.search(rb'data-csrf="([^"]+)"', auth_client.get(ruta).data).group(1).decode()
-    base = '/form-pruebas/caja-chica'
+    base = '/mobile/caja-chica'
     catalogo = cli.get(base + '/datos').json['catalogo']
     peajes = next(c for c in catalogo if c['nombre'] == 'Peajes')
     assert peajes['correo'] == {'ENTEL': False, 'CLARO': False, 'INTEGRATEL': False, 'PEXT': False, 'CAJA CHICA': False, 'COMPRAS': False}
@@ -640,7 +654,7 @@ def test_listado_muestra_quien_valido(app, auth_client, tecnico):
     """Columna "Validado por" de la tabla (también en CM / Site pendiente)."""
     from models import Usuario
     cli, h = tecnico
-    sid = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json=BASE).json['solicitud']['id']
+    sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json=BASE).json['solicitud']['id']
     s = auth_client.post('/api/caja-chica/%d/validar' % sid, json={}).json['solicitud']
     with app.app_context():
         nombre = Usuario.query.filter_by(username='zeno').one().nombre or 'zeno'
@@ -654,7 +668,7 @@ def test_resumen_para_el_menu(auth_client, tecnico):
     cli, h = tecnico
     antes = auth_client.get('/api/caja-chica/resumen').json['por_validar']
     datos = {'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678', 'items': [{'tipo_gasto': 'Peajes', 'monto': '20'}]}
-    assert cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json=datos).status_code == 200
+    assert cli.post('/mobile/caja-chica/solicitar', headers=h, json=datos).status_code == 200
     assert auth_client.get('/api/caja-chica/resumen').json['por_validar'] == antes + 1
     pagina = auth_client.get('/caja-chica/').get_data(as_text=True)
     # El número del menú se quitó a pedido: el menú no muestra el contador.
@@ -664,7 +678,7 @@ def test_resumen_para_el_menu(auth_client, tecnico):
 def test_solicitud_migrada_muestra_las_fotos_de_rendicion(app, auth_client, tecnico, monkeypatch):
     """Lo migrado desde Rendición no trae fotos en el ítem: se toman del registro original (mismo código)."""
     cli, h = tecnico
-    sid = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={
+    sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json={
         'proyecto': 'CLARO', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678',
         'items': [{'tipo_gasto': 'Peajes', 'monto': '25'}]}).json['solicitud']['id']
     with app.app_context():
@@ -690,7 +704,7 @@ def test_solicitud_migrada_muestra_las_fotos_de_rendicion(app, auth_client, tecn
         assert auth_client.get(fotos[0]['url']).status_code == 200
         assert servidas == [(pid, '6_10_2026_14_30_00', 'boleta.jpg')]
         # Un nombre inventado no se sirve, ni el técnico usa esta vía.
-        assert auth_client.get('/form-pruebas/caja-chica/foto/%d/ren~%d~x~otra.jpg' % (sid, pid)).status_code == 404
+        assert auth_client.get('/mobile/caja-chica/foto/%d/ren~%d~x~otra.jpg' % (sid, pid)).status_code == 404
     finally:
         with app.app_context():
             NucleusData.query.filter_by(id=rid).delete(); db.session.commit()
@@ -698,7 +712,7 @@ def test_solicitud_migrada_muestra_las_fotos_de_rendicion(app, auth_client, tecn
 
 def test_admin_corrige_el_dni_mal_escrito_con_dataper(app, auth_client, tecnico):
     cli, h = tecnico
-    sid = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={
+    sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json={
         'proyecto': 'CLARO', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678',
         'items': [{'tipo_gasto': 'Peajes', 'monto': '20'}]}).json['solicitud']['id']
     with app.app_context():
@@ -757,7 +771,7 @@ def test_depositante_entra_desde_el_celular_y_deposita_con_el_mismo_flujo(app, a
         assert '/caja-chica/movil' not in r.headers['Location']
         # Deposita con el mismo flujo: solo validadas, monto exacto y captura.
         cli, h = tecnico
-        sid = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={
+        sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json={
             'proyecto': 'CLARO', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678',
             'items': [{'tipo_gasto': 'Peajes', 'monto': '20'}]}).json['solicitud']['id']
         assert nuevo.post('/api/caja-chica/%d/depositar' % sid, data={'monto': '20', 'foto': foto()}).status_code == 400  # sin validar
@@ -771,11 +785,11 @@ def test_depositante_entra_desde_el_celular_y_deposita_con_el_mismo_flujo(app, a
 def test_conceptos_marcados_sin_monto_no_se_consideran(tecnico):
     cli, h = tecnico
     base = {'proyecto': 'CLARO', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678'}
-    r = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={**base, 'items': [
+    r = cli.post('/mobile/caja-chica/solicitar', headers=h, json={**base, 'items': [
         {'tipo_gasto': 'Peajes', 'monto': '30'}, {'tipo_gasto': 'Peajes', 'monto': '0'}, {'tipo_gasto': 'Peajes', 'monto': ''}]})
     assert r.status_code == 200, r.json
     assert [i['monto'] for i in r.json['solicitud']['items']] == ['30.00'] and r.json['solicitud']['total'] == '30.00'
-    vacia = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={**base, 'items': [{'tipo_gasto': 'Peajes', 'monto': '0'}]})
+    vacia = cli.post('/mobile/caja-chica/solicitar', headers=h, json={**base, 'items': [{'tipo_gasto': 'Peajes', 'monto': '0'}]})
     assert vacia.status_code == 400 and 'monto' in vacia.json['error']
 
 
@@ -825,16 +839,16 @@ def test_conceptos_los_ven_todos_y_solo_edita_el_supervisor(auth_client, cambiar
 
 def test_corregir_monto_segun_boleta_y_comentario_del_deposito(app, auth_client, tecnico):
     cli, h = tecnico
-    sid = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={
+    sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json={
         'proyecto': 'CLARO', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678',
         'items': [{'tipo_gasto': 'Peajes', 'monto': '77'}]}).json['solicitud']['id']
     assert auth_client.post('/api/caja-chica/%d/validar' % sid).status_code == 200
     s = auth_client.post('/api/caja-chica/%d/depositar' % sid,
                          data={'monto': '77', 'foto': foto(), 'comentario': 'Desde la cuenta BBVA'}).json['solicitud']
     assert s['deposito_comentario'] == 'Desde la cuenta BBVA'
-    assert cli.get('/form-pruebas/caja-chica/datos', headers=h).json['solicitudes'][0]['deposito_comentario'] == 'Desde la cuenta BBVA'
+    assert cli.get('/mobile/caja-chica/datos', headers=h).json['solicitudes'][0]['deposito_comentario'] == 'Desde la cuenta BBVA'
     item = s['items'][0]
-    assert cli.post('/form-pruebas/caja-chica/%d/item/%d/rendir' % (sid, item['id']), headers=h, data={
+    assert cli.post('/mobile/caja-chica/%d/item/%d/rendir' % (sid, item['id']), headers=h, data={
         'ruc': '20123456789', 'comprobante': 'F001-568', 'monto_gastado': '77', 'fotos': [foto()], 'evidencia': foto('uso.png')}).status_code == 200
     url = '/api/caja-chica/%d/corregir_monto' % sid
     assert auth_client.post(url, json={'item': item['id'], 'montos': ['80']}).status_code == 400  # más que lo solicitado
@@ -844,14 +858,14 @@ def test_corregir_monto_segun_boleta_y_comentario_del_deposito(app, auth_client,
     s = r.json['solicitud']
     assert s['items'][0]['monto_gastado'] == '76.00' and s['items'][0]['comprobantes'][0]['monto'] == '76.00'
     assert s['historial'][-1]['motivo'] == 'S/ 77.00 → S/ 76.00: La boleta es por S/ 76'
-    tec = cli.get('/form-pruebas/caja-chica/datos', headers=h).json['solicitudes'][0]['items'][0]
+    tec = cli.get('/mobile/caja-chica/datos', headers=h).json['solicitudes'][0]['items'][0]
     assert tec['correccion'] == 'S/ 77.00 → S/ 76.00: La boleta es por S/ 76'
     s = auth_client.post('/api/caja-chica/%d/revisar_item' % sid, json={'item': item['id'], 'aprobar': True}).json['solicitud']
     assert s['estado'] == 'POR_DEVOLVER' and s['diferencia'] == '1.00'  # el técnico devuelve S/ 1
 
 
 def _solicitar(cli, h, tipo='Peajes', monto='50'):
-    return cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={
+    return cli.post('/mobile/caja-chica/solicitar', headers=h, json={
         'proyecto': 'CLARO', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678',
         'items': [{'tipo_gasto': tipo, 'monto': monto}]})
 
@@ -865,9 +879,14 @@ def _reglas(app, **cambios):
         reglas.guardar(actual, 'prueba')
 
 
-def test_mobile_enlace_corto_lleva_al_portal(app):
-    r = app.test_client().get('/mobile/')
-    assert r.status_code == 302 and r.headers['Location'].endswith('/form-pruebas/')
+def test_mobile_es_ruta_principal_y_redirige_enlaces_antiguos(app):
+    cliente = app.test_client()
+    r = cliente.get('/form-pruebas/')
+    assert r.status_code == 308 and r.headers['Location'].endswith('/mobile/')
+    r = cliente.post('/form-pruebas/ingresar?origen=anterior')
+    assert r.status_code == 308 and r.headers['Location'].endswith('/mobile/ingresar?origen=anterior')
+    r = cliente.get('/mobile/')
+    assert r.status_code == 200 and b'Nucleus<span>Mobile</span>' in r.data
 
 
 def test_mobile_tope_por_rendir_y_proyectos(app, auth_client, tecnico):
@@ -875,7 +894,7 @@ def test_mobile_tope_por_rendir_y_proyectos(app, auth_client, tecnico):
     sid = _solicitar(cli, h, monto='550').json['solicitud']['id']
     assert auth_client.post('/api/caja-chica/%d/validar' % sid).status_code == 200
     assert auth_client.post('/api/caja-chica/%d/depositar' % sid, data={'monto': '550', 'foto': foto()}).status_code == 200
-    r = cli.get('/form-pruebas/caja-chica/datos', headers=h).json['restricciones']
+    r = cli.get('/mobile/caja-chica/datos', headers=h).json['restricciones']
     assert r['por_rendir'] == '550.00' and 'S/ 550.00 por rendir' in r['aviso'] and not r['bloqueos']
     assert _solicitar(cli, h).status_code == 200  # con aviso sí puede solicitar
     _reglas(app, tope={'valor': '540'}, aviso={'valor': '400'})
@@ -911,30 +930,30 @@ def test_mobile_maximo_de_refacturables(app, tecnico):
     r = _solicitar(cli, h, refact)
     assert r.status_code == 400 and 'máximo 2' in r.json['error']
     assert _solicitar(cli, h).status_code == 200  # un gasto Cobra sí pasa
-    assert cli.get('/form-pruebas/caja-chica/datos', headers=h).json['restricciones']['refacturables'] == {'pendientes': 2, 'maximo': 2}
+    assert cli.get('/mobile/caja-chica/datos', headers=h).json['restricciones']['refacturables'] == {'pendientes': 2, 'maximo': 2}
 
 
 def test_mobile_admin_guarda_restricciones(app, auth_client):
-    pagina = auth_client.get('/form-pruebas/administrar')
+    pagina = auth_client.get('/mobile/administrar')
     assert pagina.status_code == 200 and b'Restricciones' in pagina.data and b'/mobile/' in pagina.data
     with auth_client.session_transaction() as s:
         token = s.get('form_csrf')
     datos = {'csrf': token, 'accion': 'reglas'}
     for n, v in (('aviso', '300'), ('tope', '400'), ('plazo', '24'), ('refacturables', '1')):
         datos.update({n + '_activa': '1', n + '_valor': v, n + '_proyectos': ['ENTEL', 'CLARO']})
-    r = auth_client.post('/form-pruebas/administrar', data=datos)
+    r = auth_client.post('/mobile/administrar', data=datos)
     assert r.status_code == 302 and 'guardado=1' in r.headers['Location']
     from services import caja_chica_reglas as reglas
     with app.app_context():
         assert reglas.leer()['plazo']['valor'] == 24 and reglas.leer()['tope']['proyectos'] == ['ENTEL', 'CLARO']
     datos['aviso_valor'] = '500'  # el aviso no puede ser mayor que el tope
-    assert 'error=' in auth_client.post('/form-pruebas/administrar', data=datos).headers['Location']
+    assert 'error=' in auth_client.post('/mobile/administrar', data=datos).headers['Location']
     _reglas(app, aviso={'valor': '500', 'proyectos': list(reglas.PROYECTOS)}, tope={'valor': '600', 'proyectos': list(reglas.PROYECTOS)},
             plazo={'valor': '48', 'proyectos': list(reglas.PROYECTOS)}, refacturables={'valor': '2', 'proyectos': list(reglas.PROYECTOS)})
 
 
 def test_mobile_admin_muestra_el_menu_completo(app, auth_client):
-    pagina = auth_client.get('/form-pruebas/administrar').data.decode()
+    pagina = auth_client.get('/mobile/administrar').data.decode()
     assert 'Caja Chica' in pagina and 'Dataper' in pagina and '>Backup<' in pagina
 
 
@@ -949,7 +968,7 @@ def test_mobile_regla_por_tipo_de_gasto(app, auth_client, tecnico):
         # Solo cuenta Refacturable: lo de Gasto Cobra por rendir no bloquea.
         assert _solicitar(cli, h).status_code == 200
         _reglas(app, tope={'gasto': 'cobra'}, aviso={'gasto': 'cobra'})
-        r = cli.get('/form-pruebas/caja-chica/datos', headers=h).json['restricciones']
+        r = cli.get('/mobile/caja-chica/datos', headers=h).json['restricciones']
         assert not r['bloqueos'] and r['bloqueos_tipo'][0]['gasto'] == 'cobra' and r['por_rendir_tope'] == '550.00'
         bloqueada = _solicitar(cli, h)
         assert bloqueada.status_code == 400 and 'Gasto Cobra' in bloqueada.json['error']
@@ -958,33 +977,39 @@ def test_mobile_regla_por_tipo_de_gasto(app, auth_client, tecnico):
         _reglas(app, tope={'valor': '600', 'gasto': 'ambos'}, aviso={'valor': '500', 'gasto': 'ambos'})
 
 
-def test_refacturable_no_se_rinde_y_solo_gasto_cobra_va_a_devolucion(app, auth_client, tecnico):
+def test_refacturable_tambien_se_rinde_y_solo_el_sobrante_va_a_devolucion(app, auth_client, tecnico):
     cli, h = tecnico
-    sid = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={
+    sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json={
         'proyecto': 'CLARO', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678',
         'items': [{'tipo_gasto': 'Peajes', 'monto': '25'}, {'tipo_gasto': 'Alquiler de vehículos - Refacturable', 'monto': '120'}]}).json['solicitud']['id']
     auth_client.post('/api/caja-chica/%d/validar' % sid)
     s = auth_client.post('/api/caja-chica/%d/depositar' % sid, data={'monto': '145', 'foto': foto()}).json['solicitud']
     peaje, alquiler = s['items']
-    # El refacturable no se rinde: pasa a Revisión por lo solicitado (se valida con el correo del cliente).
-    assert alquiler['estado'] == 'EN_REVISION' and alquiler['refacturable_auto'] and alquiler['monto_gastado'] == '120.00'
-    assert peaje['estado'] == 'POR_RENDIR' and s['estado'] == 'DEPOSITADO' and s['pendiente'] == '25.00'
-    assert cli.post('/form-pruebas/caja-chica/%d/item/%d/rendir' % (sid, peaje['id']), headers=h, data={
-        'ruc': '20123456789', 'comprobante': 'F001-1', 'monto_gastado': '22', 'fotos': [foto()], 'evidencia': foto('uso.png')}).status_code == 200
+    # El refacturable ahora se rinde igual que el Gasto Cobra: queda pendiente, sin monto rendido.
+    assert alquiler['estado'] == 'POR_RENDIR' and not alquiler['refacturable_auto'] and alquiler['monto_gastado'] == ''
+    assert peaje['estado'] == 'POR_RENDIR' and s['estado'] == 'DEPOSITADO' and s['pendiente'] == '145.00'
+    for item, monto in ((peaje, '22'), (alquiler, '120')):
+        assert cli.post('/mobile/caja-chica/%d/item/%d/rendir' % (sid, item['id']), headers=h, data={
+            'ruc': '20123456789', 'comprobante': 'F001-%d' % item['numero'], 'monto_gastado': monto,
+            'fotos': [foto()], 'evidencia': foto('uso.png')}).status_code == 200
     s = auth_client.post('/api/caja-chica/%d/revisar_item' % sid, json={'item': peaje['id'], 'aprobar': True}).json['solicitud']
-    assert s['estado'] == 'DEPOSITADO'  # falta validar el refacturable
+    assert s['estado'] == 'DEPOSITADO'  # falta validar el refacturable rendido
+    assert s['items'][1]['estado'] == 'EN_REVISION' and s['items'][1]['comprobante']
     s = auth_client.post('/api/caja-chica/%d/revisar_item' % sid, json={'item': alquiler['id'], 'aprobar': True}).json['solicitud']
     assert s['estado'] == 'POR_DEVOLVER' and s['diferencia'] == '3.00'  # solo el sobrante del Gasto Cobra
-    assert s['items'][1]['estado'] == 'APROBADO' and s['items'][1]['refacturable_auto']
-    # Solo refacturables: queda en Revisión; si se rechaza (sin correo del cliente) el técnico lo rinde o lo devuelve.
-    sid = cli.post('/form-pruebas/caja-chica/solicitar', headers=h, json={
+    assert s['items'][1]['estado'] == 'APROBADO' and not s['items'][1]['refacturable_auto']
+    # Solo refacturables: también se rinde; si la revisión lo rechaza, vuelve al técnico.
+    sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json={
         'proyecto': 'CLARO', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678',
         'items': [{'tipo_gasto': 'Alquiler de vehículos - Refacturable', 'monto': '80'}]}).json['solicitud']['id']
     auth_client.post('/api/caja-chica/%d/validar' % sid)
     s = auth_client.post('/api/caja-chica/%d/depositar' % sid, data={'monto': '80', 'foto': foto()}).json['solicitud']
-    assert s['estado'] == 'DEPOSITADO' and s['items'][0]['estado'] == 'EN_REVISION'
+    assert s['estado'] == 'DEPOSITADO' and s['items'][0]['estado'] == 'POR_RENDIR'
+    assert cli.post('/mobile/caja-chica/%d/item/%d/rendir' % (sid, s['items'][0]['id']), headers=h, data={
+        'ruc': '20123456789', 'comprobante': 'F002-1', 'monto_gastado': '78',
+        'fotos': [foto()], 'evidencia': foto('uso.png')}).status_code == 200
     s = auth_client.post('/api/caja-chica/%d/revisar_item' % sid, json={'item': s['items'][0]['id'], 'aprobar': False,
-                                                                      'motivo': 'Sin correo de aprobación del cliente'}).json['solicitud']
+                                                                      'motivo': 'Falta el correo del cliente'}).json['solicitud']
     assert s['items'][0]['estado'] == 'RECHAZADO' and not s['items'][0]['refacturable_auto']
 
 

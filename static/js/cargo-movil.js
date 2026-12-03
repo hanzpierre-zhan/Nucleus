@@ -4,7 +4,7 @@
   if (!velo) return;
   const form = document.getElementById('cargo-movil-form'), select = document.getElementById('cargo-movil-select');
   const error = document.getElementById('cargo-movil-error'), csrf = () => document.getElementById('csrf')?.value || '';
-  const enviar = cuerpo => fetch('/form-pruebas/cargo', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf()}, body: JSON.stringify(cuerpo)});
+  const enviar = cuerpo => fetch('/mobile/cargo', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf()}, body: JSON.stringify(cuerpo)});
   const cerrar = () => velo.remove();
   document.getElementById('cargo-movil-luego').addEventListener('click', () => { enviar({mas_tarde: true}).catch(() => {}); cerrar(); });
   form.addEventListener('submit', async ev => {

@@ -4,14 +4,16 @@
 <link rel="stylesheet" href="/static/css/inicio.css?v=7">
 <section class="inicio-panel">
   <h1>Bienvenido a Nucleus</h1>
-  {% set aviso_inicio = aviso_nucleus_vigente('web') if aviso_nucleus_vigente is defined else none %}
-  {% if aviso_inicio %}
-  <section class="aviso-nucleus aviso-nucleus-inicio" id="aviso-inicio" aria-labelledby="aviso-inicio-titulo" data-vence="{{ aviso_inicio.vence }}">
+  {% set avisos_inicio = avisos_nucleus_vigentes('web') if avisos_nucleus_vigentes is defined else [] %}
+  {% if avisos_inicio %}<div id="aviso-inicio">
+  {% for aviso_inicio in avisos_inicio %}
+  <section class="aviso-nucleus aviso-nucleus-inicio" id="aviso-inicio-{{ aviso_inicio.clave }}" aria-labelledby="aviso-inicio-titulo-{{ aviso_inicio.clave }}" data-vence="{{ aviso_inicio.vence }}">
     <span>Novedades del equipo</span>
-    <h2 id="aviso-inicio-titulo">{{ aviso_inicio.titulo }}</h2>
+    <h2 id="aviso-inicio-titulo-{{ aviso_inicio.clave }}">{{ aviso_inicio.titulo }}</h2>
     <time datetime="{{ aviso_inicio.vence }}">{{ aviso_inicio.vence_texto }}</time>
-    <p class="aviso-nucleus-mensaje">{{ aviso_inicio.mensaje }}</p>
+    <p class="aviso-nucleus-mensaje">{{ aviso_inicio.mensaje | enlazar_aviso | safe }}</p>
   </section>
+  {% endfor %}</div>
   {% endif %}
   {# Frase del día: foto del autor en blanco y negro (de Wikipedia) y la frase grande. #}
   <section class="inicio-banner" aria-label="Frase del día">
@@ -50,7 +52,7 @@
       <a class="inicio-ver-todos" href="{{ url_for('auth.cumpleanos') }}"><i class="fa-solid fa-cake-candles" aria-hidden="true"></i> Ver todos los cumpleaños <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
     </section>
   </div>
-  {% if not aviso_inicio %}<section class="inicio-tarjeta inicio-novedades">
+  {% if not avisos_inicio %}<section class="inicio-tarjeta inicio-novedades">
     <h2>📣 Novedades del equipo</h2>
     <p>Todavía no hay publicaciones. Aquí encontrarás los comunicados, guías y nuevos procesos.</p>
   </section>{% endif %}

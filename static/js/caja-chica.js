@@ -150,7 +150,7 @@
   }
   function foto(sol, nombre, etiqueta) {
     const enlace = el('a', 'cc-foto');
-    enlace.href = '/form-pruebas/caja-chica/foto/' + sol.id + '/' + nombre;
+    enlace.href = '/mobile/caja-chica/foto/' + sol.id + '/' + nombre;
     enlace.target = '_blank';
     enlace.rel = 'noopener';
     enlace.title = etiqueta;
@@ -619,6 +619,7 @@
       ficha('fa-file-lines', 'Detalle de la solicitud', [
         ['Técnico', [sol.tecnico, sol.documento].filter(Boolean).join(' · ')], ['Supervisor', f.supervisor],
         ['Site', f.site], ['CM / PM / PLM', f.wo], ['Responsable', f.responsable_validacion || sol.validado_por],
+        ['Año fiscal', sol.anio_fiscal],
         ['Justificación', sol.motivo || 'Sin registrar', 'cc-justificacion-texto']]),
       ficha('fa-building-columns', 'Datos del depósito', datosBancarios(sol))];
   }
@@ -843,7 +844,7 @@
   function fotoRevision(sol, nombre, titulo) {
     const figura = el('figure', 'cc-rev-foto');
     if (nombre) {
-      const enlace = el('a'); enlace.href = '/form-pruebas/caja-chica/foto/' + sol.id + '/' + nombre;
+      const enlace = el('a'); enlace.href = '/mobile/caja-chica/foto/' + sol.id + '/' + nombre;
       enlace.target = '_blank'; enlace.rel = 'noopener'; enlace.title = 'Abrir ' + titulo.toLowerCase();
       const img = el('img'); img.src = enlace.href; img.alt = titulo; img.loading = 'lazy';
       enlace.append(img); figura.append(enlace);
@@ -859,7 +860,7 @@
     if (nombres.length > 1) {
       const tira = el('div', 'cc-rev-miniaturas');
       nombres.slice(1).forEach((n, i) => {
-        const a = el('a'); a.href = '/form-pruebas/caja-chica/foto/' + sol.id + '/' + n; a.target = '_blank'; a.rel = 'noopener';
+        const a = el('a'); a.href = '/mobile/caja-chica/foto/' + sol.id + '/' + n; a.target = '_blank'; a.rel = 'noopener';
         a.title = titulo + ' ' + (i + 2);
         const img = el('img'); img.src = a.href; img.alt = a.title; img.loading = 'lazy'; a.append(img); tira.append(a);
       });
@@ -1131,7 +1132,7 @@
     const derecha = el('figure', 'cc-rendir-foto');
     if (sol.deposito_foto) {
       const enlace = el('a');
-      enlace.href = '/form-pruebas/caja-chica/foto/' + sol.id + '/' + sol.deposito_foto;
+      enlace.href = '/mobile/caja-chica/foto/' + sol.id + '/' + sol.deposito_foto;
       enlace.target = '_blank'; enlace.rel = 'noopener'; enlace.title = 'Abrir la foto en otra pestaña';
       const imagen = el('img'); imagen.src = enlace.href; imagen.alt = 'Comprobante del depósito de ' + sol.codigo;
       enlace.append(imagen);
@@ -1397,6 +1398,7 @@
       enlace.addEventListener('click', e => { e.preventDefault(); verDetalle(s); });
       return enlace;
     }},
+    fiscal: {titulo: 'Año fiscal', ancho: 'minmax(95px, .55fr)', texto: s => String(s.anio_fiscal || '—')},
     tecnico:  {titulo: 'Técnico · Documento', ancho: 'minmax(180px, 2.4fr)', texto: s => s.tecnico + ' · ' + s.documento},
     proyecto: {titulo: 'Proyecto', ancho: 'minmax(100px, .8fr)', texto: s => s.proyecto, celda: s => {
       const nombre = NOMBRES_PROYECTO[s.proyecto];

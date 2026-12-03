@@ -1,32 +1,65 @@
 {% extends 'base.html' %}
 {% block title %}Avisos · Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/avisos.css', v=2) }}">
+{% from '_aviso_nucleus_contenido.html' import contenido_aviso %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/avisos.css', v=4) }}">
 <section class="aviso-config">
-  <h1>Avisos</h1>
+  <header class="aviso-config-cabecera">
+    <h1>Avisos</h1>
+    <output form="aviso-config-form" id="aviso-config-estado" aria-live="polite"></output>
+    <a class="aviso-config-nuevo" href="{{ url_for('auth.avisos_configuracion', aviso='nuevo') }}"><i class="fa-solid fa-plus" aria-hidden="true"></i> Nuevo aviso</a>
+  </header>
+  <nav class="aviso-config-lista" aria-label="Avisos guardados">
+    {% for comunicado in comunicados %}
+    <a href="{{ url_for('auth.avisos_configuracion', aviso=comunicado.clave) }}"{% if comunicado.clave == aviso_seleccionado %} aria-current="page"{% endif %}>
+      <strong>{{ comunicado.titulo }}</strong><small>{{ comunicado.estado }}</small>
+    </a>
+    {% endfor %}
+  </nav>
   {% if request.args.get('guardado') %}<p role="status">Aviso guardado.</p>{% endif %}
   {% if error %}<p role="alert">{{ error }}</p>{% endif %}
-  <form method="post" class="aviso-nucleus aviso-config-form" id="aviso-config-form">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <label>Título<input name="titulo" maxlength="100" required value="{{ aviso.titulo }}"></label>
-    <label>Mensaje<textarea name="mensaje" maxlength="2000" rows="6" required>{{ aviso.mensaje }}</textarea></label>
-    <div class="aviso-config-fechas">
-      <label>Inicio · hora de Perú<input type="datetime-local" name="inicio" required value="{{ aviso.inicio }}"></label>
-      <label>Vencimiento · hora de Perú<input type="datetime-local" name="fin" required value="{{ aviso.fin }}"></label>
-    </div>
-    <fieldset>
-      <legend>Canales</legend>
-      <label><input type="checkbox" name="movil" {% if aviso.movil %}checked{% endif %}> Móvil</label>
-      <label><input type="checkbox" name="web" {% if aviso.web %}checked{% endif %}> Web</label>
-    </fieldset>
-    <label><input type="checkbox" name="activo" {% if aviso.activo %}checked{% endif %}> Habilitar aviso en el período indicado</label>
-    <details class="aviso-config-previa">
-      <summary>Vista previa del aviso</summary>
-      <h2 data-previa-titulo>{{ aviso.titulo }}</h2>
-      <p class="aviso-nucleus-mensaje" data-previa-mensaje>{{ aviso.mensaje }}</p>
-    </details>
-    <button class="aviso-nucleus-primario" type="submit">Guardar aviso</button>
-  </form>
+  <div class="aviso-config-grilla">
+    <form method="post" action="{{ url_for('auth.avisos_configuracion', aviso=aviso_seleccionado) }}" class="aviso-config-form" id="aviso-config-form">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <section class="aviso-nucleus aviso-config-bloque" aria-labelledby="aviso-config-contenido">
+        <h2 id="aviso-config-contenido"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Contenido</h2>
+        <label>Título<input name="titulo" maxlength="100" required value="{{ aviso.titulo }}"></label>
+        <label for="aviso-config-mensaje">Mensaje</label>
+        <textarea id="aviso-config-mensaje" name="mensaje" maxlength="2000" rows="5" required>{{ aviso.mensaje }}</textarea>
+        <span class="aviso-config-contador" id="aviso-config-contador"></span>
+      </section>
+      <section class="aviso-nucleus aviso-config-bloque" aria-labelledby="aviso-config-programacion">
+        <h2 id="aviso-config-programacion"><i class="fa-solid fa-clock" aria-hidden="true"></i> Programación <small>Hora de Perú</small></h2>
+        <div class="aviso-config-fechas">
+          <label>Inicio<input type="datetime-local" name="inicio" required value="{{ aviso.inicio }}"></label>
+          <label>Vencimiento<input type="datetime-local" name="fin" required value="{{ aviso.fin }}"></label>
+        </div>
+        <fieldset>
+          <legend>Canales</legend>
+          <label class="aviso-config-canal"><input type="checkbox" name="movil" {% if aviso.movil %}checked{% endif %}> <i class="fa-solid fa-mobile-screen" aria-hidden="true"></i> Móvil</label>
+          <label class="aviso-config-canal"><input type="checkbox" name="web" {% if aviso.web %}checked{% endif %}> <i class="fa-solid fa-desktop" aria-hidden="true"></i> Web</label>
+        </fieldset>
+      </section>
+      <div class="aviso-config-pie">
+        <label class="aviso-config-habilitar"><input type="checkbox" name="activo" {% if aviso.activo %}checked{% endif %}> Habilitar aviso</label>
+        <button class="aviso-nucleus-primario" type="submit"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Guardar aviso</button>
+      </div>
+    </form>
+    <section class="aviso-config-previa" aria-labelledby="aviso-previa-encabezado">
+      <h2 id="aviso-previa-encabezado">Vista previa móvil</h2>
+      <div class="aviso-previsualizacion-movil">
+        <header><img src="{{ url_for('static', filename='img/brand-symbol.svg', v=5) }}" width="26" height="26" alt=""> Nucleus <span>Mobile</span></header>
+        <div class="aviso-previsualizacion-pantalla" id="aviso-previa-pantalla">
+          <div class="aviso-nucleus aviso-nucleus-modal aviso-previsualizacion-dialogo" id="aviso-previa-dialogo">
+            {{ contenido_aviso(aviso.titulo, aviso.mensaje, vista_previa=true) }}
+            <button class="aviso-nucleus-primario" id="aviso-previa-cerrar" type="button">Cerrar y entrar</button>
+          </div>
+          <button class="aviso-nucleus-primario" id="aviso-previa-reabrir" type="button" hidden>Volver a mostrar aviso</button>
+        </div>
+      </div>
+      <p id="aviso-previa-canal" hidden>Móvil está desactivado para este aviso.</p>
+    </section>
+  </div>
 </section>
-<script src="{{ url_for('static', filename='js/avisos.js', v=2) }}" defer></script>
+<script src="{{ url_for('static', filename='js/avisos.js', v=4) }}" defer></script>
 {% endblock %}

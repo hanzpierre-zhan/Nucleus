@@ -196,7 +196,7 @@
 
   // ── Evidencias y acciones de Revisión / Sustentado (mismas acciones de la gestión) ──
   const ITEMS_ETAPA = {revision: ['EN_REVISION'], sustento: ['APROBADO', 'DEVUELTO'], archivado: ['APROBADO', 'DEVUELTO']};
-  const urlFoto = (s, nombre) => '/form-pruebas/caja-chica/foto/' + s.id + '/' + nombre;
+  const urlFoto = (s, nombre) => '/mobile/caja-chica/foto/' + s.id + '/' + nombre;
   function fotos(s, nombres, titulo) {
     const caja = el('div', 'cm-fotos');
     caja.append(el('small', 'cm-fotos-titulo', titulo + (nombres.length > 1 ? ' (' + nombres.length + ')' : '')));

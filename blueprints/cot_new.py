@@ -188,7 +188,7 @@ def _depositos_caja_chica():
             indice.setdefault(cotizacion, []).append({'id': sid, 'codigo': codigo, 'monto': '%.2f' % (total or 0),
                                                       'tecnico': tecnico or '', 'estado': ESTADO_SOLICITUD.get(estado, estado),
                                                               # Foto del depósito de Caja Chica (cuando ya se depositó).
-                                                              'foto': '/form-pruebas/caja-chica/foto/%d/%s' % (sid, foto) if foto else ''})
+                                                              'foto': '/mobile/caja-chica/foto/%d/%s' % (sid, foto) if foto else ''})
     return indice
 
 

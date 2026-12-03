@@ -148,7 +148,7 @@
                 <a href="/vista/usuarios/" class="sidebar-link {% if request.path.startswith('/vista/usuarios') or request.path == '/usuarios' or (request.path == '/espacios' and request.args.get('administrar') == '1') %}active{% endif %}" data-nav="/vista/usuarios/" title="Usuarios">
                     <i class="fa-solid fa-users-gear"></i> <span class="sidebar-link-text">Usuarios</span>
                 </a>
-                <a href="{{ url_for('form_pruebas.administrar') }}" class="sidebar-link {% if request.path.startswith('/form-pruebas') %}active{% endif %}" title="Mobile"><i class="fa-solid fa-mobile-screen-button"></i><span class="sidebar-link-text">Mobile</span></a>
+                <a href="{{ url_for('form_pruebas.administrar') }}" class="sidebar-link {% if request.path.startswith('/mobile') %}active{% endif %}" title="Mobile"><i class="fa-solid fa-mobile-screen-button"></i><span class="sidebar-link-text">Mobile</span></a>
                 <a href="/salud" class="sidebar-link {% if request.path == '/salud' %}active{% endif %}" data-nav="/salud" title="Resources">
                     <i class="fa-solid fa-heart-pulse"></i> <span class="sidebar-link-text">Resources</span>
                 </a>
@@ -451,7 +451,7 @@
     </script>
     {% include 'cookie_banner.html' %}
     {% if session.get('user_id') %}
-    {% if aviso_nucleus_vigente is defined %}{% include '_aviso_nucleus_web.html' %}{% endif %}
+    {% if avisos_nucleus_vigentes is defined %}{% include '_aviso_nucleus_web.html' %}{% endif %}
     <link rel="stylesheet" href="/static/css/perfil-personal.css?v=4">
     <script src="/static/js/perfil-personal.js?v=6" defer></script>
     {% endif %}

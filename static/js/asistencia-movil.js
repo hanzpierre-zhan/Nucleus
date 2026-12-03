@@ -12,7 +12,7 @@
   function mostrarHecho(r) {
     $('asis-form-vista').hidden = true; $('asis-hecho-vista').hidden = false;
     $('asis-hecho-texto').textContent = 'Registraste tu asistencia hoy a las ' + r.hora + '.';
-    $('asis-hecho-foto').src = '/form-pruebas/asistencia/foto/' + r.id;
+    $('asis-hecho-foto').src = '/mobile/asistencia/foto/' + r.id;
     $('asis-hecho-datos').replaceChildren(dato('Compañero', r.junior || 'Trabajó solo'), dato('Movilidad', r.a_pie ? 'A pie' : 'Vehículo ' + r.placa),
       dato('Ubicación', r.latitud.toFixed(6) + ', ' + r.longitud.toFixed(6)), dato('Precisión', r.precision != null ? '±' + Math.round(r.precision) + ' m' : ''));
     $('asis-hecho-titulo').focus();
@@ -27,9 +27,9 @@
         $('asis-form-vista').hidden = false;
         return;
       }
-      const r = await fetch('/form-pruebas/asistencia/datos', {credentials: 'same-origin'});
+      const r = await fetch('/mobile/asistencia/datos', {credentials: 'same-origin'});
       const j = await r.json();
-      if (r.status === 401) { location.href = '/form-pruebas/'; return; }
+      if (r.status === 401) { location.href = '/mobile/'; return; }
       if (!r.ok) throw Error(j.error || 'No se pudo cargar tu información.');
       $('cargando').hidden = true;
       if (j.hoy) { mostrarHecho(j.hoy); return; }
@@ -123,7 +123,7 @@
       if (!aPie) datos.append('placa', $('asis-placa').value.trim());
       datos.append('latitud', ubicacion.latitud); datos.append('longitud', ubicacion.longitud); datos.append('precision', ubicacion.precision);
       datos.append('foto', foto, 'asistencia.jpg');
-      const r = await fetch('/form-pruebas/asistencia', {method: 'POST', credentials: 'same-origin', headers: {'X-CSRF-Token': csrf}, body: datos});
+      const r = await fetch('/mobile/asistencia', {method: 'POST', credentials: 'same-origin', headers: {'X-CSRF-Token': csrf}, body: datos});
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.success) throw Error(j.error || 'No se pudo registrar tu asistencia.');
       mostrarHecho(j.registro);

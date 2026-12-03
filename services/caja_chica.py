@@ -17,7 +17,7 @@ import json
 import os
 import re
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -33,6 +33,7 @@ from models import AppConfig, CajaChicaItem, CajaChicaSolicitud, Proyecto
 from services.identidades import nombre_usuario
 
 MODULO = 'Caja Chica'
+CORTE_FISCAL_2026 = datetime(2026, 12, 5, 18, 0, tzinfo=timezone.utc)  # 13:00 en Perú.
 MAX_ITEMS = 20
 MAX_FOTOS = 5
 MAX_COMPROBANTES = None  # sin tope: el técnico rinde todas las boletas o facturas que tenga
@@ -614,7 +615,6 @@ def depositar(sol, usuario, monto, foto, importe, comentario=''):
     sol.deposito_fecha = (ahora - timedelta(hours=5)).strftime('%Y-%m-%d')  # día en Lima (UTC-5)
     sol.deposito_foto, sol.depositado_por = foto, usuario
     _historial(sol, 'depositar', usuario, str(comentario or '').strip()[:300])
-    cerrar_refacturables(sol, ahora)
     _cerrar_si_resuelto(sol, usuario)
     db.session.commit()
 
@@ -629,23 +629,16 @@ def es_refacturable(sol, item):
     return 'refact' in str((conceptos.get(str(item.numero)) or {}).get('tipo_presupuesto') or '').lower()
 
 
-def cerrar_refacturables(sol, ahora=None):
-    """Los conceptos Refacturables no se rinden: al depositar pasan a Revisión por lo solicitado.
-
-    El técnico solo rinde Gasto Cobra. El revisor valida el refacturable con el correo de aprobación
-    del cliente (cotización) o lo rechaza; si lo rechaza, el técnico lo rinde con boleta o lo devuelve."""
-    for item in sol.items:
-        if item.estado == 'POR_RENDIR' and es_refacturable(sol, item):
-            item.estado, item.monto_gastado = 'EN_REVISION', item.monto
-            item.revisado_por = item.revisado_en = item.motivo_rechazo = None
-
-
 def refacturable_sin_rendir(item, conceptos):
-    """Refacturable que el técnico no rinde (lo valida la revisión con el correo del cliente)."""
+    """Refacturable histórico que se validó sin boleta (regla anterior).
+
+    Desde que el refacturable también se rinde, solo queda marcado así lo que ya
+    se aprobó sin rendir; los ítems por rendir o en revisión siguen el flujo normal.
+    """
     if item.revisado_por == REFACTURABLE_AUTO:
         return True  # cerrado automáticamente con la regla anterior
     tipo = str((conceptos.get(str(item.numero)) or {}).get('tipo_presupuesto') or '').lower()
-    return 'refact' in tipo and item.rendido_en is None and item.estado in ('EN_REVISION', 'APROBADO')
+    return 'refact' in tipo and item.rendido_en is None and item.estado == 'APROBADO'
 
 
 def revisar_item(sol, item, usuario, aprobar, motivo=''):
@@ -880,6 +873,12 @@ def tiempos_respuesta_historicos(solicitudes):
     return recuperados
 
 
+def anio_fiscal(creado):
+    """El año fiscal se fija por la fecha original de la solicitud guardada en UTC."""
+    fecha = creado if creado.tzinfo is not None else creado.replace(tzinfo=timezone.utc)
+    return 2026 if fecha <= CORTE_FISCAL_2026 else 2027
+
+
 def a_dict(sol, gestion=False):
     montos = montos_etapa(sol)
     historial = json.loads(sol.historial or '[]')
@@ -908,7 +907,8 @@ def a_dict(sol, gestion=False):
         'proyecto': sol.proyecto, 'motivo': sol.motivo, 'banco': sol.banco, 'cuenta': sol.cuenta,
         'estado': sol.estado, 'etapas': sorted(montos), 'total': dinero(sol.total),
         'montos_etapa': {vista: dinero(monto) for vista, monto in montos.items()},
-        'creado': sol.creado.isoformat(timespec='minutes'), 'motivo_rechazo': sol.motivo_rechazo or '',
+        'creado': sol.creado.isoformat(timespec='minutes'), 'anio_fiscal': anio_fiscal(sol.creado),
+        'motivo_rechazo': sol.motivo_rechazo or '',
         'deposito_fecha': sol.deposito_fecha or '', 'deposito_foto': sol.deposito_foto or '',
         'deposito_comentario': next((e.get('motivo') or '' for e in reversed(historial) if e.get('accion') == 'depositar'), ''),
         'depositado_en': sol.depositado_en.isoformat(timespec='minutes') if sol.depositado_en else '',
@@ -992,7 +992,7 @@ def exportar_excel(solicitudes, dataper=None):
     hoja.append(['Código', 'Fecha solicitud', 'Proyecto', 'Site', 'N.º CM/PM/PLM', 'N.º cotización',
                  'Técnico', 'DNI', 'Supervisor', 'Registrado en Dataper', 'Departamento (Dataper)', 'Estado de solicitud', 'Concepto', 'Tipo de gasto', 'Justificación', 'Solicitado', 'Depositado',
                  'Fecha depósito', 'Gastado', 'Devuelto', 'Estado de rendición', 'Motivo de rechazo', 'Fecha rendición',
-                 'Tiempo de rendición', 'Plazo 24 h', 'RUC', 'Razón social', 'N.º boleta', 'Tiempo de respuesta'])
+                 'Tiempo de rendición', 'Plazo 24 h', 'RUC', 'Razón social', 'N.º boleta', 'Tiempo de respuesta', 'Año fiscal'])
     cero = Decimal('0')
     peru = lambda f: (f - timedelta(hours=5)).replace(second=0, microsecond=0) if f else None  # las fechas se guardan en UTC
     pendientes, resumen = [], []
@@ -1003,7 +1003,7 @@ def exportar_excel(solicitudes, dataper=None):
             pendientes.append([formulario.get('responsable_validacion') or solicitud.validado_por or '', solicitud.codigo,
                                peru(solicitud.creado), solicitud.proyecto, solicitud.tecnico, solicitud.documento,
                                formulario.get('wo') or '', formulario.get('site') or '', ' y '.join(datos['faltan']),
-                               ESTADO_SOLICITUD.get(solicitud.estado, solicitud.estado), solicitud.total])
+                               ESTADO_SOLICITUD.get(solicitud.estado, solicitud.estado), solicitud.total, datos['anio_fiscal']])
         revision = datos['revision']
         cotizacion = revision.get('cotizacion') or ''
         tiempo_respuesta = revision.get('tiempo') or tiempos_historicos.get((solicitud.codigo or '').upper(), '')
@@ -1063,7 +1063,7 @@ def exportar_excel(solicitudes, dataper=None):
                     item.monto, por_item[item.id], peru(solicitud.depositado_en), gastado, devuelto,
                     estado_rendicion, item.motivo_rechazo or solicitud.motivo_rechazo or '', peru(rendicion), total, plazo,
                     *(' / '.join(dict.fromkeys(str(c.get(k) or '') for c in comps if c.get(k))) for k in ('ruc', 'razon_social', 'comprobante')),
-                    tiempo_respuesta]
+                    tiempo_respuesta, datos['anio_fiscal']]
             hoja.append([ILLEGAL_CHARACTERS_RE.sub('', v) if isinstance(v, str) else v for v in fila])
             for celda in hoja[hoja.max_row]:
                 if isinstance(celda.value, Decimal):
@@ -1074,7 +1074,7 @@ def exportar_excel(solicitudes, dataper=None):
                     celda.data_type = 's'
     otra = libro.create_sheet('CM-Site pendiente')
     otra.append(['Responsable de validación', 'Código', 'Fecha solicitud', 'Proyecto', 'Técnico', 'DNI',
-                 'N.º CM/PM/PLM', 'Site', 'Falta', 'Estado de solicitud', 'Total'])
+                 'N.º CM/PM/PLM', 'Site', 'Falta', 'Estado de solicitud', 'Total', 'Año fiscal'])
     for fila in sorted(pendientes, key=lambda f: (f[0].lower(), f[2] or datetime.min)):
         otra.append([ILLEGAL_CHARACTERS_RE.sub('', v) if isinstance(v, str) else v for v in fila])
         otra.cell(otra.max_row, 3).number_format = 'DD/MM/YYYY HH:MM'

@@ -1,4 +1,4 @@
-"""Caja Chica: portal del técnico (/form-pruebas/caja-chica) y gestión (/caja-chica)."""
+"""Caja Chica: portal del técnico (/mobile/caja-chica) y gestión (/caja-chica)."""
 import io
 import json
 import mimetypes
@@ -121,15 +121,7 @@ def _error(exc):
 
 # ── Portal del técnico ─────────────────────────────────────────────────────
 
-# Enlace corto para compartir con los técnicos (Mobile). /form-pruebas/ sigue funcionando igual.
-@bp.get('/mobile')
-@bp.get('/mobile/')
-@bp.get('/mobile/<path:resto>')
-def mobile(resto=''):
-    return redirect('/form-pruebas/' + resto)
-
-
-@bp.get('/form-pruebas/caja-chica/inicio')
+@bp.get('/mobile/caja-chica/inicio')
 def inicio_tecnico():
     if _asignado():
         return redirect(url_for('caja_chica.portal'))
@@ -138,7 +130,7 @@ def inicio_tecnico():
     return render_template('caja_chica_inicio_tecnico.html', prueba=False)
 
 
-@bp.get('/form-pruebas/caja-chica')
+@bp.get('/mobile/caja-chica')
 def portal():
     if _asignado():
         return render_template('caja_chica_tecnico.html', csrf=csrf(), bancos=BANCOS, proyectos=PROYECTOS_ASIGNADO, asignado=True)
@@ -159,7 +151,7 @@ def solicitar_asignado():
     return redirect(url_for('caja_chica.portal', solicitar=1))
 
 
-@bp.get('/form-pruebas/caja-chica/datos')
+@bp.get('/mobile/caja-chica/datos')
 @tecnico_cc
 def portal_datos():
     from blueprints.asistencia_movil import asistencia_pendiente
@@ -181,7 +173,7 @@ def portal_datos():
                    solicitudes=[cc.a_dict(s) for s in solicitudes])
 
 
-@bp.post('/form-pruebas/caja-chica/solicitar')
+@bp.post('/mobile/caja-chica/solicitar')
 @tecnico_cc
 def portal_solicitar():
     comprobar_csrf()
@@ -200,7 +192,7 @@ def portal_solicitar():
     return jsonify(success=True, solicitud=cc.a_dict(sol))
 
 
-@bp.post('/form-pruebas/caja-chica/<int:sid>/reenviar')
+@bp.post('/mobile/caja-chica/<int:sid>/reenviar')
 @tecnico_cc
 def portal_reenviar(sid):
     comprobar_csrf()
@@ -252,7 +244,7 @@ def _propia(sid):
     return sol
 
 
-@bp.post('/form-pruebas/caja-chica/<int:sid>/item/<int:iid>/rendir')
+@bp.post('/mobile/caja-chica/<int:sid>/item/<int:iid>/rendir')
 @tecnico_cc
 def portal_rendir(sid, iid):
     comprobar_csrf()
@@ -295,7 +287,7 @@ def portal_rendir(sid, iid):
     return jsonify(success=True, solicitud=cc.a_dict(sol))
 
 
-@bp.post('/form-pruebas/caja-chica/<int:sid>/item/<int:iid>/devolver')
+@bp.post('/mobile/caja-chica/<int:sid>/item/<int:iid>/devolver')
 @tecnico_cc
 def portal_devolver_item(sid, iid):
     """Ítem que el técnico no usó o no puede sustentar: su monto pasa a la devolución."""
@@ -312,7 +304,7 @@ def portal_devolver_item(sid, iid):
     return jsonify(success=True, solicitud=cc.a_dict(sol))
 
 
-@bp.post('/form-pruebas/caja-chica/<int:sid>/item/<int:iid>/deshacer')
+@bp.post('/mobile/caja-chica/<int:sid>/item/<int:iid>/deshacer')
 @tecnico_cc
 def portal_deshacer_devolucion(sid, iid):
     comprobar_csrf()
@@ -328,7 +320,7 @@ def portal_deshacer_devolucion(sid, iid):
     return jsonify(success=True, solicitud=cc.a_dict(sol))
 
 
-@bp.post('/form-pruebas/caja-chica/<int:sid>/devolucion')
+@bp.post('/mobile/caja-chica/<int:sid>/devolucion')
 @tecnico_cc
 def portal_devolucion(sid):
     comprobar_csrf()
@@ -344,7 +336,7 @@ def portal_devolucion(sid):
     return jsonify(success=True, solicitud=cc.a_dict(sol))
 
 
-@bp.get('/form-pruebas/caja-chica/foto/<int:sid>/<nombre>')
+@bp.get('/mobile/caja-chica/foto/<int:sid>/<nombre>')
 def foto(sid, nombre):
     """El técnico ve sus fotos; la gestión, las de su alcance."""
     sol = db.session.get(CajaChicaSolicitud, sid)

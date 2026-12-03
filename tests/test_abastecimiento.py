@@ -65,8 +65,8 @@ def test_abastecimiento_qr_fotos_y_descuento_de_saldo(app, auth_client, monkeypa
     with mobile.session_transaction() as ses:
         ses.update(form_documento=persona['documento'], form_personal_id=persona['id'],
                    form_login_at=time.time(), form_csrf='tecnico-csrf')
-    assert mobile.get('/form-pruebas/abastecimiento').status_code == 404
-    assert b'/form-pruebas/abastecimiento' not in mobile.get('/form-pruebas/').data
+    assert mobile.get('/mobile/abastecimiento').status_code == 404
+    assert b'/mobile/abastecimiento' not in mobile.get('/mobile/').data
     monkeypatch.setitem(app.config, 'ABASTECIMIENTO_MOBILE_ENABLED', True)
 
     def operador(rol):
@@ -102,17 +102,17 @@ def test_abastecimiento_qr_fotos_y_descuento_de_saldo(app, auth_client, monkeypa
         db.session.commit()
     assert gestora.get('/abastecimiento/').status_code == 200
     assert parque.get('/abastecimiento/?estado=parque').status_code == 200
-    inicio = mobile.get('/form-pruebas/abastecimiento').get_data(as_text=True)
+    inicio = mobile.get('/mobile/abastecimiento').get_data(as_text=True)
     assert all(f'seccion={seccion}' in inicio for seccion in ('solicitar', 'bandeja'))
     assert 'Galones solicitados' not in inicio and 'Mis pedidos' not in inicio
-    inicio_mobile = mobile.get('/form-pruebas/').get_data(as_text=True)
-    assert '/form-pruebas/caja-chica/inicio' in inicio_mobile
-    caja = mobile.get('/form-pruebas/caja-chica/inicio').get_data(as_text=True)
+    inicio_mobile = mobile.get('/mobile/').get_data(as_text=True)
+    assert '/mobile/caja-chica/inicio' in inicio_mobile
+    caja = mobile.get('/mobile/caja-chica/inicio').get_data(as_text=True)
     assert 'solicitar=1#nueva' in caja and '>Rendir</strong>' in caja
-    portal = mobile.get('/form-pruebas/abastecimiento?seccion=solicitar').get_data(as_text=True)
+    portal = mobile.get('/mobile/abastecimiento?seccion=solicitar').get_data(as_text=True)
     assert 'value="Técnico QA" readonly' in portal and 'value="FLM - INTEGRATEL" readonly' in portal
     assert all(f'>{grifo}</option>' in portal for grifo in ('Primax', 'Repsol', 'Redcol'))
-    inventario = mobile.get('/form-pruebas/abastecimiento/catalogos').json['generadores']
+    inventario = mobile.get('/mobile/abastecimiento/catalogos').json['generadores']
     assert any(g['qr'] == 'QA-AB-01' for g in inventario)
     assert not any(g['qr'] == 'QA-GEP-SIN-PROYECTO' for g in inventario)
     assert not any(g['qr'].startswith('GEP-PRUEBA-') for g in inventario)
@@ -120,8 +120,8 @@ def test_abastecimiento_qr_fotos_y_descuento_de_saldo(app, auth_client, monkeypa
     assert any(g['qr'] == 'QA-GEP-SIN-PROYECTO' for g in auth_client.get(url_catalogo).json['generadores'])
     assert any(g['qr'] == 'GEP-PRUEBA-INTEGRATEL-01' for g in auth_client.get(url_catalogo).json['generadores'])
     assert not any(g['qr'] == 'QA-GEP-SIN-PROYECTO' for g in gestora.get(url_catalogo).json['generadores'])
-    assert mobile.get('/form-pruebas/abastecimiento/catalogos?q=HU-ABC').json['sites'][0]['nombre'] == 'CHOQUECANCHA QA'
-    assert mobile.get('/form-pruebas/abastecimiento/catalogos?ticket=CM&q=20261124').json['tickets'] == ['CM-20261124-00000028']
+    assert mobile.get('/mobile/abastecimiento/catalogos?q=HU-ABC').json['sites'][0]['nombre'] == 'CHOQUECANCHA QA'
+    assert mobile.get('/mobile/abastecimiento/catalogos?ticket=CM&q=20261124').json['tickets'] == ['CM-20261124-00000028']
     assert gestora.get(url_catalogo + '&ticket=PLM&q=00000038').json['tickets'] == ['PLM-20261124-00000038']
     datos = {'fecha': '2026-11-24', 'zona': 'HUANCAVELICA', 'site': 'QA-SITE-SIN-REGISTRO-761893',
              'cm': 'CM-20261124-00000018', 'plm': 'PLM-20261124-00000018', 'tipo': 'generador',
@@ -134,7 +134,7 @@ def test_abastecimiento_qr_fotos_y_descuento_de_saldo(app, auth_client, monkeypa
         return archivo, 'imagen.png'
 
     def post_mobile(ruta, campos):
-        return mobile.post('/form-pruebas/abastecimiento/' + ruta, data=campos,
+        return mobile.post('/mobile/abastecimiento/' + ruta, data=campos,
                            headers={'X-CSRF-Token': 'tecnico-csrf', 'X-Ubicacion': '-12,-77,10'})
 
     def revisar(cuenta, sid, accion, campos):
@@ -168,22 +168,22 @@ def test_abastecimiento_qr_fotos_y_descuento_de_saldo(app, auth_client, monkeypa
     assert revisar(gestora, sid, 'enviar', {'qr': foto()}).status_code == 400
     assert revisar(parque, sid, 'enviar', {'qr': foto()}).status_code == 200
     assert post_mobile(f'{sid}/referencias', {'cm': datos['cm']}).status_code == 200
-    assert b'Tienes un QR listo' in mobile.get('/form-pruebas/').data
-    bandeja = mobile.get('/form-pruebas/abastecimiento?seccion=bandeja').get_data(as_text=True)
+    assert b'Tienes un QR listo' in mobile.get('/mobile/').data
+    bandeja = mobile.get('/mobile/abastecimiento?seccion=bandeja').get_data(as_text=True)
     assert f'seccion=detalle&amp;pedido={sid}' in bandeja
     assert 'ab-pedido-tarjeta' in bandeja and 'Mostrar QR a pantalla completa' not in bandeja
-    portal_qr = mobile.get(f'/form-pruebas/abastecimiento?seccion=detalle&pedido={sid}').get_data(as_text=True)
+    portal_qr = mobile.get(f'/mobile/abastecimiento?seccion=detalle&pedido={sid}').get_data(as_text=True)
     assert f'/{sid}/foto/qr' in portal_qr and 'Volver a Mis pedidos' in portal_qr
     assert 'Mostrar QR a pantalla completa' in portal_qr and 'Cerrar QR' in portal_qr
     assert portal_qr.count('data-ab-foto=') == 2
     assert 'Boleta o factura del llenado' in portal_qr and 'Foto del llenado del generador' in portal_qr
     assert 'type="file"' not in portal_qr
     assert 'name="cm"' in portal_qr and 'name="plm"' in portal_qr
-    assert mobile.get(f'/form-pruebas/abastecimiento/{sid}/foto/qr').mimetype == 'image/png'
+    assert mobile.get(f'/mobile/abastecimiento/{sid}/foto/qr').mimetype == 'image/png'
     otro = app.test_client()
     with otro.session_transaction() as ses:
         ses.update(form_documento='81234567', form_personal_id=100010, form_login_at=time.time())
-    assert otro.get(f'/form-pruebas/abastecimiento/{sid}/foto/qr').status_code == 404
+    assert otro.get(f'/mobile/abastecimiento/{sid}/foto/qr').status_code == 404
     assert auth_client.get(f'/abastecimiento/{sid}/foto/qr').status_code == 200
     fotos_llenado = ('boleta', 'despues_llenado')
     assert post_mobile(f'{sid}/llenado', {'cargado': '10', 'boleta': foto()}).status_code == 400

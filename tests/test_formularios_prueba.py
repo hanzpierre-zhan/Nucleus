@@ -66,9 +66,9 @@ def portal(tmp_path):
 def entrar(client, doc='00001111', clave=None):
     # Nucleus Mobile exige la ubicación del momento en cada acción del técnico.
     client.environ_base['HTTP_X_UBICACION'] = '-12.0464,-77.0428,15'
-    page = client.get('/form-pruebas/')
+    page = client.get('/mobile/')
     token = re.search(rb'id="csrf" type="hidden" value="([^"]+)"', page.data).group(1).decode()
-    response = client.post('/form-pruebas/ingresar', json={'documento':doc,'clave':clave or doc},
+    response = client.post('/mobile/ingresar', json={'documento':doc,'clave':clave or doc},
                            headers={'X-CSRF-Token':token})
     return response
 
@@ -84,8 +84,8 @@ def imagen():
 
 
 def solicitud(client, nonce='a'*32):
-    gastos = client.get('/form-pruebas/datos').json['gastos']
-    return client.post('/form-pruebas/solicitar', json={
+    gastos = client.get('/mobile/datos').json['gastos']
+    return client.post('/mobile/solicitar', json={
         'nonce':nonce,'tipo_gasto':gastos[0],'monto':'30.50','motivo':'Movilidad',
         'medio_pago':'Yape','cuenta':'999999999','personal':{'documento':'00002222'}},headers=headers(client))
 
@@ -119,18 +119,18 @@ def test_solicitud_ampliada_usa_identidad_y_catalogo_del_proyecto(portal):
 
     client = portal.test_client()
     assert entrar(client).status_code == 200
-    datos_portal = client.get('/form-pruebas/datos').json
+    datos_portal = client.get('/mobile/datos').json
     assert datos_portal['proyecto_default'] == 'ENTEL'
     assert datos_portal['responsables_validacion'] == {
         'CLARO': {str(ids['CLARO']): 'Mónica Prueba'},
         'ENTEL': {str(ids['ENTEL']): 'Luis Prueba'}, 'INTEGRATEL': {}, 'PEXT': {},
     }
     for proyecto in ('ENTEL', 'CLARO', 'INTEGRATEL', 'PEXT'):
-        assert client.get(f'/form-pruebas/sugerencias?proyecto={proyecto}&campo=wo&q=CM').json == {
+        assert client.get(f'/mobile/sugerencias?proyecto={proyecto}&campo=wo&q=CM').json == {
             'opciones': [f'CM-{proyecto}']}
-        assert client.get(f'/form-pruebas/sugerencias?proyecto={proyecto}&campo=site&q=Torre').json == {
+        assert client.get(f'/mobile/sugerencias?proyecto={proyecto}&campo=site&q=Torre').json == {
             'opciones': [f'Torre {proyecto}']}
-        assert client.get(f'/form-pruebas/sugerencias?proyecto={proyecto}&campo=wo&q=1234').json == {
+        assert client.get(f'/mobile/sugerencias?proyecto={proyecto}&campo=wo&q=1234').json == {
             'opciones': ['123456789'] if proyecto == 'CLARO' else []}
     solicitud = {
         'nonce': 'b' * 32, 'proyecto': 'CLARO',
@@ -143,7 +143,7 @@ def test_solicitud_ampliada_usa_identidad_y_catalogo_del_proyecto(portal):
         'dni': '00002222', 'responsable_validacion': str(ids['CLARO']), 'comentarios': 'Urgente',
     }
     for monto_invalido in ('adasfasf', 'S/ 30.50', '1e2', '30.555'):
-        response = client.post('/form-pruebas/solicitar', headers=headers(client),
+        response = client.post('/mobile/solicitar', headers=headers(client),
                                json=dict(solicitud, monto=monto_invalido))
         assert response.status_code == 400
     solicitud['partidas'] = [
@@ -155,11 +155,11 @@ def test_solicitud_ampliada_usa_identidad_y_catalogo_del_proyecto(portal):
         {'categoria': 'ALQUILER', 'detalle': 'Generadores eléctricos - Refacturable', 'monto': '30'},
     ]
     incompleta = dict(solicitud, partidas=solicitud['partidas'][:-1])
-    assert client.post('/form-pruebas/solicitar', headers=headers(client), json=incompleta).status_code == 400
+    assert client.post('/mobile/solicitar', headers=headers(client), json=incompleta).status_code == 400
     responsable_invalido = dict(solicitud, responsable_validacion=str(ids['ENTEL']))
-    rechazo = client.post('/form-pruebas/solicitar', headers=headers(client), json=responsable_invalido)
+    rechazo = client.post('/mobile/solicitar', headers=headers(client), json=responsable_invalido)
     assert rechazo.status_code == 400 and 'asignado al proyecto' in rechazo.json['error']
-    response = client.post('/form-pruebas/solicitar', headers=headers(client), json=solicitud)
+    response = client.post('/mobile/solicitar', headers=headers(client), json=solicitud)
     assert response.status_code == 201, response.json
     with portal.app_context(), almacen() as con:
         datos = json.loads(con.execute('SELECT datos FROM envios').fetchone()['datos'])
@@ -170,7 +170,7 @@ def test_solicitud_ampliada_usa_identidad_y_catalogo_del_proyecto(portal):
                                     'ALQUILER': ['Equipos especiales de medición', 'Generadores eléctricos - Refacturable']}
     assert datos['proyecto'] == 'CLARO' and datos['presupuesto'] == 'Mixto'
     assert [p['presupuesto'] for p in datos['partidas']] == ['Gasto Cobra'] * 5 + ['Refacturable']
-    pext = client.post('/form-pruebas/solicitar', headers=headers(client),
+    pext = client.post('/mobile/solicitar', headers=headers(client),
                        json=dict(solicitud, nonce='f' * 32, proyecto='PEXT', responsable_validacion=''))
     assert pext.status_code == 400 and 'no está disponible para PEXT' in pext.json['error']
     assert datos['numero_billetera'] == '999999999' and datos['cuenta_cci'] == solicitud['cuenta_cci']
@@ -178,13 +178,13 @@ def test_solicitud_ampliada_usa_identidad_y_catalogo_del_proyecto(portal):
     assert datos['responsable_validacion_id'] == ids['CLARO']
     sin_pago = dict(solicitud, nonce='c' * 32, tipo_billetera='No aplica', numero_billetera='')
     sin_pago.pop('motivo')
-    assert client.post('/form-pruebas/solicitar', headers=headers(client), json=sin_pago).status_code == 201
+    assert client.post('/mobile/solicitar', headers=headers(client), json=sin_pago).status_code == 201
     transferencia = dict(sin_pago, nonce='d' * 32)
     for invalida in (dict(transferencia, cuenta_cci='123456789'), dict(transferencia, banco=''),
                      dict(transferencia, banco='Banco no listado'),
                      dict(transferencia, tipo_billetera='Yape', numero_billetera='123')):
-        assert client.post('/form-pruebas/solicitar', headers=headers(client), json=invalida).status_code == 400
-    respuesta = client.post('/form-pruebas/solicitar', headers=headers(client), json=transferencia)
+        assert client.post('/mobile/solicitar', headers=headers(client), json=invalida).status_code == 400
+    respuesta = client.post('/mobile/solicitar', headers=headers(client), json=transferencia)
     assert respuesta.status_code == 201
     with portal.app_context(), almacen() as con:
         guardado = json.loads(con.execute('SELECT datos FROM envios WHERE id=?', (respuesta.json['id'],)).fetchone()['datos'])
@@ -221,31 +221,31 @@ def test_historial_pago_rechazo_y_foto_privada(portal, monkeypatch):
     validacion = portal.test_client()
     with validacion.session_transaction() as sesion:
         sesion.update(user_id=gestora_id, form_csrf='prueba-csrf')
-    assert validacion.get('/form-pruebas/gestion/depositos').status_code == 403
-    assert admin.post('/form-pruebas/gestion/depositos', data={
+    assert validacion.get('/mobile/gestion/depositos').status_code == 403
+    assert admin.post('/mobile/gestion/depositos', data={
         'csrf': 'prueba-csrf', 'accion': 'pagar', 'id': pagada['id'],
         'comprobante': (imagen(), 'pago.png'),
     }).status_code == 409
-    assert pagada['codigo'] in validacion.get('/form-pruebas/gestion/validacion').text
-    assert validacion.post('/form-pruebas/gestion/validacion', data={
+    assert pagada['codigo'] in validacion.get('/mobile/gestion/validacion').text
+    assert validacion.post('/mobile/gestion/validacion', data={
         'csrf': 'prueba-csrf', 'accion': 'aprobar', 'id': pagada['id'],
     }).status_code == 302
-    assert pagada['codigo'] in admin.get('/form-pruebas/gestion/depositos').text
-    assert admin.post('/form-pruebas/gestion/depositos', data={
+    assert pagada['codigo'] in admin.get('/mobile/gestion/depositos').text
+    assert admin.post('/mobile/gestion/depositos', data={
         'csrf': 'prueba-csrf', 'accion': 'pagar', 'id': pagada['id'],
         'comprobante': (imagen(), 'pago.png'),
     }).status_code == 302
-    assert admin.post('/form-pruebas/gestion/validacion', data={
+    assert admin.post('/mobile/gestion/validacion', data={
         'csrf': 'prueba-csrf', 'accion': 'rechazar', 'id': rechazada['id'], 'motivo': 'Revisar importe',
     }).status_code == 302
 
-    datos = tecnico.get('/form-pruebas/datos').json
+    datos = tecnico.get('/mobile/datos').json
     historial = {r['codigo']: r for r in datos['historial']}
     assert historial[pagada['codigo']]['estado'] == 'Pagado'
     assert historial[rechazada['codigo']]['rechazo'] == 'Revisar importe'
     assert any(d['codigo'] == pagada['codigo'] for d in datos['depositos'])
     foto_piloto = historial[pagada['codigo']]['foto']
-    foto_real = f'/form-pruebas/deposito/registro/{registro_id}/foto'
+    foto_real = f'/mobile/deposito/registro/{registro_id}/foto'
     assert tecnico.get(foto_piloto).mimetype == 'image/jpeg'
     assert tecnico.get(foto_real).get_data(as_text=True) == 'rendicion_pago.jpg'
     otro = portal.test_client()
@@ -266,11 +266,11 @@ def test_identidad_solo_formularios_y_datos_propios(portal):
         db.session.commit()
     client=portal.test_client()
     assert entrar(client).status_code==200
-    page=client.get('/form-pruebas/')
+    page=client.get('/mobile/')
     # Portada de Mobile: tarjetas por módulo (Caja Chica…) y la vista para rendir el depósito.
     assert b'Caja Chica' in page.data and b'Rendir dep' in page.data
     assert b'app-sidebar' not in page.data
-    info=client.get('/form-pruebas/datos').json
+    info=client.get('/mobile/datos').json
     assert info['total']=='250.50'
     assert [d['codigo'] for d in info['depositos']]==['DEP-p1']
     estados = {r['codigo']: r['estado_rendicion'] for r in info['historial'] if 'estado_rendicion' in r}
@@ -285,15 +285,15 @@ def test_escrituras_aisladas_fotos_y_reintento(portal):
     before=fuente(portal); client=portal.test_client(); entrar(client)
     response=solicitud(client); assert response.status_code==201,response.json
     again=solicitud(client); assert again.status_code==200 and again.json['id']==response.json['id']
-    deposit=client.get('/form-pruebas/datos').json['depositos'][0]
+    deposit=client.get('/mobile/datos').json['depositos'][0]
     data={'nonce':'b'*32,'referencia':deposit['referencia'],'comprobantes':'[[]]',
           'monto_devolucion':'250.50','motivo_devolucion':'No se realizó el trabajo',
           'foto_devolucion':(imagen(),'devolucion.png')}
-    sent=client.post('/form-pruebas/rendir',data=data,headers=headers(client))
+    sent=client.post('/mobile/rendir',data=data,headers=headers(client))
     assert sent.status_code==201,sent.json
-    info=client.get('/form-pruebas/datos').json
+    info=client.get('/mobile/datos').json
     assert info['total']=='0' and len(info['recientes'])==2
-    retry=client.post('/form-pruebas/rendir',data={'nonce':'b'*32},headers=headers(client))
+    retry=client.post('/mobile/rendir',data={'nonce':'b'*32},headers=headers(client))
     assert retry.status_code==200 and retry.json['id']==sent.json['id']
     from services.formularios_prueba import almacen
     with portal.app_context(), almacen() as con:
@@ -302,10 +302,10 @@ def test_escrituras_aisladas_fotos_y_reintento(portal):
         guardado=json.loads(rows[1]['datos'])
         assert guardado['gastado']=='0.00' and guardado['devolucion']['monto']=='250.50'
         photo=guardado['devolucion']['foto']
-    assert client.get('/form-pruebas/foto/'+photo).status_code==200
+    assert client.get('/mobile/foto/'+photo).status_code==200
     other=portal.test_client(); entrar(other,'00002222')
-    assert other.get('/form-pruebas/foto/'+photo).status_code==404
-    forged=other.post('/form-pruebas/rendir',data={'nonce':'c'*32,'referencia':deposit['referencia'],
+    assert other.get('/mobile/foto/'+photo).status_code==404
+    forged=other.post('/mobile/rendir',data={'nonce':'c'*32,'referencia':deposit['referencia'],
         'monto':'1','detalle':'No permitido','fotos':(imagen(),'foto.png')},headers=headers(other))
     assert forged.status_code==403
     assert fuente(portal)==before
@@ -329,7 +329,7 @@ def test_rendicion_con_comprobantes_por_concepto_y_evidencia(portal):
                 {'categoria': 'MATERIALES', 'detalle': '', 'monto': '20.00'},
             ],
         }, 'a' * 32, 'f' * 32)
-    depositos = client.get('/form-pruebas/datos').json['depositos']
+    depositos = client.get('/mobile/datos').json['depositos']
     historico = next(d for d in depositos if d['codigo'] == 'DEP-p1')
     assert [p['etiqueta'] for p in historico['partidas']] == ['Pasajes', 'Compra de materiales']
     assert all('monto' not in p for p in historico['partidas'])
@@ -340,7 +340,7 @@ def test_rendicion_con_comprobantes_por_concepto_y_evidencia(portal):
         [{'tipo': 'Factura', 'monto': '15.00'}],
     ]
     data = {'nonce': 'b' * 32, 'referencia': deposit['referencia'], 'monto': '30.00'}
-    invalid = client.post('/form-pruebas/rendir', headers=headers(client), data={
+    invalid = client.post('/mobile/rendir', headers=headers(client), data={
         **data, 'comprobantes': json.dumps(grupos),
         'comprobante-0-0': (imagen(), 'boleta.png'),
         'comprobante-0-1': (imagen(), 'otra.png'),
@@ -350,14 +350,14 @@ def test_rendicion_con_comprobantes_por_concepto_y_evidencia(portal):
     grupos[1][0]['ruc'] = '20123456789'
     for devolucion, mensaje in [({}, 'Registra una devolución'), ({'monto_devolucion': '4.99'}, 'exactamente'),
                                 ({'monto_devolucion': '5.00', 'motivo_devolucion': 'Sobrante'}, 'Adjunta la foto')]:
-        rechazo = client.post('/form-pruebas/rendir', headers=headers(client), data={
+        rechazo = client.post('/mobile/rendir', headers=headers(client), data={
             **data, **devolucion, 'comprobantes': json.dumps(grupos),
             'comprobante-0-0': (imagen(), 'boleta.png'),
             'comprobante-0-1': (imagen(), 'otra.png'),
             'comprobante-1-0': (imagen(), 'factura.png'),
         })
         assert rechazo.status_code == 400 and mensaje in rechazo.json['error']
-    result = client.post('/form-pruebas/rendir', headers=headers(client), data={
+    result = client.post('/mobile/rendir', headers=headers(client), data={
         **data, 'comprobantes': json.dumps(grupos),
         'comprobante-0-0': (imagen(), 'boleta.png'),
         'comprobante-0-1': (imagen(), 'otra.png'),
@@ -387,7 +387,7 @@ def test_rendicion_con_comprobantes_por_concepto_y_evidencia(portal):
         db.session.flush()
         uid = usuario.id
         db.session.commit()
-    foto_revision = f"/form-pruebas/administrar/rendicion/{result.json['id']}/foto/{comprobantes[1]['foto']}"
+    foto_revision = f"/mobile/administrar/rendicion/{result.json['id']}/foto/{comprobantes[1]['foto']}"
     assert client.get(foto_revision).status_code == 302
     revisor = portal.test_client()
     with revisor.session_transaction() as sesion:
@@ -402,7 +402,7 @@ def test_consulta_ruc_usa_padron_importado(portal, tmp_path, monkeypatch):
     monkeypatch.setattr(formularios_prueba, 'consultar_ruc_externo', lambda *args: None)
 
     client = portal.test_client()
-    ruta = '/form-pruebas/ruc/20123456789'
+    ruta = '/mobile/ruc/20123456789'
     assert client.get(ruta).status_code == 401
     assert entrar(client).status_code == 200
     assert client.get(ruta).json == {'resultado': 'no_disponible'}
@@ -416,8 +416,8 @@ def test_consulta_ruc_usa_padron_importado(portal, tmp_path, monkeypatch):
     assert importar(origen, Path(portal.config['FORM_PRUEBAS_DIR']) / 'padron-ruc.sqlite3') == 2
     assert client.get(ruta).json == {'resultado': 'encontrado', 'razon_social': 'EMISIÓN DE PRUEBA SAC',
                                     'activo': True}
-    assert client.get('/form-pruebas/ruc/10987654321').json['activo'] is False
-    assert client.get('/form-pruebas/ruc/20000000000').json == {'resultado': 'no_encontrado'}
+    assert client.get('/mobile/ruc/10987654321').json['activo'] is False
+    assert client.get('/mobile/ruc/20000000000').json == {'resultado': 'no_encontrado'}
 
 
 def test_consulta_ruc_prioriza_openruc_para_empresas(portal, monkeypatch):
@@ -449,16 +449,16 @@ def test_consulta_ruc_prioriza_openruc_para_empresas(portal, monkeypatch):
     monkeypatch.setattr(formularios_prueba, 'HTTPSConnection', Conexion)
     client = portal.test_client()
     assert entrar(client).status_code == 200
-    assert client.get('/form-pruebas/ruc/20123456789').json == {
+    assert client.get('/mobile/ruc/20123456789').json == {
         'resultado': 'encontrado', 'razon_social': 'Empresa Prueba', 'activo': True,
     }
     assert llamadas == [('openruc.com', '/api/ruc/20123456789', None)]
-    assert client.get('/form-pruebas/ruc/10123456789').json == {
+    assert client.get('/mobile/ruc/10123456789').json == {
         'resultado': 'encontrado', 'razon_social': 'Proveedor Prueba', 'activo': False,
     }
     assert llamadas[1:] == [('ruc.kembec.com', '/api/search/10123456789', None)]
     respuestas['openruc.com'] = (503, {})
-    assert client.get('/form-pruebas/ruc/20123456789').json == {'resultado': 'no_disponible'}
+    assert client.get('/mobile/ruc/20123456789').json == {'resultado': 'no_disponible'}
 
 
 def test_validacion_sesion_csrf_y_saldo(portal):
@@ -466,29 +466,29 @@ def test_validacion_sesion_csrf_y_saldo(portal):
     assert entrar(client,'00003333').status_code==401
     assert entrar(client,clave='incorrecta').status_code==401
     assert entrar(client).status_code==200
-    assert client.post('/form-pruebas/solicitar',json={}).status_code==403
-    deposit=client.get('/form-pruebas/datos').json['depositos'][0]
-    result=client.post('/form-pruebas/rendir',data={'nonce':'d'*32,'referencia':deposit['referencia'],
+    assert client.post('/mobile/solicitar',json={}).status_code==403
+    deposit=client.get('/mobile/datos').json['depositos'][0]
+    result=client.post('/mobile/rendir',data={'nonce':'d'*32,'referencia':deposit['referencia'],
         'comprobantes':'[[{"tipo":"Boleta","monto":"999"}]]',
         'comprobante-0-0':(imagen(),'foto.png')},headers=headers(client))
     assert result.status_code==400
-    invalid=client.post('/form-pruebas/rendir',data={'nonce':'e'*32,'referencia':deposit['referencia'],
+    invalid=client.post('/mobile/rendir',data={'nonce':'e'*32,'referencia':deposit['referencia'],
         'comprobantes':'[[{"tipo":"Boleta","monto":"250.50"}]]',
         'comprobante-0-0':(io.BytesIO(b'no es una imagen'),'foto.jpg')},headers=headers(client))
     assert invalid.status_code==400
-    exacto=client.post('/form-pruebas/rendir',data={'nonce':'e'*32,'referencia':deposit['referencia'],
+    exacto=client.post('/mobile/rendir',data={'nonce':'e'*32,'referencia':deposit['referencia'],
         'comprobantes':'[[{"tipo":"Boleta","monto":"250.50"}]]',
         'comprobante-0-0':(imagen(),'foto.png')},headers=headers(client))
     assert exacto.status_code==201,exacto.json
     with portal.app_context():
         row=NucleusData.query.filter_by(key_value='00001111').one()
         data=json.loads(row.data_json);data['ESTADO']='CESADO';row.data_json=json.dumps(data);db.session.commit()
-    assert client.get('/form-pruebas/datos').status_code==401
+    assert client.get('/mobile/datos').status_code==401
 
 
 def test_deshabilitado_por_defecto_no_abre_acceso(portal):
     portal.config['FORM_PRUEBAS_ENABLED']=False
-    assert portal.test_client().get('/form-pruebas/').status_code==404
+    assert portal.test_client().get('/mobile/').status_code==404
 
 
 def test_login_habitual_documento_como_usuario_y_clave(portal):
@@ -496,14 +496,14 @@ def test_login_habitual_documento_como_usuario_y_clave(portal):
     client=portal.test_client()
     response=client.post('/login',data={'username':'00001111','password':'00001111'})
     assert response.status_code==302
-    assert response.headers['Location'].endswith('/form-pruebas/')
-    assert client.get('/form-pruebas/datos').json['personal']['documento']=='00001111'
+    assert response.headers['Location'].endswith('/mobile/')
+    assert client.get('/mobile/datos').json['personal']['documento']=='00001111'
     with client.session_transaction() as s:
         assert not s.get('user_id') and s['form_documento']=='00001111'
     assert fuente(portal)==before
     other=portal.test_client()
     assert other.post('/login',data={'username':'00003333','password':'00003333'}).status_code==200
-    assert other.get('/form-pruebas/datos').status_code==401
+    assert other.get('/mobile/datos').status_code==401
 
 
 def test_login_movil_de_gestora_entra_a_nucleus_no_al_portal(portal):
@@ -548,7 +548,7 @@ def test_por_rendir_agrupa_y_ordena_depositos_del_proyecto(portal):
     client = portal.test_client()
     with client.session_transaction() as session:
         session['user_id'] = uid
-    respuesta = client.get('/form-pruebas/gestion/por-rendir')
+    respuesta = client.get('/mobile/gestion/por-rendir')
     assert respuesta.status_code == 200
     assert respuesta.text.index('Luis Prueba') < respuesta.text.index('Ana Prueba')
     assert 'DEP-p1' in respuesta.text and 'DEP-p2' in respuesta.text
@@ -562,18 +562,18 @@ def test_clave_inicial_obliga_a_cambiarla_y_vence_al_mes(portal):
     client = portal.test_client()
     r = entrar(client, '00004444')
     assert r.status_code == 200 and r.json['debe_cambiar'] is True
-    assert b'id="form-clave"' in client.get('/form-pruebas/').data
-    assert client.get('/form-pruebas/datos').status_code == 403  # solo puede cambiar la clave
+    assert b'id="form-clave"' in client.get('/mobile/').data
+    assert client.get('/mobile/datos').status_code == 403  # solo puede cambiar la clave
     for cuerpo, error in (({'actual': 'x', 'nueva': 'abc12345', 'confirmar': 'abc12345'}, 'actual'),
                           ({'actual': '00004444', 'nueva': 'abc', 'confirmar': 'abc'}, '6'),
                           ({'actual': '00004444', 'nueva': 'abc12345', 'confirmar': 'otra123'}, 'confirmación'),
                           ({'actual': '00004444', 'nueva': '00004444', 'confirmar': '00004444'}, 'documento')):
-        r = client.post('/form-pruebas/clave', json=cuerpo, headers=headers(client))
+        r = client.post('/mobile/clave', json=cuerpo, headers=headers(client))
         assert r.status_code == 400 and error in r.json['error'], r.json
-    r = client.post('/form-pruebas/clave', json={'actual': '00004444', 'nueva': 'Segura-2026', 'confirmar': 'Segura-2026'},
+    r = client.post('/mobile/clave', json={'actual': '00004444', 'nueva': 'Segura-2026', 'confirmar': 'Segura-2026'},
                     headers=headers(client))
     assert r.status_code == 200, r.json
-    assert client.get('/form-pruebas/datos').status_code == 200
+    assert client.get('/mobile/datos').status_code == 200
     # El DNI ya no sirve; la nueva clave sí y no pide cambio
     otro = portal.test_client()
     assert entrar(otro, '00004444').status_code == 401

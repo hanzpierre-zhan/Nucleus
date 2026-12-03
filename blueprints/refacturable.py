@@ -862,7 +862,7 @@ def v2_cotizaciones():
 
 
 def _cc_url(sol, nombre):
-    return '/form-pruebas/caja-chica/foto/%d/%s' % (sol.id, nombre) if nombre else ''
+    return '/mobile/caja-chica/foto/%d/%s' % (sol.id, nombre) if nombre else ''
 
 
 def _cc_caso(sol):

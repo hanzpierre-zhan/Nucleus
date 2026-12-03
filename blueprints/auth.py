@@ -110,13 +110,22 @@ def inicio():
 @login_required
 def avisos_configuracion():
     from services import avisos
+    from uuid import uuid4
 
     if str(session.get('rol') or '').lower() not in ('zeno', 'suport'):
         abort(403)
     csrf = session.setdefault('aviso_nucleus_csrf', secrets.token_urlsafe(32))
-    fila = avisos.registro()
+    clave = request.args.get('aviso', avisos.CLAVE)
+    nuevo = clave == 'nuevo'
+    if not nuevo and clave != avisos.CLAVE and not re.fullmatch(avisos.PREFIJO + r'[a-f0-9]{32}', clave):
+        abort(404)
+    fila = None if nuevo else avisos.registro(clave)
+    if not nuevo and clave != avisos.CLAVE and fila is None:
+        abort(404)
     error = ''
-    aviso = avisos.configuracion(fila)
+    ahora = datetime.now(avisos.LIMA)
+    aviso = {'titulo': '', 'mensaje': '', 'inicio': ahora.strftime('%Y-%m-%dT%H:%M'), 'fin': '',
+             'movil': False, 'web': True, 'activo': False} if nuevo else avisos.configuracion(fila)
     if request.method == 'POST':
         if not secrets.compare_digest(request.form.get('csrf', ''), csrf):
             abort(400)
@@ -127,12 +136,14 @@ def avisos_configuracion():
             aviso = {**request.form.to_dict(), **{k: k in request.form for k in ('movil', 'web', 'activo')}}
         else:
             if fila is None:
-                fila = TokenStore(clave=avisos.CLAVE)
+                fila = TokenStore(clave=avisos.PREFIJO + uuid4().hex if nuevo else clave)
                 db.session.add(fila)
             fila.valor = json.dumps(aviso, ensure_ascii=False)
             db.session.commit()
-            return redirect(url_for('auth.avisos_configuracion', guardado=1))
+            return redirect(url_for('auth.avisos_configuracion', aviso=fila.clave, guardado=1))
+    comunicados = [{**item, 'estado': avisos.estado(item, ahora)} for item in avisos.listado()]
     return render_template('avisos_configuracion.html', aviso=aviso, csrf=csrf, error=error,
+                           comunicados=comunicados, aviso_seleccionado=clave,
                            proyectos_list=get_menu_proyectos(session['user_id'], session.get('rol'))), 400 if error else 200
 
 

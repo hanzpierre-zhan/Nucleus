@@ -1,0 +1,5 @@
+{% macro contenido_aviso(titulo, mensaje, vencimiento='', fecha='', vista_previa=false, clave='') %}
+  <h2 id="{{ 'aviso-previa-titulo' if vista_previa else 'aviso-movil-titulo-' ~ clave }}">{{ titulo }}</h2>
+  <time datetime="{{ fecha }}"{% if vista_previa %} data-previa-fecha{% endif %}>{{ vencimiento }}</time>
+  <p class="aviso-nucleus-mensaje"{% if vista_previa %} data-previa-mensaje{% endif %}>{{ mensaje | enlazar_aviso | safe }}</p>
+{% endmacro %}

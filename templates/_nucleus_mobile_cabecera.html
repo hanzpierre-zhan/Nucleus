@@ -1,5 +1,5 @@
 <header class="top">
-  <a href="{{ url_for('abastecimiento.prueba_tecnico' if vista_prueba else 'form_pruebas.inicio') }}" class="brand"><img src="{{ url_for('static', filename='img/brand-symbol.svg', v=5) }}" alt="" width="28" height="28">Nucleus<span>FORM</span></a>
+  <a href="{{ url_for('abastecimiento.prueba_tecnico' if vista_prueba else 'form_pruebas.inicio') }}" class="brand"><img src="{{ url_for('static', filename='img/brand-symbol.svg', v=5) }}" alt="" width="28" height="28">Nucleus<span>Mobile</span></a>
   <div class="mobile-ajustes-grupo">
   {% if vista_prueba %}<span class="foto-perfil-mobile foto-perfil-prueba" role="img" aria-label="Avatar de prueba">TP</span>{% elif autenticado and not debe_cambiar and g.perfil_mobile_foto %}<img class="foto-perfil-mobile" src="{{ url_for('asistencia_movil.foto_perfil') }}" alt="Tu foto de perfil" width="48" height="48">{% endif %}
   <details class="mobile-ajustes">

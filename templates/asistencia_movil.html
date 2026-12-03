@@ -2,7 +2,7 @@
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f7fa"><title>Asistencia · Nucleus</title><link rel="icon" type="image/svg+xml" href="/static/img/brand-symbol.svg?v=5"><script src="{{ url_for('static',filename='js/form-pruebas-theme.js') }}"></script><link rel="stylesheet" href="{{ url_for('static',filename='css/form-pruebas.css',v=14) }}"></head>
 <body{% if prueba %} data-asis-prueba{% endif %}>
 {% set inicio = url_for('abastecimiento.prueba_tecnico' if prueba else 'form_pruebas.inicio') %}
-<header class="top"><a href="{{ inicio }}" class="brand"><img src="{{ url_for('static',filename='img/brand-symbol.svg',v=5) }}" alt="" width="28" height="28">Nucleus<span>FORM</span></a><span class="badge">Asistencia</span><button class="theme-toggle" id="form-theme-toggle" type="button" aria-label="Cambiar tema" title="Cambiar tema"></button></header>
+<header class="top"><a href="{{ inicio }}" class="brand"><img src="{{ url_for('static',filename='img/brand-symbol.svg',v=5) }}" alt="" width="28" height="28">Nucleus<span>Mobile</span></a><span class="badge">Asistencia</span><button class="theme-toggle" id="form-theme-toggle" type="button" aria-label="Cambiar tema" title="Cambiar tema"></button></header>
 <main class="shell">
 {% if prueba %}<p class="hint">Modo de prueba · La marcación no se guarda.</p>{% endif %}
 {% if rechazo %}<div class="card" role="status"><strong>Asistencia rechazada · {{ rechazo.fecha }}</strong><p>{{ rechazo.motivo }}</p>{% if rechazo.hoy %}<p><strong>Vuelve a tomar tu foto y registra tu asistencia otra vez aquí abajo.</strong></p>{% endif %}</div>{% endif %}
@@ -60,4 +60,4 @@
 </section>
 </main>
 <input id="csrf" type="hidden" value="{{ csrf }}">
-{% if not prueba %}<script src="{{ url_for('static',filename='js/ubicacion-movil.js',v=2) }}" defer></script>{% endif %}<script src="{{ url_for('static',filename='js/asistencia-movil.js',v=4) }}" defer></script></body></html>
+{% if not prueba %}<script src="{{ url_for('static',filename='js/ubicacion-movil.js',v=3) }}" defer></script>{% endif %}<script src="{{ url_for('static',filename='js/asistencia-movil.js',v=5) }}" defer></script></body></html>

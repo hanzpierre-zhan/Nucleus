@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const base = '/form-pruebas/caja-chica';
+  const base = '/mobile/caja-chica';
   const ESTADOS = {PENDIENTE: 'En validación', VALIDADO: 'Por depositar', DEPOSITADO: 'Por rendir',
                    POR_DEVOLVER: 'Falta la devolución', SUSTENTO: 'Rendido', ARCHIVADO: 'Archivado', RECHAZADO: 'Rechazado: corrige y reenvía', ANULADO: 'Anulado'};
   const ITEM = {POR_RENDIR: 'Por rendir', EN_REVISION: 'En revisión', APROBADO: 'Aprobado', RECHAZADO: 'Rechazado', DEVUELTO: 'Se devuelve'};
@@ -46,7 +46,7 @@
   async function api(ruta, opciones = {}, prefijo = base) {
     const r = await fetch(prefijo + ruta, {credentials: 'same-origin', ...opciones, headers: {'X-CSRF-Token': $('csrf').value, ...(opciones.headers || {})}});
     let j; try { j = await r.json(); } catch { throw Error('No se pudo leer la respuesta. Revisa tu conexión.'); }
-    if (r.status === 401 || (r.status === 403 && j.codigo === 'CAMBIAR_CLAVE')) { location.href = '/form-pruebas/'; throw Error(j.error); }
+    if (r.status === 401 || (r.status === 403 && j.codigo === 'CAMBIAR_CLAVE')) { location.href = '/mobile/'; throw Error(j.error); }
     if (j.codigo === 'ASISTENCIA_REQUERIDA') location.replace(j.destino);
     if (!r.ok) throw Error(j.error || 'No se pudo completar el envío.');
     return j;
@@ -116,7 +116,7 @@
         const actual = consulta = new AbortController();
         razon.textContent = 'Consultando RUC…';
         try {
-          const r = await api('/ruc/' + ruc.value, {signal: actual.signal}, '/form-pruebas');
+          const r = await api('/ruc/' + ruc.value, {signal: actual.signal}, '/mobile');
           if (actual.signal.aborted) return;
           if (r.resultado === 'encontrado') {
             caja.razonSocial = r.razon_social;
@@ -372,14 +372,14 @@
     detalle.replaceChildren(resumen);
     $('cc-titulo-rendir').textContent = sol.estado === 'RECHAZADO' ? 'Solicitud rechazada' : 'Rendir depósito';
     if (['DEPOSITADO', 'POR_DEVOLVER'].includes(sol.estado)) {
-      // Resumen: Gasto Cobra a rendir y lo Refacturable aparte (no se rinde).
+      // Resumen: lo que falta rendir (Gasto Cobra y, desde ahora, también Refacturable) y lo histórico no rendido.
       const refact = sol.items.filter(i => i.refacturable_auto).reduce((t, i) => t + Number(i.monto || 0), 0);
       const porSustentar = sol.items.filter(i => !i.refacturable_auto && ['POR_RENDIR', 'RECHAZADO', 'EN_REVISION'].includes(i.estado))
         .reduce((t, i) => t + Number(i.monto || 0), 0);
       const aDevolver = sol.items.reduce((t, i) => t + saldoItem(i), 0);
       const resumen = el('div', 'cc-resumen-rendir');
-      for (const [titulo, valor, clase] of [['Depositado', sol.deposito_monto || sol.total], ['Gasto Cobra a rendir', porSustentar, 'pend'],
-        ...(refact ? [['Refacturable', refact, 'rf']] : []), ['A devolver', aDevolver, 'dev']]) {
+      for (const [titulo, valor, clase] of [['Depositado', sol.deposito_monto || sol.total], ['A rendir', porSustentar, 'pend'],
+        ...(refact ? [['Refacturable histórico (no se rinde)', refact, 'rf']] : []), ['A devolver', aDevolver, 'dev']]) {
         const caja = el('div', clase || null); caja.append(el('small', null, titulo), el('strong', null, dinero(valor))); resumen.append(caja);
       }
       detalle.append(resumen);
@@ -574,7 +574,7 @@
   }
   function abrirFormulario(sol) {
     if (!sol && datos.asistencia_pendiente) {
-      location.href = '/form-pruebas/asistencia?solicitud=caja-chica';
+      location.href = '/mobile/asistencia?solicitud=caja-chica';
       return;
     }
     corrigiendo = sol || null;
@@ -665,7 +665,7 @@
         consulta = actual;
         try {
           const parametros = new URLSearchParams({campo, q, proyecto});
-          const {opciones} = await api('/sugerencias?' + parametros, {signal: actual.signal}, '/form-pruebas');
+          const {opciones} = await api('/sugerencias?' + parametros, {signal: actual.signal}, '/mobile');
           if (actual.signal.aborted) return;
           const botones = opciones.map(valor => {
             const boton = el('button', null, valor);

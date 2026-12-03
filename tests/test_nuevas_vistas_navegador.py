@@ -25,6 +25,11 @@ def test_aviso_movil_y_flotante_web(app, auth_client, servidor, monkeypatch):
         **avisos.PREDETERMINADO, 'inicio': (ahora - timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M'),
         'fin': (ahora + timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M'),
     })
+    listado = avisos.listado
+    monkeypatch.setattr(avisos, 'listado', lambda: [
+        *listado(),
+        {**avisos.PREDETERMINADO, 'clave': 'aviso_nucleus_segundo', 'titulo': 'Segundo aviso'},
+    ])
     monkeypatch.setitem(app.config, 'FORM_PRUEBAS_ENABLED', True)
     movil = app.test_client()
     with movil.session_transaction() as sesion:
@@ -35,11 +40,11 @@ def test_aviso_movil_y_flotante_web(app, auth_client, servidor, monkeypatch):
         except pw.Error:
             navegador = p.chromium.launch(channel='chrome')
         try:
-            for cliente, ruta, es_movil in ((movil, '/form-pruebas/', True), (auth_client, '/inicio', False)):
+            for cliente, ruta, es_movil in ((movil, '/mobile/', True), (auth_client, '/inicio', False)):
                 contexto = navegador.new_context(viewport={'width': 390 if es_movil else 1280, 'height': 850})
                 contexto.add_cookies([{'name': 'session', 'value': cliente.get_cookie('session').value, 'url': servidor}])
                 pagina = contexto.new_page()
-                pagina.route('**/form-pruebas/datos', lambda r: r.fulfill(json={}))
+                pagina.route('**/mobile/datos', lambda r: r.fulfill(json={}))
                 pagina.route('**/api/perfil-personal', lambda r: r.fulfill(
                     json={'perfil': {'fecha_nacimiento': '1990-02-01'}, 'cumpleanos': []}))
                 pagina.goto(servidor + ruta, wait_until='domcontentloaded')
@@ -48,17 +53,34 @@ def test_aviso_movil_y_flotante_web(app, auth_client, servidor, monkeypatch):
                     pw.expect(aviso).to_be_visible()
                     aviso.get_by_role('button', name='Cerrar y entrar').click()
                     pw.expect(aviso).to_be_hidden()
+                    segundo = pagina.get_by_role('dialog', name='Segundo aviso')
+                    pw.expect(segundo).to_be_visible()
+                    segundo.get_by_role('button', name='Cerrar y entrar').click()
                     pagina.reload(wait_until='domcontentloaded')
                     pw.expect(aviso).to_be_hidden()
                 else:
-                    flotante = pagina.locator('.aviso-nucleus-flotante')
+                    flotante = pagina.locator('.aviso-nucleus-flotante').filter(has_text='Cierre de rendiciones')
                     pw.expect(flotante).to_be_visible()
                     pw.expect(flotante).to_have_css('bottom', '18px')
                     pw.expect(flotante).to_have_css('width', '424px')
                     pw.expect(pagina.locator('script[src*="sla-alertas.js"]')).to_have_count(0)
                     flotante.get_by_role('button', name='Cerrar aviso').click()
                     pw.expect(flotante).to_be_hidden()
+                    segundo = pagina.locator('.aviso-nucleus-flotante').filter(has_text='Segundo aviso')
+                    pw.expect(segundo).to_be_visible()
                     pw.expect(pagina.locator('#aviso-inicio')).to_be_visible()
+                    pagina.goto(servidor + '/configuracion/avisos', wait_until='domcontentloaded')
+                    previa = pagina.get_by_role('region', name='Vista previa móvil')
+                    pagina.get_by_label('Título', exact=True).fill('Aviso de prueba en vivo')
+                    pagina.get_by_label('Mensaje', exact=True).fill('Contenido actualizado')
+                    pw.expect(previa.get_by_role('heading', name='Aviso de prueba en vivo')).to_be_visible()
+                    pw.expect(previa.get_by_text('Contenido actualizado')).to_be_visible()
+                    previa.get_by_role('button', name='Cerrar y entrar').click()
+                    pw.expect(previa.get_by_text('Contenido actualizado')).to_be_hidden()
+                    previa.get_by_role('button', name='Volver a mostrar aviso').click()
+                    pw.expect(previa.get_by_text('Contenido actualizado')).to_be_visible()
+                    pagina.get_by_role('checkbox', name='Móvil', exact=True).uncheck()
+                    pw.expect(previa.get_by_text('Móvil está desactivado para este aviso.')).to_be_visible()
                 contexto.close()
         finally:
             navegador.close()

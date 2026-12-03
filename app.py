@@ -140,6 +140,8 @@ def create_app(config_object=None):
     _register_security_headers(app)
 
     db.init_app(app)
+    from services.avisos import enlazar as enlazar_aviso
+    app.add_template_filter(enlazar_aviso, 'enlazar_aviso')
     from services.alcance_proyectos import instalar as instalar_alcance_proyectos
     instalar_alcance_proyectos()
     _register_opciones_cache_invalidation()
@@ -185,6 +187,21 @@ def create_app(config_object=None):
 
         startup_stage('Configurando Caja Chica')
         instalar_caja_chica()
+        from migrations.refacturables_rendir import instalar as instalar_refacturables
+
+        try:
+            movidos = instalar_refacturables()
+            if movidos:
+                app.logger.warning('[startup] Refacturables vacíos que vuelven a por rendir: %s', len(movidos))
+        except Exception:
+            app.logger.exception('[startup] No se pudieron revisar los refacturables vacíos')
+        from migrations.aviso_seguridad_9112 import instalar as instalar_aviso_seguridad
+
+        try:
+            if instalar_aviso_seguridad():
+                app.logger.warning('[startup] Aviso «Cultura de seguridad 9112» publicado')
+        except Exception:
+            app.logger.exception('[startup] No se pudo publicar el aviso de seguridad 9112')
         from services.asistencia_movil import instalar as instalar_asistencia_movil
 
         instalar_asistencia_movil()

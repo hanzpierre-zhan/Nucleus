@@ -170,7 +170,7 @@ def movil_detalle(rid):
     registro, claves, _, escritura = _registro_movil(rid)
     return jsonify(
         **detalle(registro),
-        foto_url=f"/form-pruebas/asistencia/foto/{registro.id}",
+        foto_url=f"/mobile/asistencia/foto/{registro.id}",
         editar=any(k[1] in escritura for k in claves),
     )
 

@@ -31,7 +31,7 @@ SOLICITUDES_CON_ASISTENCIA = {
 
 
 def _accion_tecnico():
-    return (request.method == 'POST' and request.path.startswith('/form-pruebas') and session.get('form_documento')
+    return (request.method == 'POST' and request.path.startswith('/mobile') and session.get('form_documento')
             and request.endpoint not in SIN_UBICACION)
 
 
@@ -40,7 +40,7 @@ def preparar_sesion_movil():
     doc = session.get('form_documento')
     endpoint = request.endpoint or ''
     if (not doc or session.get('form_debe_cambiar') or not endpoint
-            or not request.path.startswith('/form-pruebas')
+            or not request.path.startswith('/mobile')
             or endpoint in SIN_UBICACION):
         return None
     if time.time() - session.get('form_login_at', 0) > 8 * 3600:
@@ -105,7 +105,7 @@ def guardar_punto(respuesta):
     return respuesta
 
 
-@bp.get('/form-pruebas/asistencia')
+@bp.get('/mobile/asistencia')
 def pantalla():
     if not session.get('form_documento') or session.get('form_debe_cambiar'):
         return redirect(url_for('form_pruebas.inicio'))
@@ -120,14 +120,14 @@ def pantalla():
     return render_template('asistencia_movil.html', csrf=csrf(), rechazo=aviso, continuar_solicitud=continuar)
 
 
-@bp.get('/form-pruebas/asistencia/datos')
+@bp.get('/mobile/asistencia/datos')
 @tecnico
 def datos():
     hoy = am.de_hoy(g.tecnico['documento'])
     return jsonify(personal=am.ficha(g.tecnico), juniors=am.juniors(g.tecnico), hoy=am.a_dict(hoy) if hoy else None)
 
 
-@bp.get('/form-pruebas/asistencia/estado')
+@bp.get('/mobile/asistencia/estado')
 @tecnico
 def estado():
     hoy = am.de_hoy(g.tecnico['documento'])
@@ -135,7 +135,7 @@ def estado():
                    rechazo=am.ultimo_rechazo(g.tecnico['documento']))
 
 
-@bp.post('/form-pruebas/asistencia')
+@bp.post('/mobile/asistencia')
 @tecnico
 def registrar():
     comprobar_csrf()
@@ -149,8 +149,8 @@ def registrar():
     return jsonify(success=True, registro=am.a_dict(registro))
 
 
-@bp.route('/form-pruebas/perfil', methods=['GET', 'POST'], endpoint='editar_perfil')
-@bp.route('/form-pruebas/dataper', methods=['GET', 'POST'])
+@bp.route('/mobile/perfil', methods=['GET', 'POST'], endpoint='editar_perfil')
+@bp.route('/mobile/dataper', methods=['GET', 'POST'])
 @tecnico
 def actualizar_dataper():
     fila = db.session.get(NucleusData, g.tecnico['id'], with_for_update=request.method == 'POST')
@@ -176,7 +176,7 @@ def actualizar_dataper():
                            error=error, editando=editando, tiene_foto=bool(datos.get('_foto_perfil_mobile'))), (400 if error else 200)
 
 
-@bp.get('/form-pruebas/dataper/foto')
+@bp.get('/mobile/dataper/foto')
 @tecnico
 def foto_perfil():
     datos = perfil.leer(db.session.get(NucleusData, g.tecnico['id']))
@@ -190,7 +190,7 @@ def foto_perfil():
     return Response(contenido, mimetype='image/jpeg', headers={'Cache-Control': 'no-store, private'})
 
 
-@bp.post('/form-pruebas/cargo')
+@bp.post('/mobile/cargo')
 @tecnico
 def guardar_cargo():
     """Ventana de Mobile para quien no tiene cargo en Dataper: lo elige y guarda, o lo deja para más tarde.
@@ -210,7 +210,7 @@ def guardar_cargo():
     return jsonify(success=True)
 
 
-@bp.post('/form-pruebas/ubicacion')
+@bp.post('/mobile/ubicacion')
 @tecnico
 def ubicacion():
     """Punto del recorrido al abrir Nucleus Mobile (lo guarda guardar_punto)."""
@@ -218,7 +218,7 @@ def ubicacion():
     return jsonify(success=True)
 
 
-@bp.get('/form-pruebas/asistencia/foto/<int:rid>')
+@bp.get('/mobile/asistencia/foto/<int:rid>')
 def foto(rid):
     """El técnico ve su foto (o la de su cuadrilla); la gestión de Nucleus, todas."""
     registro = db.session.get(AsistenciaCuadrilla, rid)
