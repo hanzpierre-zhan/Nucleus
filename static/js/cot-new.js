@@ -146,7 +146,7 @@
     motivo: {titulo: 'Descripción', ancho: 'minmax(200px, 1.8fr)', tabs: T_REGISTRO, texto: c => c.MOTIVO || c.OBJETIVO || '—', clase: 'cn-motivo'},
     supervisor: {titulo: 'Supervisor', ancho: 'minmax(140px, 1fr)', tabs: T_REGISTRO, texto: c => c.SUPERVISOR || '—'},
     gestor: {titulo: 'Solicitante', ancho: 'minmax(120px, .9fr)', tabs: T_REGISTRO, texto: c => nombreDe(c['SOLICITADO POR'] || c.GESTOR) || '—'},
-    cotizador: {titulo: 'Cotizador', ancho: 'minmax(130px, .9fr)', tabs: T_REGISTRO, texto: c => nombreDe(c.COTIZADOR || c['COTIZADO POR']) || '—'},
+    cotizador: {titulo: 'Cotizador', ancho: 'minmax(130px, .9fr)', tabs: T_REGISTRO, texto: c => nombreDe(c['COTIZADO POR']) || '—'},
     tipoGasto: {titulo: 'Tipo de gasto', ancho: 'minmax(120px, .8fr)', tabs: T_REGISTRO, texto: c => c['TIPO DE GASTO'] || '—'},
     envio: fecha('Fecha envío al cliente', 'FECHA ENVIO CLIENTE', T_CLIENTE, 'minmax(165px, .9fr)'),
     dias: {titulo: 'Días esperando', ancho: 'minmax(130px, .7fr)', num: true, tabs: ['cliente'],
@@ -592,9 +592,6 @@
       solicitante.value = CN_CFG.solicitante_actual;
     }
     campo(der, 'Solicitante', solicitante);
-    const cotizador = el('select'); cotizador.add(new Option('Selecciona el cotizador', ''));
-    (CN_CFG.cotizadores || []).forEach(c => cotizador.add(new Option(c.nombre, c.nombre)));
-    campo(der, 'Usuario cotizador', cotizador);
     const justificacion = campo(der, 'Justificación de la solicitud', Object.assign(el('textarea'), {rows: 4, maxLength: 500}));
     der.append(el('p', 'cc-nota', 'Explica brevemente qué se necesita cotizar. Al enviar queda en Registro como "Pdt. Cotización".'));
     const error = el('p', 'cc-alerta'); error.hidden = true; der.append(error);
@@ -649,7 +646,6 @@
         if (!siteElegido) throw Error('Elige el site de la lista.');
         const clasificacion = concepto.datos();
         if (!solicitante.value) throw Error('Elige el solicitante.');
-        if (!cotizador.value) throw Error('Elige el usuario cotizador.');
         if (!justificacion.value.trim()) throw Error('Escribe la justificación de la solicitud.');
         const familia = proyecto.value.replace('FLM - ', '');
         const ahora = new Date(); ahora.setMinutes(ahora.getMinutes() - ahora.getTimezoneOffset());
@@ -659,7 +655,6 @@
           REGION: siteElegido.region, DEPARTAMENTO: siteElegido.region, 'NUMERO WO': wos.join(', '),
           'TIPO DE GASTO': tipoGasto, ...clasificacion, 'TIPO DE COTIZACION': clasificacion['TIPO DE CONCEPTO'],
           'SOLICITADO POR': solicitante.value,
-          COTIZADOR: cotizador.value, 'COTIZADOR USUARIO': (CN_CFG.cotizadores || []).find(c => c.nombre === cotizador.value)?.usuario || '',
           MOTIVO: justificacion.value.trim(), OBJETIVO: justificacion.value.trim(), 'ESTADO COTIZACION': 'Pdt. Cotización',
           ITEMS_JSON: '[]', 'SUB TOTAL + FEE': ''};
         const r = await fetch('/api/cot-new/agregar', {method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -700,7 +695,7 @@
     const izquierda = el('div', 'cc-validacion-izquierda');
     izquierda.append(ficha('fa-file-lines', 'Detalle', [['Fecha', fechaTexto(c.FECHA)], ['Cliente', CLIENTES[c.familia] || c.CLIENTE],
       ['Nombre de cliente', c['NOMBRE CLIENTE']], ['Tipo', c.concepto_tipo], ['Subtipo', c.concepto_subtipo],
-      ['Tipo de gasto', c['TIPO DE GASTO']], ['Cotizador', nombreDe(c.COTIZADOR)], ['Solicitante', nombreDe(c['SOLICITADO POR'] || c.GESTOR)]]));
+      ['Tipo de gasto', c['TIPO DE GASTO']], ['Cotizador', nombreDe(c['COTIZADO POR'])], ['Solicitante', nombreDe(c['SOLICITADO POR'] || c.GESTOR)]]));
     const textos = el('form', 'cc-ficha cn-editor-textos'); textos.noValidate = true;
     const ht = el('h4', 'cc-ficha-titulo'); ht.append(icono('fa-pen-to-square'), el('span', null, 'Datos de la cotización')); textos.append(ht);
     const proyectoFlm = c['PROYECTO FLM'] || (c.familia ? 'FLM - ' + c.familia : '');
@@ -1567,7 +1562,7 @@
       ficha('fa-file-lines', 'Detalle de la cotización', [['Fecha', fechaTexto(c.FECHA)], ['Nombre de cliente', c['NOMBRE CLIENTE']], ['Site', c['NOMBRE SITE']], ['N.º WO', c['NUMERO WO']],
         ['Motivo', c.MOTIVO], ['Objetivo', c.OBJETIVO !== c.MOTIVO ? c.OBJETIVO : ''], ['Supervisor', c.SUPERVISOR],
         ['Departamento', c.DEPARTAMENTO], ['Tipo de gasto', c['TIPO DE GASTO']], ['Tipo', c['TIPO DE COTIZACION']], ['Código interno', c['CODIGO INTERNO']]]),
-      ficha('fa-users', 'Responsables', [['Solicitante', nombreDe(c['SOLICITADO POR'])], ['Gestor', nombreDe(c.GESTOR)], ['Cotizador asignado', nombreDe(c.COTIZADOR)], ['Cotizado por', nombreDe(c['COTIZADO POR'])],
+      ficha('fa-users', 'Responsables', [['Solicitante', nombreDe(c['SOLICITADO POR'])], ['Gestor', nombreDe(c.GESTOR)], ['Cotizador', nombreDe(c['COTIZADO POR'])],
         ['Fecha cotizado', c['FECHA COTIZADO']], ['Enviado al cliente', c['FECHA ENVIO CLIENTE']], ['Aprobado', c['FECHA APROBACION']]]));
     const estado = [['Estado', c['ESTADO COTIZACION'] || 'Pdt. Cotización'], ['Rechazo', c['MOTIVO RECHAZO'] && (c['MOTIVO RECHAZO'] + ' · ' + (c['FECHA RECHAZO'] || ''))],
       ['Anulación', c['MOTIVO CANCELACION'] && (c['MOTIVO CANCELACION'] + ' · ' + (c['FECHA CANCELACION'] || ''))],

@@ -160,6 +160,17 @@ def test_solicitante_dataper_distinto_del_cotizador(app, auth_client):
         assert fila['SOLICITADO POR'] == 'SUPERVISORA DE PRUEBA'
         assert fila['COTIZADOR USUARIO'] == 'drodriguez'
         assert fila['GESTOR'] != fila['SOLICITADO POR']
+        assert not fila['COTIZADO POR']
+        with auth_client.session_transaction() as sesion:
+            autor = sesion['username']
+        pdf = auth_client.post('/api/cot-new/generar', json={'key': clave})
+        assert pdf.status_code == 200 and pdf.mimetype == 'application/pdf'
+        fila = next(c for c in auth_client.get('/api/cot-new/lista').json['cotizaciones'] if c['key'] == clave)
+        assert fila['COTIZADO POR'] == autor
+        exportado = auth_client.post('/api/cot-new/exportar', json=[fila['id']])
+        hoja = load_workbook(io.BytesIO(exportado.data))['Cotizaciones']
+        registro = dict(zip(next(hoja.values), list(hoja.values)[1]))
+        assert registro['Cotizador'] != 'Diego Rodriguez' and registro['Cotizador']
     finally:
         with app.app_context():
             if clave:

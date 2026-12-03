@@ -672,7 +672,7 @@ def _cotizacion_registro_pdf_response(rec):
         supervisor=str(d.get('SUPERVISOR', '') or ''),
         objetivo=str(d.get('OBJETIVO', '') or ''),
         ticket=pdf_ticket,
-        elaborado_por=str(d.get('GESTOR', '') or audit_user()),
+        elaborado_por=str(d.get('COTIZADO POR') or d.get('GESTOR') or ''),
         items=items,
         # FECHA registrada de la cotización (no la fecha de descarga)
         fecha=d.get('FECHA'),

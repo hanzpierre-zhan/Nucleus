@@ -449,12 +449,19 @@ def api_cotizacion_registro_generar():
     except Exception:
         d = {}
     d['GENERADA'] = '1'
+    if _cot_pestania(d) == 'registro' or not d.get('COTIZADO POR'):
+        d['COTIZADO POR'] = session.get('username') or audit_user()
     rec.data_json = json.dumps(d, ensure_ascii=False)
-    db.session.commit()
     try:
-        return _cotizacion_registro_pdf_response(rec)
+        respuesta = _cotizacion_registro_pdf_response(rec)
     except Exception as e:
+        db.session.rollback()
         return jsonify({'error': f'Error al generar PDF: {str(e)}'}), 500
+    if respuesta.status_code < 400:
+        db.session.commit()
+    else:
+        db.session.rollback()
+    return respuesta
 
 
 @bp.route('/api/cotizacion/desbloquear', methods=['POST'])
@@ -1028,7 +1035,7 @@ def api_cotizacion_accion():
             return jsonify({'error': 'Solo se puede generar una cotización que esté en "Pdt. Cotización".'}), 409
         row['ESTADO COTIZACION'] = ESTADO_APROBACION
         row['FECHA COTIZADO'] = ahora
-        row['COTIZADO POR'] = usuario
+        row['COTIZADO POR'] = session.get('username') or usuario
         row['FECHA ENVIO CLIENTE'] = ahora
         row['ENVIADO POR'] = usuario
 

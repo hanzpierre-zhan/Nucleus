@@ -260,7 +260,6 @@ def pagina():
     return render_template('cot_new.html', pestanas=PESTANAS, proyecto_id=modulo.id, tipos_concepto=list(CATALOGO),
                            subtipos_concepto=CATALOGO,
                            solicitantes=solicitantes(), solicitante_actual=session.get('username') or '',
-                           cotizadores=[{'nombre': n, 'usuario': u} for n, u in COTIZADORES],
                            nombres_cliente=NOMBRES_CLIENTE, supervisores=SUPERVISORES, supervisores_cliente=SUPERVISORES_CLIENTE,
                            proyectos_flm=PROYECTOS_FLM,
                            proyecto_inicial='FLM - PEXT' if alcance and alcance['familias'] == {'PEXT'} else '',
@@ -360,9 +359,8 @@ def armar_excel(filas, usuarios=None):
     alias_cotizadores = {alias.lower(): usuario for alias, usuario in COTIZADORES}
 
     def nombre_cotizador(fila):
-        cuenta = str(fila.get('COTIZADOR USUARIO') or '').strip()
-        asignado = str(fila.get('COTIZADOR') or fila.get('COTIZADO POR') or cuenta).strip()
-        return usuarios.get(cuenta.lower()) or usuarios.get(alias_cotizadores.get(asignado.lower())) or nombre(asignado)
+        autor = str(fila.get('COTIZADO POR') or '').strip()
+        return usuarios.get(alias_cotizadores.get(autor.lower())) or nombre(autor)
 
     def dinero(v):
         try:
