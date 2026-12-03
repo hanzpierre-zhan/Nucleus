@@ -156,6 +156,14 @@
 #cc-catalogo-mensaje:not(:empty) { padding-top: 6px; }
 /* Barra de etapas (mismo estilo que el selector de dashboards) con el buscador a la derecha. */
 .cc-barra { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; margin-bottom: 16px; padding: 6px 8px; border: 1px solid var(--ios-hairline); border-radius: 999px; background: var(--ios-card-bg, var(--ios-fill)); }
+.cc-gestion .cc-solo-pendientes {
+  display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 5px 9px;
+  border: 1px solid var(--ios-hairline); border-radius: 7px; background: var(--ios-fill);
+  color: inherit; cursor: pointer; white-space: nowrap;
+}
+.cc-gestion .cc-solo-pendientes[aria-pressed="true"] {
+  background: #905114; border-color: #905114; color: #fff;
+}
 .cc-tabs { flex: 1; min-width: 0; display: flex; flex-wrap: nowrap; justify-content: safe center; gap: 5px; overflow-x: auto; scrollbar-width: none; }
 .cc-tabs::-webkit-scrollbar { display: none; }
 /* Engranaje de opciones a la derecha de la barra */

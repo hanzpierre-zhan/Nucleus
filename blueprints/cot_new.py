@@ -29,8 +29,6 @@ PESTANAS = (
     ('sustentar', 'Operaciones', 'fa-screwdriver-wrench', '#2563eb'),
     ('atendido', 'Atendido', 'fa-circle-check', '#16a34a'),
     ('cancelado', 'Anulado', 'fa-ban', '#94a3b8'),
-    # Pestaña extra (se suma a la normal): falta el N.º WO o el site.
-    ('pendientes', 'WO / Site pendiente', 'fa-triangle-exclamation', '#d97706'),
 )
 SIN_DATO = {'', '-', '--', '—', 'NO TIENE', 'NO APLICA', 'N/A', 'NA', 'PENDIENTE', 'SIN WO', 'SIN SITE',
             'CM PENDIENTE', 'SITE PENDIENTE', 'POR DEFINIR'}

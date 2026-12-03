@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Caja Chica · Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/css/caja-chica.css?v=115">
+<link rel="stylesheet" href="/static/css/caja-chica.css?v=116">
 <section class="cc-gestion" aria-label="Caja Chica" data-gestionar="{{ 'si' if puede_gestionar else 'no' }}"
          data-eliminar="{{ 'si' if puede_eliminar else 'no' }}" data-admin="{{ 'si' if administra_catalogo else 'no' }}"
          data-columnas="{{ orden_columnas|tojson|forceescape }}" data-csrf="{{ csrf }}">
@@ -15,7 +15,7 @@
           ('revision', 'fa-magnifying-glass-dollar', 'Revisión'),
           ('sustento', 'fa-folder-open', 'Sustentado'),
           ('archivado', 'fa-box-archive', 'Archivado'),
-          ('anuladas', 'fa-ban', 'Anuladas'), ('pendientes', 'fa-triangle-exclamation', 'CM / Site pendiente'),
+          ('anuladas', 'fa-ban', 'Anuladas'),
           ('compras', 'fa-cart-shopping', 'Compras')] %}
       {% if clave != 'compras' or 'COMPRAS' in proyectos %}
       <button type="button" role="tab" class="cc-tab cc-tab-{{ clave }}" data-tab="{{ clave }}">
@@ -48,6 +48,10 @@
       <i class="fa-solid fa-trash" aria-hidden="true"></i>
     </button>
     {% endif %}
+    <button type="button" id="cc-solo-pendientes" class="cc-solo-pendientes" aria-pressed="false"
+            title="Filtrar las solicitudes con CM o site pendiente en la etapa actual">
+      <i class="fa-solid fa-filter" aria-hidden="true"></i> CM / Site pendiente <span class="cc-cuenta">0</span>
+    </button>
     <div class="cc-exportar">
       <button type="button" id="cc-excel" class="cc-excel" disabled aria-haspopup="menu" aria-expanded="false" aria-controls="cc-exportar-menu"
               data-url="{{ url_for('caja_chica.gestion_exportar') }}" data-csrf="{{ csrf }}"
@@ -115,5 +119,5 @@
     <small>Puede tardar unos segundos. No cierres la página.</small>
   </div>
 </div>
-<script src="/static/js/caja-chica.js?v=121" defer></script>
+<script src="/static/js/caja-chica.js?v=122" defer></script>
 {% endblock %}

@@ -18,7 +18,7 @@ def browser_page(auth_client,p,servidor):
 
 def test_cotizaciones_reune_borradores_y_aprobaciones(auth_client, servidor):
     filas = [
-        {'id': 901, 'key': 'QA-BORRADOR', 'pestanas': ['registro'], 'items': [], 'monto': '0',
+        {'id': 901, 'key': 'QA-BORRADOR', 'pestanas': ['registro', 'pendientes'], 'items': [], 'monto': '0',
          'ESTADO COTIZACION': 'Pdt. Cotización'},
         {'id': 902, 'key': 'QA-CLIENTE', 'pestanas': ['cliente'], 'items': [], 'monto': '100',
          'ESTADO COTIZACION': 'En Aprobación', 'GENERADA': '1'},
@@ -46,9 +46,35 @@ def test_cotizaciones_reune_borradores_y_aprobaciones(auth_client, servidor):
             fila_cliente = cliente.locator('xpath=ancestor::*[contains(@class,"cc-fila")][1]')
             for titulo in ('Registrar aprobación del cliente', 'Anular'):
                 pw.expect(fila_cliente.get_by_role('button', name=titulo)).to_be_visible()
+            pw.expect(pagina.get_by_role('tab', name='WO / Site pendiente')).to_have_count(0)
+            pendientes = pagina.get_by_role('button', name='WO / Site pendiente')
+            pendientes.click()
+            pw.expect(borrador).to_be_visible()
+            pw.expect(cliente).to_have_count(0)
+            pw.expect(pagina.get_by_role('button', name='Completar WO y site')).to_be_visible()
+            pendientes.click()
+            pw.expect(cliente).to_be_visible()
             pagina.get_by_role('button', name='Nuevo registro').click()
             pw.expect(pagina.get_by_role('button', name='Guardar borrador')).to_be_visible()
             pw.expect(pagina.get_by_role('button', name='Continuar a ítems')).to_be_visible()
+            solicitudes = [
+                {'id': 901, 'codigo': 'QA-CC-PENDIENTE', 'proyecto': 'CLARO', 'estado': 'PENDIENTE',
+                 'etapas': ['validacion', 'pendientes'], 'faltan': ['CM'], 'formulario': {'site': 'SITE QA'}, 'items': [], 'total': 100},
+                {'id': 902, 'codigo': 'QA-CC-COMPLETA', 'proyecto': 'CLARO', 'estado': 'PENDIENTE',
+                 'etapas': ['validacion'], 'formulario': {'site': 'SITE QA', 'wo': 'CM-QA'}, 'items': [], 'total': 100},
+            ]
+            pagina.route('**/api/caja-chica/solicitudes', lambda ruta: ruta.fulfill(json={'solicitudes': solicitudes}))
+            pagina.goto(servidor + '/caja-chica/', wait_until='domcontentloaded')
+            pw.expect(pagina.get_by_role('tab', name='CM / Site pendiente')).to_have_count(0)
+            completa = pagina.get_by_text('QA-CC-COMPLETA', exact=True)
+            pw.expect(completa).to_be_visible()
+            pendientes = pagina.get_by_role('button', name='CM / Site pendiente')
+            pendientes.click()
+            pw.expect(completa).to_have_count(0)
+            pw.expect(pagina.get_by_text('QA-CC-PENDIENTE', exact=True)).to_be_visible()
+            pw.expect(pagina.get_by_role('button', name='Completar CM / Site')).to_be_visible()
+            pendientes.click()
+            pw.expect(completa).to_be_visible()
         finally:
             navegador.close()
 

@@ -20,6 +20,9 @@
   let eliminando = false;
   const dialogo = $('cc-solicitud-dialogo');
   const configuracion = JSON.parse($('cc-revision-config').textContent);
+  const botonPendientes = $('cc-solo-pendientes');
+  let soloPendientes = false;
+  const tienePendientes = sol => sol.etapas.includes('pendientes');
   let solicitudes = [], tab = 'validacion', solicitudAbierta = null;
   try { tab = localStorage.getItem('cc-tab') || tab; } catch (_) {}
   if (!document.querySelector('.cc-tab[data-tab="' + tab + '"]')) tab = 'validacion';  // p. ej. la antigua pestaña "cerradas"
@@ -285,9 +288,8 @@
   }
   function accionesRapidas(sol) {
     const caja = el('span', 'cc-acciones-rapidas');
-    if (tab === 'pendientes') {
-      if (puedeGestionar) caja.append(botonRapido(sol, 'Completar CM / Site', 'cc-ok', 'fa-pen', () => completarDatos(sol)));
-      return caja;
+    if (soloPendientes && puedeGestionar && tienePendientes(sol)) {
+      caja.append(botonRapido(sol, 'Completar CM / Site', 'cc-ok', 'fa-pen', () => completarDatos(sol)));
     }
     // En "Por rendir" no hay acciones: solo el tiempo transcurrido desde el depósito.
     if (tab === 'por_rendir') { caja.append(sla(sol)); return caja; }
@@ -1237,36 +1239,6 @@
     botonRechazarSustento.onclick = conMotivo(sol, 'rechazar_sustentada', {titulo: sol.estado === 'ARCHIVADO' ? 'Rechazar archivada' : 'Rechazar sustentada', subtitulo: sol.codigo + ' · ' + (sol.tecnico || ''),
       datos: [['Gasto aprobado', dinero(importeEtapa(sol, 'sustento'))]], sugerencias: SUGERENCIAS.item,
       ayuda: 'Los ítems vuelven al técnico en Por rendir para que corrija.', okText: 'Rechazar'});
-    if (tab === 'pendientes') {
-      // CM / Site pendiente: solo se edita el site y el N.º CM / PM / PLM; nada más de la solicitud.
-      [editar, validar, anular, rechazar, botonTecnico, botonArchivar, botonRechazarSustento, $('cc-solicitud-depositar')]
-        .forEach(b => { b.hidden = true; });
-      const f = sol.formulario || {};
-      const limpio = (v, pendiente) => (v || '').trim().toUpperCase() === pendiente ? '' : (v || '');
-      const form = el('form', 'cc-ficha cc-pendiente-form'); form.id = 'cc-pendiente-form'; form.noValidate = true;
-      const titulo = el('h4', 'cc-ficha-titulo'); titulo.append(icono('fa-triangle-exclamation'), el('span', null, 'Completar ' + (sol.faltan || []).join(' y ')));
-      const cm = Object.assign(el('input'), {maxLength: 100, value: limpio(f.wo, 'CM PENDIENTE'), placeholder: 'CM-AAAAMMDD-NNNNNNNN'});
-      const site = Object.assign(el('input'), {maxLength: 150, value: limpio(f.site, 'SITE PENDIENTE'), placeholder: 'Nombre del site'});
-      const etiqueta = (texto, control) => { const l = el('label', 'cc-pendiente-campo'); l.append(el('span', null, texto), control); return l; };
-      const error = el('p', 'cc-alerta'); error.hidden = true;
-      form.append(titulo, etiqueta('N.º CM / PM / PLM (vacío = CM PENDIENTE)', cm), etiqueta('Nombre del site (vacío = SITE PENDIENTE)', site), error);
-      form.addEventListener('submit', async e => {
-        e.preventDefault();
-        guardar.disabled = true; error.hidden = true;
-        try { await accion(sol, 'cm_site', {wo: cm.value, site: site.value}); dialogo.close(); }
-        catch (err) { error.textContent = err.message; error.hidden = false; }
-        finally { guardar.disabled = false; }
-      });
-      const resumen = ficha('fa-file-lines', 'Solicitud', [
-        ['Técnico', [sol.tecnico, sol.documento].filter(Boolean).join(' · ')], ['Proyecto', sol.proyecto],
-        ['Responsable', f.responsable_validacion], ['Total', dinero(sol.total)]]);
-      guardar.hidden = !puedeGestionar; guardar.disabled = !puedeGestionar;
-      guardar.setAttribute('form', form.id);
-      contenido.replaceChildren(resumen, form);
-      mostrarDetalle();
-      (sol.faltan?.includes('CM') ? cm : site).focus();
-      return;
-    }
     if (tab === 'archivado' || tab === 'sustento') {
       editar.hidden = guardar.hidden = true;
       const fichaArchivada = ficha('fa-file-lines', 'Gastos conformes', [
@@ -1519,7 +1491,7 @@
     .catch(() => avisar('No se pudo guardar el orden de columnas.'));
   // Ancho de cada columna: el que el usuario fijó arrastrando o, si no, el automático.
   // Sustento y Archivado llevan dos botones y el tiempo: se da espacio para verlos en una sola fila.
-  const anchoAcciones = () => ['sustento', 'archivado'].includes(tab) ? 170 : 108;
+  const anchoAcciones = () => (['sustento', 'archivado'].includes(tab) ? 170 : 108) + (soloPendientes && puedeGestionar ? 36 : 0);
   const plantilla = () => {
     // Ancho mínimo de la tabla = suma de columnas + espacios; si no cabe, se desplaza a lo ancho.
     const minimo = columnas.reduce((s, c) => s + (anchos[c] || parseInt(COLUMNAS[c].ancho.slice(7), 10)), 0)
@@ -1657,7 +1629,7 @@
     } else if (tab === 'por_rendir') {
       const fechaDepositoOrden = s => Date.parse(s.depositado_en ? s.depositado_en + 'Z' : s.deposito_fecha || '') || 0;
       filas.sort((a, b) => fechaDepositoOrden(b) - fechaDepositoOrden(a) || b.id - a.id);
-    } else if (tab === 'pendientes') filas.sort((a, b) => COLUMNAS.responsable.texto(a).localeCompare(COLUMNAS.responsable.texto(b), 'es') || b.id - a.id);
+    }
     return filas;
   }
   // Buscador general: busca en todas las pestañas (no solo en la que se ve).
@@ -1666,7 +1638,7 @@
     return !texto || plano([s.codigo, s.tecnico, s.documento, s.proyecto, s.formulario?.site, s.formulario?.wo].join(' ')).includes(texto);
   };
   function filtrar(excepto) {
-    return delProyecto().filter(s => s.etapas.includes(tab)
+    return delProyecto().filter(s => s.etapas.includes(tab) && (!soloPendientes || tienePendientes(s))
       && coincideBusqueda(s)
       && Object.entries(filtros).every(([id, vals]) => id === excepto || vals.includes(COLUMNAS[id].texto(s)))
       && Object.entries(busquedas).every(([id, t]) => plano(COLUMNAS[id].texto(s)).includes(plano(t.trim()))));
@@ -1701,7 +1673,7 @@
   let exportando = false;
   // El botón de Excel despliega dos opciones: la pestaña actual (con filtros) o todo el historial.
   const menuExportar = $('cc-exportar-menu');
-  const NOMBRE_TAB = {validacion: 'Validación', deposito: 'Depósito', por_rendir: 'Por rendir', revision: 'Revisión', sustento: 'Sustentado', archivado: 'Archivado', anuladas: 'Anuladas', pendientes: 'CM-Site pendiente'};
+  const NOMBRE_TAB = {validacion: 'Validación', deposito: 'Depósito', por_rendir: 'Por rendir', revision: 'Revisión', sustento: 'Sustentado', archivado: 'Archivado', anuladas: 'Anuladas', compras: 'Compras'};
   const cerrarExportar = () => { menuExportar.hidden = true; excel.setAttribute('aria-expanded', 'false'); };
   excel.addEventListener('click', e => {
     e.stopPropagation();
@@ -1766,6 +1738,10 @@
     document.querySelectorAll('.cc-tab').forEach(b => { b.classList.toggle('activa', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
     // Con el buscador lleno, cada pestaña cuenta solo lo que coincide: así se ve dónde está el registro.
     const buscados = delProyecto().filter(coincideBusqueda);
+    if (botonPendientes) {
+      botonPendientes.setAttribute('aria-pressed', soloPendientes);
+      botonPendientes.querySelector('.cc-cuenta').textContent = buscados.filter(s => s.etapas.includes(tab) && tienePendientes(s)).length;
+    }
     document.querySelectorAll('[data-cuenta]').forEach(c => { c.textContent = buscados.filter(s => s.etapas.includes(c.dataset.cuenta)).length; });
     // Plata acumulada de cada etapa: suma del total solicitado de sus solicitudes.
     document.querySelectorAll('[data-plata]').forEach(p => {
@@ -1782,7 +1758,7 @@
     estadoEliminar();
     excel.disabled = exportando || !solicitudes.length;
     if (!visibles.length) {
-      const hayFiltros = Object.keys(filtros).length || Object.keys(busquedas).length || $('cc-buscar').value.trim();
+      const hayFiltros = soloPendientes || Object.keys(filtros).length || Object.keys(busquedas).length || $('cc-buscar').value.trim();
       lista.append(el('p', 'cc-vacio', hayFiltros && solicitudes.some(s => s.etapas.includes(tab)) ? 'Ninguna solicitud coincide con los filtros.' : 'No hay solicitudes en esta etapa.'));
       return;
     }
@@ -1830,6 +1806,7 @@
     pintar();
   });
   selectorProyecto.addEventListener('change', () => { seleccionadas.clear(); pintar(); });
+  botonPendientes?.addEventListener('click', () => { soloPendientes = !soloPendientes; pintar(); });
 
   // Engranaje: menú de opciones. Para agregar una opción, un botón con data-accion en la
   // plantilla y su caso aquí.
@@ -1848,7 +1825,7 @@
       return;
     }
     if (opcion.dataset.accion === 'limpiar') {
-      filtros = {}; busquedas = {}; orden = null; $('cc-buscar').value = ''; selectorProyecto.value = ''; $('cc-filtro').hidden = true;
+      filtros = {}; busquedas = {}; orden = null; soloPendientes = false; $('cc-buscar').value = ''; selectorProyecto.value = ''; $('cc-filtro').hidden = true;
     } else if (opcion.dataset.accion === 'restablecer') {
       columnas = Object.keys(COLUMNAS); anchos = {}; guardar();
     }

@@ -2,7 +2,7 @@
 {% block title %}Cotizaciones · Nucleus{% endblock %}
 {% block content %}
 {# Mismo diseño que Caja Chica: reutiliza su hoja de estilos y sus clases cc-*. #}
-<link rel="stylesheet" href="/static/css/caja-chica.css?v=115">
+<link rel="stylesheet" href="/static/css/caja-chica.css?v=116">
 <link rel="stylesheet" href="/static/css/cot-new.css?v=49">
 <section class="cc-gestion cn-gestion" aria-label="Cotizaciones" data-gestionar="{{ 'si' if puede_gestionar else 'no' }}"
          data-proyecto="{{ proyecto_id }}" data-eliminar="{{ 'si' if puede_eliminar else 'no' }}" data-admin-campos="{{ 'si' if puede_admin_campos else 'no' }}"
@@ -35,6 +35,10 @@
       <i class="fa-solid fa-trash" aria-hidden="true"></i>
     </button>
     {% endif %}
+    <button type="button" id="cn-solo-pendientes" class="cc-solo-pendientes" aria-pressed="false"
+            title="Filtrar los casos con WO o site pendiente en la etapa actual">
+      <i class="fa-solid fa-filter" aria-hidden="true"></i> WO / Site pendiente <span class="cc-cuenta">0</span>
+    </button>
     <div class="cc-exportar">
       <button type="button" id="cc-excel" class="cc-excel" aria-haspopup="menu" aria-expanded="false" aria-controls="cn-exportar-menu"
               title="Exportar a Excel" aria-label="Exportar a Excel">
@@ -99,5 +103,5 @@
 </div>
 <script id="cn-config" type="application/json">{{ {'tipos_concepto': tipos_concepto, 'subtipos_concepto': subtipos_concepto, 'proyectos': proyectos_flm, 'solicitantes': solicitantes | dictsort(by='value'), 'solicitante_actual': solicitante_actual, 'nombres_cliente': nombres_cliente, 'supervisores': supervisores, 'supervisores_cliente': supervisores_cliente} | tojson }}</script>
 <script id="cn-proyecto-inicial" type="application/json">{{ proyecto_inicial|tojson }}</script>
-<script src="/static/js/cot-new.js?v=85" defer></script>
+<script src="/static/js/cot-new.js?v=86" defer></script>
 {% endblock %}

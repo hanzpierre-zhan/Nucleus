@@ -35,6 +35,8 @@
   const nombreDe = u => usuarios[String(u || '').trim().toLowerCase()] || u;
   const TAB_COTIZACIONES = 'cotizaciones';
   const etapasCotizacion = ['registro', 'cliente'];
+  const botonPendientes = $('cn-solo-pendientes');
+  let soloPendientes = false;
   let cotizaciones = [], tab = TAB_COTIZACIONES, cliente = '', orden = null, filtros = {}, busquedas = {};
   try { tab = localStorage.getItem('cn-tab') || tab; } catch (_) {}
   if (!Object.hasOwn(NOMBRE_TAB, tab)) tab = TAB_COTIZACIONES;
@@ -133,7 +135,7 @@
                 celda: c => c.PROVISION ? el('strong', 'cc-num cn-provision-texto', dinero(c.PROVISION)) : el('span', null, '—')},
     estado: {titulo: 'Estado', ancho: 'minmax(130px, .9fr)', tabs: ['pendientes', ...etapasCotizacion], texto: c => estadoTexto(c),
              celda: c => el('span', 'cc-chip ' + (COLOR_ESTADO[c.pestanas[0]] || ''), estadoTexto(c))},
-    falta: {titulo: 'Qué falta', ancho: 'minmax(110px, .7fr)', tabs: ['pendientes'], texto: c => faltaWoSite(c) || '—', celda: c => chipTexto(faltaWoSite(c), 'cn-p-pendiente')},
+    falta: {titulo: 'Qué falta', ancho: 'minmax(110px, .7fr)', tabs: [], texto: c => faltaWoSite(c) || '—', celda: c => chipTexto(faltaWoSite(c), 'cn-p-pendiente')},
     fechaAnulacion: fecha('Fecha de anulación', 'FECHA CANCELACION', ['cancelado']),
     motivoAnulacion: {titulo: 'Motivo de anulación', ancho: 'minmax(200px, 1.6fr)', tabs: ['cancelado'], texto: c => c['MOTIVO CANCELACION'] || '—', clase: 'cn-motivo'},
     site: {titulo: 'Nombre del site', ancho: 'minmax(150px, 1.1fr)', tabs: T_REGISTRO, texto: c => c['NOMBRE SITE'] || '—'},
@@ -194,7 +196,7 @@
   };
   // Orden general (se puede arrastrar); cada pestaña muestra solo las suyas.
   let columnas = Object.keys(COLUMNAS);
-  const columnaVisible = id => COLUMNAS[id]?.tabs.some(t => tab === TAB_COTIZACIONES
+  const columnaVisible = id => id === 'falta' ? soloPendientes : COLUMNAS[id]?.tabs.some(t => tab === TAB_COTIZACIONES
     ? etapasCotizacion.includes(t) : t === tab);
   const columnasTab = () => columnas.filter(columnaVisible);
   function estadoTexto(c) {
@@ -209,7 +211,7 @@
   const plano = t => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
   function plantilla() {
-    const maxBotones = puedeGestionar ? (puedeAdminCampos ? 5 : 4) : 1;
+    const maxBotones = puedeGestionar ? (puedeAdminCampos ? 5 : 4) + Number(soloPendientes) : 1;
     const anchoAcciones = Math.max(88, maxBotones * 30 + (maxBotones - 1) * 6 + 16);
     const cols = columnasTab();
     const minimo = cols.reduce((s, c) => s + parseInt(COLUMNAS[c].ancho.slice(7), 10), 0) + 12 * cols.length + anchoAcciones + 28 + (puedeEliminar ? 52 : 0);
@@ -303,7 +305,7 @@
   const delCliente = () => cotizaciones.filter(c => !cliente || c.familia === cliente);
   function base(excepto) {
     const texto = plano($('cc-buscar').value.trim());
-    const filas = delCliente().filter(c => enPestana(c, tab)
+    const filas = delCliente().filter(c => enPestana(c, tab) && (!soloPendientes || c.pestanas.includes('pendientes'))
       && (!texto || plano([c['N° COTIZACION'], c.key, c['NOMBRE SITE'], c['NUMERO WO'], c.MOTIVO, c.SUPERVISOR].join(' ')).includes(texto))
       && Object.entries(filtros).every(([id, vals]) => id === excepto || !columnaVisible(id) || vals.includes(COLUMNAS[id].texto(c)))
       && Object.entries(busquedas).every(([id, t]) => !columnaVisible(id) || plano(COLUMNAS[id].texto(c)).includes(plano(t.trim()))));
@@ -1529,7 +1531,8 @@
       lista.push(['Factura y OC del proveedor', 'cn-morado', 'fa-file-arrow-up', () => proveedor(c)]);
       lista.push(['Derivar a Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'proveedor', 'cajachica', 'Caja chica')]);
     } else if (p === 'transito') lista.push(['Pasar a Proveedor (se encontró proveedor)', 'cn-morado', 'fa-file-invoice', () => transitoAProveedor(c)]);
-    else if (p === 'pendientes') lista.push(['Completar WO y site', 'cn-naranja', 'fa-location-dot', () => completarWoSite(c)]);
+    if (soloPendientes && c.pestanas.includes('pendientes')) lista.push(
+      ['Completar WO y site', 'cn-naranja', 'fa-location-dot', () => completarWoSite(c)]);
     if (puedeAdminCampos) lista.push(['Editar campos (administrador)', 'cn-neutro', 'fa-user-pen', () => editarCampos(c)]);
     if (p === 'atendido' && c['ADJUNTO CORREO CLIENTE']) {
       lista.push(['Descargar correo de aprobación', 'cn-azul', 'fa-envelope-open-text',
@@ -1662,6 +1665,11 @@
   const resumenPlata = s => 'S/ ' + s.toLocaleString('es-PE', {minimumFractionDigits: s >= 1000 || !s ? 0 : 2, maximumFractionDigits: s >= 1000 ? 0 : 2});
   function pintar() {
     pintarCliente();
+    if (botonPendientes) {
+      botonPendientes.setAttribute('aria-pressed', soloPendientes);
+      botonPendientes.querySelector('.cc-cuenta').textContent = delCliente()
+        .filter(c => enPestana(c, tab) && c.pestanas.includes('pendientes')).length;
+    }
     document.querySelectorAll('.cn-tab').forEach(b => { b.classList.toggle('activa', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
     document.querySelectorAll('[data-cuenta]').forEach(n => { n.textContent = delCliente().filter(c => enPestana(c, n.dataset.cuenta)).length; });
     document.querySelectorAll('[data-plata]').forEach(p => {
@@ -1678,7 +1686,7 @@
     if (botonEliminar) { botonEliminar.disabled = eliminando || !seleccionadas.size; botonEliminar.hidden = !seleccionadas.size; }
     $('cc-excel').disabled = !cotizaciones.length;
     if (!visibles.length) {
-      const hay = Object.keys(filtros).length || Object.keys(busquedas).length || $('cc-buscar').value.trim();
+      const hay = soloPendientes || Object.keys(filtros).length || Object.keys(busquedas).length || $('cc-buscar').value.trim();
       lista.append(el('p', 'cc-vacio', hay ? 'Ninguna cotización coincide con los filtros.' : 'No hay cotizaciones en esta etapa.'));
       return;
     }
@@ -1771,7 +1779,7 @@
       catch (_) { avisar('No se pudo copiar al portapapeles.'); }
       return;
     }
-    if (a === 'limpiar') { filtros = {}; busquedas = {}; orden = null; cliente = ''; $('cc-buscar').value = ''; }
+    if (a === 'limpiar') { filtros = {}; busquedas = {}; orden = null; cliente = ''; soloPendientes = false; $('cc-buscar').value = ''; }
     if (a === 'restablecer') { columnas = Object.keys(COLUMNAS); guardarColumnas(); }
     pintar();
   });
@@ -1799,6 +1807,7 @@
     try { localStorage.setItem('cn-tab', tab); } catch (_) {}
   }
   $('cc-buscar').addEventListener('input', pintar);
+  botonPendientes?.addEventListener('click', () => { soloPendientes = !soloPendientes; pintar(); });
   $('cn-nueva')?.addEventListener('click', nuevoRegistro);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('cn-filtro').hidden = true; cerrarMenu(); cerrarExportar(); cerrarCliente(); } });
 
