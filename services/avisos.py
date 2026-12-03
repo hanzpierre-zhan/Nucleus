@@ -26,6 +26,7 @@ PREDETERMINADO = {
     'movil': True,
     'web': True,
     'activo': True,
+    'mostrar_hora': True,
 }
 
 
@@ -63,7 +64,7 @@ def enlazar(texto):
 
 def validar(form):
     aviso = {k: form.get(k, '').strip() for k in ('titulo', 'mensaje', 'inicio', 'fin')}
-    aviso.update({k: k in form for k in ('movil', 'web', 'activo')})
+    aviso.update({k: k in form for k in ('movil', 'web', 'activo', 'mostrar_hora')})
     if not 0 < len(aviso['titulo']) <= 100 or not 0 < len(aviso['mensaje']) <= 2000:
         raise ValueError('Completa el título (hasta 100 caracteres) y el mensaje (hasta 2000).')
     try:
@@ -98,6 +99,7 @@ def vigentes(canal, ahora=None):
             continue
         fin = _fecha(aviso['fin'])
         version = hashlib.sha256(json.dumps(aviso, sort_keys=True).encode()).hexdigest()[:16]
-        resultado.append({**aviso, 'version': version, 'vence': fin.isoformat(),
-                          'vence_texto': fin.strftime('%d/%m/%Y · %H:%M h (Perú)')})
+        # La hora solo se muestra si el aviso lo pide; para campañas basta la fecha.
+        vence_texto = fin.strftime('%d/%m/%Y · %H:%M h (Perú)') if aviso.get('mostrar_hora', True) else fin.strftime('%d/%m/%Y')
+        resultado.append({**aviso, 'version': version, 'vence': fin.isoformat(), 'vence_texto': vence_texto})
     return resultado

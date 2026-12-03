@@ -34,6 +34,7 @@
           <label>Inicio<input type="datetime-local" name="inicio" required value="{{ aviso.inicio }}"></label>
           <label>Vencimiento<input type="datetime-local" name="fin" required value="{{ aviso.fin }}"></label>
         </div>
+        <label class="aviso-config-canal"><input type="checkbox" name="mostrar_hora" {% if aviso.get('mostrar_hora', True) %}checked{% endif %}> Mostrar la hora de vencimiento</label>
         <fieldset>
           <legend>Canales</legend>
           <label class="aviso-config-canal"><input type="checkbox" name="movil" {% if aviso.movil %}checked{% endif %}> <i class="fa-solid fa-mobile-screen" aria-hidden="true"></i> Móvil</label>
@@ -61,5 +62,5 @@
     </section>
   </div>
 </section>
-<script src="{{ url_for('static', filename='js/avisos.js', v=4) }}" defer></script>
+<script src="{{ url_for('static', filename='js/avisos.js', v=5) }}" defer></script>
 {% endblock %}

@@ -15,6 +15,9 @@
       timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric',
       hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     });
+    const formatearFecha = new Intl.DateTimeFormat('es-PE', {
+      timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric',
+    });
     const actualizar = () => {
       const desde = new Date(campos.inicio.value + '-05:00');
       const hasta = new Date(campos.fin.value + '-05:00');
@@ -26,7 +29,8 @@
       fecha.hidden = !Number.isFinite(+hasta);
       if (!fecha.hidden) {
         fecha.dateTime = hasta.toISOString();
-        fecha.textContent = formatear.format(hasta) + ' h (Perú)';
+        fecha.textContent = campos.mostrar_hora.checked
+          ? formatear.format(hasta) + ' h (Perú)' : formatearFecha.format(hasta);
       }
       canal.hidden = campos.movil.checked;
       estado.textContent = !campos.activo.checked ? 'Desactivado'
