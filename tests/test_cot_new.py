@@ -60,7 +60,11 @@ def test_lista_y_exportar(app, auth_client):
         assert fila_excel['N.º cotización'] == 'CL-2026-11-999001' and fila_excel['Sub total + FEE'] == 2440.94
         assert fila_excel['Tipo gasto aprobación'] == 'Proveedor' and fila_excel['Falta WO / site'] == 'Sí'
         assert fila_excel['Proyecto'] == 'FLM Claro' and 'Fecha cotización' in fila_excel
-        assert 'Cliente' not in fila_excel and 'Fecha' not in fila_excel
+        assert 'Cliente' in fila_excel and 'Nombre de cliente' not in fila_excel
+        assert 'Cotizador' in fila_excel and 'Cotizado por' not in fila_excel
+        assert 'Pagado por' not in fila_excel and 'Fecha' not in fila_excel
+        assert fila_excel['Subtotal sin FEE'] == 2324.70
+        assert fila_excel['Estado de pago'] == 'Pendiente'
         assert 'Interacción' not in fila_excel and not any('SLA' in c for c in cabecera)
         assert {'Número de Ticket', 'Descripción'} <= fila_excel.keys()
         # Orden del flujo: Cotización → Caja chica / Proveedor → Operaciones.

@@ -308,10 +308,10 @@ def _fecha_excel(valor):
 
 # Columnas del Excel en el orden del flujo: (bloque, color del encabezado, columnas).
 BLOQUES_EXCEL = (
-    ('Cotización', '173E76', ('N.º cotización', 'Fecha cotización', 'Proyecto', 'Nombre de cliente', 'Supervisor', 'Site',
-                              'Número de Ticket', 'Descripción', 'Estado cotización', 'Solicitante', 'Cotizado por',
-                              'Tipo de gasto', 'Fecha aprobación', 'Sub total + FEE')),
-    ('Caja chica / Proveedor', '166534', ('Tipo gasto aprobación', 'Estado de pago', 'Fecha pago', 'Pagado por',
+    ('Cotización', '173E76', ('N.º cotización', 'Fecha cotización', 'Proyecto', 'Cliente', 'Supervisor', 'Site',
+                              'Número de Ticket', 'Descripción', 'Estado cotización', 'Solicitante', 'Cotizador',
+                              'Tipo de gasto', 'Fecha aprobación', 'Subtotal sin FEE', 'Sub total + FEE')),
+    ('Caja chica / Proveedor', '166534', ('Tipo gasto aprobación', 'Estado de pago', 'Fecha pago',
                                           'Monto pagado', 'Monto Tránsito', 'Provisión (20 %)', 'Depósitos Caja Chica',
                                           'Acumulado Caja Chica', 'Fecha facturas proveedor')),
     ('Operaciones', '1D4ED8', ('Estado operativo', 'Inicio de ejecución', 'Fin de ejecución', 'Falta WO / site')),
@@ -333,7 +333,9 @@ def interaccion_excel(fila):
     return tipo_atencion(fila) or SIN_INTERACCION.get((fila.get('pestanas') or [pestana_de(fila)])[0], 'Sin registrar')
 
 
-COLUMNAS_SOLES = ('Sub total + FEE', 'Monto pagado', 'Monto Tránsito', 'Provisión (20 %)', 'Acumulado Caja Chica')
+COLUMNAS_SOLES = ('Subtotal sin FEE', 'Sub total + FEE', 'Monto pagado', 'Monto Tránsito', 'Provisión (20 %)', 'Acumulado Caja Chica')
+PAGO_EXCEL = {'Pendiente Depósito': 'Pendiente', 'Depositado Caja Chica': 'Depositado',
+              'Depositado sin proveedor': 'Depositado', 'Facturado Proveedor': 'Facturado'}
 
 
 def armar_excel(filas, usuarios=None):
@@ -346,6 +348,12 @@ def armar_excel(filas, usuarios=None):
     from openpyxl.utils import get_column_letter
     usuarios = usuarios or {}
     nombre = lambda u: usuarios.get(str(u or '').strip().lower(), str(u or '').strip())
+    alias_cotizadores = {alias.lower(): usuario for alias, usuario in COTIZADORES}
+
+    def nombre_cotizador(fila):
+        cuenta = str(fila.get('COTIZADOR USUARIO') or '').strip()
+        asignado = str(fila.get('COTIZADOR') or fila.get('COTIZADO POR') or cuenta).strip()
+        return usuarios.get(cuenta.lower()) or usuarios.get(alias_cotizadores.get(asignado.lower())) or nombre(asignado)
 
     def dinero(v):
         try:
@@ -353,6 +361,17 @@ def armar_excel(filas, usuarios=None):
         except (InvalidOperation, ValueError):
             return Decimal('0.00')
     monto = lambda v: dinero(v) if str(v or '').strip() else None
+
+    def base_item(item):
+        cantidad = monto(item.get('cantidad'))
+        inicial = monto(item.get('valor_unitario'))
+        final = monto(item.get('valor_unitario_final'))
+        if final is None:
+            final = inicial
+        valor_final = monto(item.get('valor_final'))
+        if valor_final is None and final is not None:
+            valor_final = ((cantidad if cantidad is not None else 1) * final).quantize(Decimal('0.01'))
+        return inicial, final, valor_final
 
     libro = Workbook()
     hoja = libro.active
@@ -362,17 +381,25 @@ def armar_excel(filas, usuarios=None):
     linea = Border(bottom=Side(style='thin', color='E2E8F0'))
     for fila in filas:
         depositos = fila.get('depositos_cc') or []
+        bases = []
+        for item in fila.get('items') or []:
+            if not isinstance(item, dict):
+                continue
+            _, _, base = base_item(item)
+            if base is not None or any(str(item.get(k) or '').strip() for k in ('texto', 'descripcion', 'valor_total')):
+                bases.append(base)
+        subtotal = sum(bases, Decimal('0.00')) if bases and all(v is not None for v in bases) else None
         datos = {
             'N.º cotización': fila.get('N° COTIZACION') or fila.get('key'), 'Fecha cotización': fila.get('FECHA'),
-            'Proyecto': proyecto_excel(fila), 'Nombre de cliente': fila.get('NOMBRE CLIENTE'),
+            'Proyecto': proyecto_excel(fila), 'Cliente': fila.get('NOMBRE CLIENTE'),
             'Supervisor': fila.get('SUPERVISOR'), 'Site': fila.get('NOMBRE SITE'), 'Número de Ticket': fila.get('NUMERO WO'),
             'Descripción': fila.get('MOTIVO') or fila.get('OBJETIVO'), 'Estado cotización': fila.get('ESTADO COTIZACION'),
             'Solicitante': nombre(fila.get('SOLICITADO POR') or fila.get('GESTOR')),
-            'Cotizado por': nombre(fila.get('COTIZADOR') or fila.get('COTIZADO POR')),
+            'Cotizador': nombre_cotizador(fila),
             'Tipo de gasto': fila.get('TIPO DE GASTO'), 'Fecha aprobación': fila.get('FECHA APROBACION'),
-            'Sub total + FEE': dinero(fila.get('monto')),
-            'Tipo gasto aprobación': interaccion_excel(fila), 'Estado de pago': fila.get('estado_pago'),
-            'Fecha pago': fila.get('FECHA PAGO'), 'Pagado por': nombre(fila.get('PAGADO POR')),
+            'Subtotal sin FEE': subtotal, 'Sub total + FEE': dinero(fila.get('monto')),
+            'Tipo gasto aprobación': interaccion_excel(fila), 'Estado de pago': PAGO_EXCEL.get(fila.get('estado_pago'), fila.get('estado_pago')),
+            'Fecha pago': fila.get('FECHA PAGO'),
             'Monto pagado': monto(fila.get('MONTO PAGADO')), 'Monto Tránsito': monto(fila.get('MONTO TRANSITO')),
             'Provisión (20 %)': monto(fila.get('PROVISION')),
             'Depósitos Caja Chica': ', '.join(d.get('codigo', '') for d in depositos),
@@ -431,13 +458,7 @@ def armar_excel(filas, usuarios=None):
             if not isinstance(item, dict):
                 continue
             texto = str(item.get('texto') or item.get('descripcion') or '').strip()
-            cantidad = dinero(item.get('cantidad')) if str(item.get('cantidad') or '').strip() else Decimal('1')
-            inicial = monto(item.get('valor_unitario'))
-            final = monto(item.get('valor_unitario_final'))
-            final = inicial if final is None else final
-            valor_final = monto(item.get('valor_final'))
-            if valor_final is None and final is not None:
-                valor_final = (cantidad * final).quantize(Decimal('0.01'))
+            inicial, final, valor_final = base_item(item)
             total = monto(item.get('valor_total'))
             if total is None and valor_final is not None:
                 total = (valor_final * (1 + dinero(item.get('fee')) / 100)).quantize(Decimal('0.01'))
