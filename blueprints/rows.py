@@ -622,7 +622,12 @@ def api_rows_add():
 
         # Cotizaciones: GESTOR automático y N° COTIZACION maleable (solo se fija al generar)
         if proy_nombre == 'Cotizaciones':
-            row_data['SOLICITADO POR'] = audit_user()
+            solicitante = str(row_data.get('SOLICITADO POR') or '').strip()
+            if solicitante:
+                from services.cotizacion_solicitantes import solicitantes
+                if solicitante not in solicitantes():
+                    return jsonify(error='Selecciona un solicitante de la lista.'), 400
+            row_data['SOLICITADO POR'] = solicitante or audit_user()
             import re
             row_data['GESTOR'] = audit_user()
             if not str(row_data.get('CLIENTE', '') or '').strip():

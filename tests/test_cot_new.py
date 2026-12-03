@@ -35,7 +35,7 @@ def test_lista_y_exportar(app, auth_client):
         pid = Proyecto.query.filter_by(nombre='Cotizaciones').one().id
         fila = NucleusData(proyecto_id=pid, key_value='CN-TEST-1', data_json=json.dumps({
             'N° COTIZACION': 'CL-2026-11-999001', 'CLIENTE': 'CLARO', 'ESTADO COTIZACION': 'Aprobado',
-            'TIPO GASTO APROBACION': 'Proveedor', 'SUB TOTAL + FEE': '2440.94',
+            'TIPO GASTO APROBACION': 'Proveedor', 'SUB TOTAL + FEE': '2440.94', 'SUPERVISOR': 'Becquer Sebastian',
             'NUMERO WO': 'CM-20261105-00000001, CM-20261105-00000002',
             '_EJECUCION_WO': {
                 'cm-20261105-00000001': {'inicio': '2026-11-06 14:00', 'fin': '2026-11-07 10:00'},
@@ -49,6 +49,7 @@ def test_lista_y_exportar(app, auth_client):
         datos = next(c for c in auth_client.get('/api/cot-new/lista').json['cotizaciones'] if c['id'] == fid)
         assert _sin_pendientes(datos['pestanas']) == ['sustentar', 'proveedor'] and datos['monto'] == '2440.94'
         assert datos['familia'] == 'CLARO' and datos['items'][0]['texto'] == 'Cable'
+        assert datos['SUPERVISOR'] == 'Sebastian Ascayo Vianny Becquer'
         assert (datos['inicio_ejecucion'], datos['fin_ejecucion']) == ('2026-11-05', '2026-11-08')
         r = auth_client.post('/api/cot-new/exportar', json=[fid])
         libro = load_workbook(io.BytesIO(r.data))
@@ -60,6 +61,7 @@ def test_lista_y_exportar(app, auth_client):
         assert fila_excel['N.º cotización'] == 'CL-2026-11-999001' and fila_excel['Sub total + FEE'] == 2440.94
         assert fila_excel['Tipo gasto aprobación'] == 'Proveedor' and fila_excel['Falta WO / site'] == 'Sí'
         assert fila_excel['Proyecto'] == 'FLM Claro' and 'Fecha cotización' in fila_excel
+        assert fila_excel['Supervisor'] == datos['SUPERVISOR']
         assert 'Cliente' in fila_excel and 'Nombre de cliente' not in fila_excel
         assert 'Cotizador' in fila_excel and 'Cotizado por' not in fila_excel
         assert 'Pagado por' not in fila_excel and 'Fecha' not in fila_excel
@@ -117,6 +119,10 @@ def test_nueva_cotizacion_desde_cot_new(app, auth_client):
         'TIPO DE CONCEPTO': 'ALQUILER', 'SUBTIPO DE CONCEPTO': 'REPUESTOS',
     }})
     assert invalida.status_code == 400
+    solicitante_invalido = auth_client.post('/api/cot-new/agregar', json={'data': {
+        'SOLICITADO POR': 'no-existe-en-el-directorio',
+    }})
+    assert solicitante_invalido.status_code == 400
     r = auth_client.post('/api/cot-new/agregar', json={'key': '', 'numeracion_modo': 'automatico', 'data': {
         'CLIENTE': 'CLARO', 'MOTIVO': 'Prueba', 'ITEMS_JSON': json.dumps(items), 'SUB TOTAL + FEE': '348.71',
         'TIPO DE CONCEPTO': 'MATERIALES Y REPUESTOS', 'SUBTIPO DE CONCEPTO': 'MATERIALES',
@@ -129,6 +135,37 @@ def test_nueva_cotizacion_desde_cot_new(app, auth_client):
     finally:
         with app.app_context():
             NucleusData.query.filter_by(key_value=r.json['key']).delete(); db.session.commit()
+
+
+def test_solicitante_dataper_distinto_del_cotizador(app, auth_client):
+    with app.app_context():
+        pid = Proyecto.query.filter_by(nombre='Dataper').one().id
+        ficha = NucleusData(proyecto_id=pid, key_value='TEST-SOLICITANTE', data_json=json.dumps({
+            'TECNICO': 'SUPERVISORA DE PRUEBA', 'CARGO': 'SUPERVISOR', 'ESTADO': 'ACTIVO',
+        }))
+        db.session.add(ficha)
+        db.session.commit()
+        ficha_id = ficha.id
+    clave = None
+    try:
+        pagina = auth_client.get('/cot-new/')
+        assert b'SUPERVISORA DE PRUEBA' in pagina.data
+        r = auth_client.post('/api/cot-new/agregar', json={'data': {
+            'CLIENTE': 'CLARO', 'SOLICITADO POR': 'SUPERVISORA DE PRUEBA',
+            'COTIZADOR': 'Diego Rodriguez', 'COTIZADOR USUARIO': 'drodriguez',
+        }})
+        assert r.status_code == 200, r.json
+        clave = r.json['key']
+        fila = next(c for c in auth_client.get('/api/cot-new/lista').json['cotizaciones'] if c['key'] == clave)
+        assert fila['SOLICITADO POR'] == 'SUPERVISORA DE PRUEBA'
+        assert fila['COTIZADOR USUARIO'] == 'drodriguez'
+        assert fila['GESTOR'] != fila['SOLICITADO POR']
+    finally:
+        with app.app_context():
+            if clave:
+                NucleusData.query.filter_by(key_value=clave).delete()
+            NucleusData.query.filter_by(id=ficha_id).delete()
+            db.session.commit()
 
 
 def test_nuevo_registro_busca_sites_y_wo_del_proyecto(app, auth_client):

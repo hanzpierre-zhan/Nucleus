@@ -5,6 +5,8 @@ que ya existen se reutilizan desde /api/cotizacion/accion.
 """
 import io
 import json
+import re
+import unicodedata
 from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, abort, jsonify, render_template, request, send_file, session
@@ -222,6 +224,7 @@ def _filas():
                     familia=familia_cotizacion(datos) or str(datos.get('CLIENTE') or '').strip().upper(),
                     transito=transito.get(key),
                     depositos_cc=depositos.get(str(datos.get('N° COTIZACION') or key or '').strip().upper(), []))
+        fila['SUPERVISOR'] = supervisor_homologado(fila['SUPERVISOR'], fila['familia'])
         filas.append(fila)
     return modulo, filas
 
@@ -251,10 +254,12 @@ def fechas_ejecucion(datos):
 def pagina():
     modulo = _proyecto()
     from services.alcance_proyectos import contexto
+    from services.cotizacion_solicitantes import solicitantes
     alcance = contexto()
     rol = str(session.get('rol') or '').strip().lower()
     return render_template('cot_new.html', pestanas=PESTANAS, proyecto_id=modulo.id, tipos_concepto=list(CATALOGO),
                            subtipos_concepto=CATALOGO,
+                           solicitantes=solicitantes(), solicitante_actual=session.get('username') or '',
                            cotizadores=[{'nombre': n, 'usuario': u} for n, u in COTIZADORES],
                            nombres_cliente=NOMBRES_CLIENTE, supervisores=SUPERVISORES, supervisores_cliente=SUPERVISORES_CLIENTE,
                            proyectos_flm=PROYECTOS_FLM,
@@ -690,6 +695,27 @@ SUPERVISORES_CLIENTE = {
     'INTEGRATEL': ('Juan Carlos Espilco Canales', 'Victor Manuel Caro Ojeda', 'Gary William Arenas Bazan'),
     'CLARO': ('Gerardo Garcia Pasache', 'Jordan Rodrigo Huamani Lazo', 'Sebastian Ascayo Vianny Becquer', 'Jhorvin Lara Mendoza'),
 }
+
+
+def _palabras_supervisor(nombre):
+    plano = unicodedata.normalize('NFKD', str(nombre or '').casefold())
+    plano = ''.join(c for c in plano if not unicodedata.combining(c))
+    return tuple(re.findall(r'[a-z0-9]+', plano))
+
+
+def supervisor_homologado(valor, familia):
+    """Usa el catálogo de Cotizaciones para mostrar el mismo nombre en tabla y filtros."""
+    original = str(valor or '').strip()
+    palabras = _palabras_supervisor(original)
+    if original.upper() in SIN_DATO or ' '.join(palabras).removeprefix('flm ') in ('claro', 'entel', 'integratel', 'pext'):
+        return ''
+    candidatos = (*SUPERVISORES_CLIENTE.get(familia, ()), *SUPERVISORES)
+    coincidencias = [nombre for nombre in candidatos if _palabras_supervisor(nombre) == palabras]
+    if not coincidencias and len(palabras) >= 2:
+        coincidencias = [nombre for nombre in candidatos if set(palabras).issubset(_palabras_supervisor(nombre))]
+    return coincidencias[0] if len(coincidencias) == 1 else original
+
+
 # Contactos del cliente que se eligen al registrar la cotización, según el proyecto.
 NOMBRES_CLIENTE = {
     'ENTEL': ('George McCloun', 'Sergio Huaman', 'Even Junior Vivar'),

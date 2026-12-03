@@ -585,6 +585,13 @@
     });
     const lGasto = el('label', 'cc-pendiente-campo'); lGasto.append(el('span', null, 'Tipo de gasto'), gasto); der.append(lGasto);
     const concepto = camposConcepto(der);
+    const solicitante = el('select');
+    solicitante.add(new Option('Selecciona el solicitante', ''));
+    (CN_CFG.solicitantes || []).forEach(([valor, nombre]) => solicitante.add(new Option(nombre, valor)));
+    if ([...solicitante.options].some(opcion => opcion.value === CN_CFG.solicitante_actual)) {
+      solicitante.value = CN_CFG.solicitante_actual;
+    }
+    campo(der, 'Solicitante', solicitante);
     const cotizador = el('select'); cotizador.add(new Option('Selecciona el cotizador', ''));
     (CN_CFG.cotizadores || []).forEach(c => cotizador.add(new Option(c.nombre, c.nombre)));
     campo(der, 'Usuario cotizador', cotizador);
@@ -641,6 +648,7 @@
         if (!nombreCliente.value) throw Error('Elige el nombre del cliente.');
         if (!siteElegido) throw Error('Elige el site de la lista.');
         const clasificacion = concepto.datos();
+        if (!solicitante.value) throw Error('Elige el solicitante.');
         if (!cotizador.value) throw Error('Elige el usuario cotizador.');
         if (!justificacion.value.trim()) throw Error('Escribe la justificación de la solicitud.');
         const familia = proyecto.value.replace('FLM - ', '');
@@ -650,6 +658,7 @@
           'NOMBRE SITE': siteElegido.site, 'CODIGO SITE': siteElegido.codigo, DISTRITO: siteElegido.distrito, PROVINCIA: siteElegido.provincia,
           REGION: siteElegido.region, DEPARTAMENTO: siteElegido.region, 'NUMERO WO': wos.join(', '),
           'TIPO DE GASTO': tipoGasto, ...clasificacion, 'TIPO DE COTIZACION': clasificacion['TIPO DE CONCEPTO'],
+          'SOLICITADO POR': solicitante.value,
           COTIZADOR: cotizador.value, 'COTIZADOR USUARIO': (CN_CFG.cotizadores || []).find(c => c.nombre === cotizador.value)?.usuario || '',
           MOTIVO: justificacion.value.trim(), OBJETIVO: justificacion.value.trim(), 'ESTADO COTIZACION': 'Pdt. Cotización',
           ITEMS_JSON: '[]', 'SUB TOTAL + FEE': ''};
@@ -696,21 +705,13 @@
     const ht = el('h4', 'cc-ficha-titulo'); ht.append(icono('fa-pen-to-square'), el('span', null, 'Datos de la cotización')); textos.append(ht);
     const proyectoFlm = c['PROYECTO FLM'] || (c.familia ? 'FLM - ' + c.familia : '');
     const partes = v => String(v || '').split(/\s*[,;]\s*/).filter(Boolean);
-    // Supervisor: lista homologada; si el registro trae otro nombre parecido, se elige el homologado.
+    // La lista de cotizaciones ya entrega el nombre homologado.
     const supervisor = el('select'); supervisor.add(new Option('Selecciona el supervisor', ''));
     const lista = [...((CN_CFG.supervisores_cliente || {})[c.familia] || []), ...(CN_CFG.supervisores || [])];
     lista.forEach(n => supervisor.add(new Option(n, n)));
     const actual = String(c.SUPERVISOR || '').trim();
-    const palabras = nombre => plano(nombre).match(/[\p{L}\p{N}]+/gu) || [];
-    const anteriores = palabras(actual);
-    const coincidencias = anteriores.length >= 2 ? lista.filter(nombre => {
-      const completas = new Set(palabras(nombre));
-      return anteriores.every(palabra => completas.has(palabra));
-    }) : [];
-    const parecido = lista.find(n => plano(n) === plano(actual)) ||
-      (coincidencias.length === 1 ? coincidencias[0] : '');
-    if (actual && !parecido) supervisor.add(new Option(actual, actual));
-    supervisor.value = parecido || actual;
+    if (actual && !lista.includes(actual)) supervisor.add(new Option(actual, actual));
+    supervisor.value = actual;
     campo(textos, 'Supervisor', supervisor);
     const selWo = selectorChips({valores: partes(c['NUMERO WO']), placeholder: 'Agregar otro WO…', buscar: t => buscarWosDe(proyectoFlm, t), libre: 'No está en Nucleus: se agrega igual'});
     campo(textos, 'N.º WO', selWo);
