@@ -254,13 +254,14 @@ def test_tipo_gasto_en_aprobacion(auth_client,cotizacion,tipo,esperado):
     assert next(fila for fila in registros if fila['cotizacion']==key)['tipo_gasto']==esperado
 
 
-def test_tipo_gasto_aprobacion_invalido(auth_client,cotizacion):
+@pytest.mark.parametrize('tipo', ['', 'Otro'])
+def test_tipo_gasto_aprobacion_invalido(auth_client,cotizacion,tipo):
     pid,key=cotizacion
-    assert auth_client.post('/api/cotizacion/accion',json={'key':key,'accion':'conformar_aprobacion','tipo_gasto_aprobacion':'Otro'}).status_code==400
+    assert auth_client.post('/api/cotizacion/accion',json={'key':key,'accion':'conformar_aprobacion','tipo_gasto_aprobacion':tipo}).status_code==400
 
 
 @pytest.mark.parametrize('gasto', ['Gasto Cobra','Refacturable'])
-@pytest.mark.parametrize('pago', ['Caja chica','Proveedor',''])
+@pytest.mark.parametrize('pago', ['Caja chica','Proveedor'])
 def test_proveedor_depende_del_pago_aprobado(app, auth_client, cotizacion, gasto, pago):
     pid,key=cotizacion
     with app.app_context():

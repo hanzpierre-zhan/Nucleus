@@ -438,6 +438,31 @@
     if (!dialogo.open) dialogo.showModal();
     motivo.focus();
   }
+  function camposConcepto(contenedor, tipoInicial = '', subtipoInicial = '') {
+    const tipo = el('select'), subtipo = el('select');
+    tipo.add(new Option('Selecciona el tipo', ''));
+    (CN_CFG.tipos_concepto || []).forEach(t => tipo.add(new Option(t, t)));
+    tipo.value = tipoInicial;
+    const actualizar = valor => {
+      const opciones = CN_CFG.subtipos_concepto?.[tipo.value] || [];
+      subtipo.replaceChildren(new Option(tipo.value ? 'Selecciona el subtipo' : 'Elige primero el tipo', ''));
+      opciones.forEach(s => subtipo.add(new Option(s, s)));
+      subtipo.disabled = !opciones.length;
+      subtipo.value = opciones.includes(valor) ? valor : '';
+    };
+    tipo.addEventListener('change', () => actualizar(''));
+    actualizar(subtipoInicial);
+    campo(contenedor, 'Tipo', tipo);
+    campo(contenedor, 'Subtipo', subtipo);
+    return {
+      datos() {
+        if (!tipo.value || !subtipo.value) throw Error('Selecciona el tipo y el subtipo de concepto.');
+        return {'TIPO DE CONCEPTO': tipo.value, 'SUBTIPO DE CONCEPTO': subtipo.value};
+      },
+      cambio: () => tipo.value !== tipoInicial || subtipo.value !== subtipoInicial,
+    };
+  }
+
   // ── Nuevo registro (solicitud): proyecto FLM, site registrado, WO, tipo de gasto y de concepto ──
   const CN_CFG = JSON.parse(document.getElementById('cn-config')?.textContent || '{}');
   // Selector de varios valores (WO o site): chips y buscador en una sola caja, con lista desplegable.
@@ -559,9 +584,7 @@
       gasto.append(b);
     });
     const lGasto = el('label', 'cc-pendiente-campo'); lGasto.append(el('span', null, 'Tipo de gasto'), gasto); der.append(lGasto);
-    const concepto = el('select'); concepto.add(new Option('Selecciona el tipo de concepto', ''));
-    (CN_CFG.tipos_concepto || []).forEach(t => concepto.add(new Option(t, t)));
-    campo(der, 'Tipo de concepto', concepto);
+    const concepto = camposConcepto(der);
     const cotizador = el('select'); cotizador.add(new Option('Selecciona el cotizador', ''));
     (CN_CFG.cotizadores || []).forEach(c => cotizador.add(new Option(c.nombre, c.nombre)));
     campo(der, 'Usuario cotizador', cotizador);
@@ -617,7 +640,7 @@
         if (!proyecto.value) throw Error('Elige el proyecto.');
         if (!nombreCliente.value) throw Error('Elige el nombre del cliente.');
         if (!siteElegido) throw Error('Elige el site de la lista.');
-        if (!concepto.value) throw Error('Elige el tipo de concepto.');
+        const clasificacion = concepto.datos();
         if (!cotizador.value) throw Error('Elige el usuario cotizador.');
         if (!justificacion.value.trim()) throw Error('Escribe la justificación de la solicitud.');
         const familia = proyecto.value.replace('FLM - ', '');
@@ -626,7 +649,7 @@
           'NOMBRE CLIENTE': nombreCliente.value,
           'NOMBRE SITE': siteElegido.site, 'CODIGO SITE': siteElegido.codigo, DISTRITO: siteElegido.distrito, PROVINCIA: siteElegido.provincia,
           REGION: siteElegido.region, DEPARTAMENTO: siteElegido.region, 'NUMERO WO': wos.join(', '),
-          'TIPO DE GASTO': tipoGasto, 'TIPO DE CONCEPTO': concepto.value, 'TIPO DE COTIZACION': concepto.value,
+          'TIPO DE GASTO': tipoGasto, ...clasificacion, 'TIPO DE COTIZACION': clasificacion['TIPO DE CONCEPTO'],
           COTIZADOR: cotizador.value, 'COTIZADOR USUARIO': (CN_CFG.cotizadores || []).find(c => c.nombre === cotizador.value)?.usuario || '',
           MOTIVO: justificacion.value.trim(), OBJETIVO: justificacion.value.trim(), 'ESTADO COTIZACION': 'Pdt. Cotización',
           ITEMS_JSON: '[]', 'SUB TOTAL + FEE': ''};
@@ -667,7 +690,7 @@
   function editorCotizacion(c) {
     const izquierda = el('div', 'cc-validacion-izquierda');
     izquierda.append(ficha('fa-file-lines', 'Detalle', [['Fecha', fechaTexto(c.FECHA)], ['Cliente', CLIENTES[c.familia] || c.CLIENTE],
-      ['Nombre de cliente', c['NOMBRE CLIENTE']], ['Tipo de concepto', c['TIPO DE CONCEPTO'] || c['TIPO DE COTIZACION']],
+      ['Nombre de cliente', c['NOMBRE CLIENTE']], ['Tipo', c.concepto_tipo], ['Subtipo', c.concepto_subtipo],
       ['Tipo de gasto', c['TIPO DE GASTO']], ['Cotizador', nombreDe(c.COTIZADOR)], ['Solicitante', nombreDe(c['SOLICITADO POR'] || c.GESTOR)]]));
     const textos = el('form', 'cc-ficha cn-editor-textos'); textos.noValidate = true;
     const ht = el('h4', 'cc-ficha-titulo'); ht.append(icono('fa-pen-to-square'), el('span', null, 'Datos de la cotización')); textos.append(ht);
@@ -694,6 +717,7 @@
     const selSite = selectorChips({valores: c['NOMBRE SITE'] ? [c['NOMBRE SITE']] : [], placeholder: 'Agregar otro site…', mayusculas: false,
       buscar: t => buscarSitesDe(proyectoFlm, t)});
     campo(textos, 'Nombre del site', selSite);
+    const concepto = camposConcepto(textos, c.concepto_tipo, c.concepto_subtipo);
     const area = (v, filas) => Object.assign(el('textarea'), {value: v || '', rows: filas, maxLength: 300});
     const textoSolicitud = [...new Set([c.OBJETIVO, c.MOTIVO].map(v => String(v || '').trim()).filter(Boolean))].join('\n\n');
     const motivo = campo(textos, 'Motivo de la cotización', area(textoSolicitud, 2));
@@ -779,6 +803,7 @@
       const s = leidos.reduce((a, i) => a + num(i.valor_total), 0);
       const r = await fetch('/api/cot-new/guardar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key,
         data: {MOTIVO: motivo.value.trim(), OBJETIVO: motivo.value.trim(), SUPERVISOR: supervisor.value,
+          ...(concepto.cambio() ? concepto.datos() : {}),
           'NUMERO WO': selWo.valores().join(', '), 'NOMBRE SITE': selSite.valores().join(', '), ITEMS_JSON: JSON.stringify(leidos), 'SUB TOTAL + FEE': s.toFixed(2),
           'TIEMPO DE ENTREGA': cTiempo.value.trim(), 'LUGAR DE ENTREGA': cLugar.value.trim(), 'VALIDEZ DE LA OFERTA': cValidez.value.trim(), 'CONDICIONES GENERALES': cGenerales.value.trim()}})});
       const j = await r.json().catch(() => ({}));
@@ -1069,8 +1094,7 @@
     const correo = zonaArchivo('Correo de aprobación', 'Toca para adjuntar .msg, PDF o imagen', '.msg,.eml,.pdf,.jpg,.jpeg,.png,.webp');
     form.append(correo);
     // La fecha de aprobación no se escribe: se registra sola con la hora de Perú al aprobar.
-    // Interacción: dos botones (mismo diseño que Gasto Cobra / Refacturable).
-    const tipo = Object.assign(el('input'), {type: 'hidden', value: {Proveedor: 'Proveedor', 'Tránsito': 'Tránsito'}[atencion(c)] || 'Caja Chica'});
+    const tipo = Object.assign(el('input'), {type: 'hidden', value: ''});
     const segmento = el('div', 'cn-segmento');
     [['Caja Chica', 'Caja chica'], ['Proveedor', 'Proveedor'], ['Tránsito', 'Tránsito']].forEach(([v, t]) => {
       const b = el('button', v === tipo.value ? 'activo' : '', t); b.type = 'button';
@@ -1092,6 +1116,7 @@
     form.append(error);
     derecha.append(fichaItems(c), form);
     ventana('Aprobar · ' + (c['N° COTIZACION'] || c.key), izquierda, derecha, [['Aprobar', 'cn-verde', 'fa-check', conErrorEn(error, async () => {
+      if (!tipo.value) throw Error('Selecciona Caja Chica, Proveedor o Tránsito para aprobar.');
       if (!correo.input.files.length) throw Error('Adjunta el correo de aprobación del cliente.');
       if (tipo.value === 'Tránsito' && !(num(montoTransito.value) > 0)) throw Error('Escribe el monto a depositar para Tránsito.');
       const subido = await subir('/api/cotizacion/subir_correo', c.key, correo.input.files[0]);

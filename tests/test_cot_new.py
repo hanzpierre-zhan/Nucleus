@@ -99,8 +99,7 @@ def test_excel_descripciones_cuadran_con_la_cotizacion():
     cot = libro['Cotizaciones']
     cab = [c.value for c in cot[1]]
     columna = lambda titulo: [cot.cell(n, cab.index(titulo) + 1).value for n in range(2, cot.max_row + 1)]
-    # Nunca en blanco: sin interacción dice en qué está la cotización.
-    assert columna('Tipo gasto aprobación') == ['Caja Chica', 'Anulada', 'Por aprobar', 'Sin registrar']
+    assert columna('Tipo gasto aprobación') == [None, None, None, 'Sin registrar']
     assert columna('Proyecto') == [None, None, 'FLM Integratel', 'FLM PEXT']
     desc = libro['Descripciones']
     cab_desc = [c.value for c in desc[1]]
@@ -114,13 +113,19 @@ def test_excel_descripciones_cuadran_con_la_cotizacion():
 
 def test_nueva_cotizacion_desde_cot_new(app, auth_client):
     items = [{'tipo': 'REEMBOLSABLE', 'texto': 'Cable', 'cantidad': '10', 'valor_unitario': '33.21', 'valor_total': '348.71'}]
+    invalida = auth_client.post('/api/cot-new/agregar', json={'data': {
+        'TIPO DE CONCEPTO': 'ALQUILER', 'SUBTIPO DE CONCEPTO': 'REPUESTOS',
+    }})
+    assert invalida.status_code == 400
     r = auth_client.post('/api/cot-new/agregar', json={'key': '', 'numeracion_modo': 'automatico', 'data': {
         'CLIENTE': 'CLARO', 'MOTIVO': 'Prueba', 'ITEMS_JSON': json.dumps(items), 'SUB TOTAL + FEE': '348.71',
+        'TIPO DE CONCEPTO': 'MATERIALES Y REPUESTOS', 'SUBTIPO DE CONCEPTO': 'MATERIALES',
         'ESTADO COTIZACION': 'Pdt. Cotización'}})
     assert r.status_code == 200 and r.json['key'].startswith('CL-'), r.json
     try:
         fila = next(c for c in auth_client.get('/api/cot-new/lista').json['cotizaciones'] if c['key'] == r.json['key'])
         assert _sin_pendientes(fila['pestanas']) == ['registro'] and fila['monto'] == '348.71' and fila['GESTOR']
+        assert (fila['concepto_tipo'], fila['concepto_subtipo']) == ('MATERIALES Y REPUESTOS', 'MATERIALES')
     finally:
         with app.app_context():
             NucleusData.query.filter_by(key_value=r.json['key']).delete(); db.session.commit()

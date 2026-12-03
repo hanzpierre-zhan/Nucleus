@@ -1048,8 +1048,8 @@ def api_cotizacion_accion():
         tipo_gasto = str(data.get('tipo_gasto_aprobacion', row.get('TIPO GASTO APROBACION')) or '').strip()
         tipo_gasto = {'caja chica': 'Caja Chica', 'proveedor': 'Proveedor', 'transito': 'Tránsito',
                       'tránsito': 'Tránsito'}.get(tipo_gasto.casefold(), tipo_gasto)
-        if tipo_gasto and tipo_gasto not in ('Caja Chica', 'Proveedor', 'Tránsito'):
-            return jsonify({'error': 'El tipo de gasto debe ser Caja Chica, Proveedor o Tránsito.'}), 400
+        if tipo_gasto not in ('Caja Chica', 'Proveedor', 'Tránsito'):
+            return jsonify({'error': 'Selecciona Caja Chica, Proveedor o Tránsito para aprobar.'}), 400
         row['TIPO GASTO APROBACION'] = tipo_gasto
         row['ESTADO COTIZACION'] = ESTADO_SUSTENTO
         row['_PROVEEDOR_PARALELO'] = tipo_gasto == 'Proveedor'

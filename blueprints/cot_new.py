@@ -12,6 +12,7 @@ from flask import Blueprint, abort, jsonify, render_template, request, send_file
 from db import db
 from models import NucleusData, Proyecto
 from services import get_menu_proyectos, login_required
+from services.cotizacion_conceptos import CATALOGO, SUBTIPO, TIPO, clasificar
 from services.utilidades import puede_cotizaciones
 
 bp = Blueprint('cot_new', __name__)
@@ -108,6 +109,8 @@ def estado_pago(datos):
     if not aprobada(datos):
         return ''
     tipo = tipo_atencion(datos)
+    if not tipo:
+        return ''
     if tipo in ('Proveedor', 'Tránsito') and documentos_proveedor(datos):
         return 'Facturado Proveedor'
     if por_pagar(datos) or tipo == 'Proveedor':
@@ -209,6 +212,7 @@ def _filas():
         except (TypeError, ValueError):
             fila['items'] = []
         fila.pop('ITEMS_JSON', None)
+        fila['concepto_tipo'], fila['concepto_subtipo'] = clasificar(datos, fila['items'])
         pestanas = pestanas_de(datos)
         fila.update(estado_pago=estado_pago(datos), estado_operativo=estado_operativo(datos),
                     documentos_ok=documentos_proveedor(datos))
@@ -249,7 +253,8 @@ def pagina():
     from services.alcance_proyectos import contexto
     alcance = contexto()
     rol = str(session.get('rol') or '').strip().lower()
-    return render_template('cot_new.html', pestanas=PESTANAS, proyecto_id=modulo.id, tipos_concepto=TIPOS_CONCEPTO,
+    return render_template('cot_new.html', pestanas=PESTANAS, proyecto_id=modulo.id, tipos_concepto=list(CATALOGO),
+                           subtipos_concepto=CATALOGO,
                            cotizadores=[{'nombre': n, 'usuario': u} for n, u in COTIZADORES],
                            nombres_cliente=NOMBRES_CLIENTE, supervisores=SUPERVISORES, supervisores_cliente=SUPERVISORES_CLIENTE,
                            proyectos_flm=PROYECTOS_FLM,
@@ -310,7 +315,7 @@ def _fecha_excel(valor):
 BLOQUES_EXCEL = (
     ('Cotización', '173E76', ('N.º cotización', 'Fecha cotización', 'Proyecto', 'Cliente', 'Supervisor', 'Site',
                               'Número de Ticket', 'Descripción', 'Estado cotización', 'Solicitante', 'Cotizador',
-                              'Tipo de gasto', 'Fecha aprobación', 'Subtotal sin FEE', 'Sub total + FEE')),
+                              'Tipo de gasto', 'Tipo de concepto', 'Subtipo de concepto', 'Fecha aprobación', 'Subtotal sin FEE', 'Sub total + FEE')),
     ('Caja chica / Proveedor', '166534', ('Tipo gasto aprobación', 'Estado de pago', 'Fecha pago',
                                           'Monto pagado', 'Monto Tránsito', 'Provisión (20 %)', 'Depósitos Caja Chica',
                                           'Acumulado Caja Chica', 'Fecha facturas proveedor')),
@@ -319,18 +324,17 @@ BLOQUES_EXCEL = (
 COLUMNAS_FECHA = ('Fecha cotización', 'Fecha aprobación', 'Fecha pago', 'Fecha facturas proveedor', 'Inicio de ejecución', 'Fin de ejecución')
 # Proyecto como se nombra en el menú: FLM Claro, FLM Entel...
 PROYECTO_EXCEL = {'CLARO': 'FLM Claro', 'ENTEL': 'FLM Entel', 'INTEGRATEL': 'FLM Integratel', 'PEXT': 'FLM PEXT'}
-# Sin interacción todavía: el Excel dice por qué en vez de dejar la celda en blanco.
-SIN_INTERACCION = {'registro': 'Por cotizar', 'cliente': 'Por aprobar', 'cancelado': 'Anulada'}
-
-
 def proyecto_excel(fila):
     familia = str(fila.get('familia') or fila.get('CLIENTE') or '').strip().upper()
     return PROYECTO_EXCEL.get(familia) or ('FLM ' + familia.title() if familia else None)
 
 
 def interaccion_excel(fila):
-    """Caja Chica, Proveedor o Tránsito; si aún no tiene, en qué está (aprobada sin dato: 'Sin registrar')."""
-    return tipo_atencion(fila) or SIN_INTERACCION.get((fila.get('pestanas') or [pestana_de(fila)])[0], 'Sin registrar')
+    """El tipo se declara al aprobar. Señala los aprobados históricos sin dato."""
+    etapa = (fila.get('pestanas') or [pestana_de(fila)])[0]
+    if etapa in ('sustentar', 'atendido'):
+        return tipo_atencion(fila) or 'Sin registrar'
+    return None
 
 
 COLUMNAS_SOLES = ('Subtotal sin FEE', 'Sub total + FEE', 'Monto pagado', 'Monto Tránsito', 'Provisión (20 %)', 'Acumulado Caja Chica')
@@ -389,6 +393,7 @@ def armar_excel(filas, usuarios=None):
             if base is not None or any(str(item.get(k) or '').strip() for k in ('texto', 'descripcion', 'valor_total')):
                 bases.append(base)
         subtotal = sum(bases, Decimal('0.00')) if bases and all(v is not None for v in bases) else None
+        tipo, subtipo = clasificar(fila, fila.get('items'))
         datos = {
             'N.º cotización': fila.get('N° COTIZACION') or fila.get('key'), 'Fecha cotización': fila.get('FECHA'),
             'Proyecto': proyecto_excel(fila), 'Cliente': fila.get('NOMBRE CLIENTE'),
@@ -397,6 +402,7 @@ def armar_excel(filas, usuarios=None):
             'Solicitante': nombre(fila.get('SOLICITADO POR') or fila.get('GESTOR')),
             'Cotizador': nombre_cotizador(fila),
             'Tipo de gasto': fila.get('TIPO DE GASTO'), 'Fecha aprobación': fila.get('FECHA APROBACION'),
+            'Tipo de concepto': tipo, 'Subtipo de concepto': subtipo,
             'Subtotal sin FEE': subtotal, 'Sub total + FEE': dinero(fila.get('monto')),
             'Tipo gasto aprobación': interaccion_excel(fila), 'Estado de pago': PAGO_EXCEL.get(fila.get('estado_pago'), fila.get('estado_pago')),
             'Fecha pago': fila.get('FECHA PAGO'),
@@ -504,6 +510,10 @@ def _fijar_cotizaciones():
 def agregar():
     """Nueva cotización: mismo alta de Cotizaciones (numeración, GESTOR y validaciones)."""
     _fijar_cotizaciones()
+    campos = (request.get_json(silent=True) or {}).get('data') or {}
+    if isinstance(campos, dict) and (TIPO in campos or SUBTIPO in campos):
+        if campos.get(SUBTIPO) not in CATALOGO.get(str(campos.get(TIPO)), ()):
+            return jsonify(error='Selecciona un tipo y un subtipo de concepto válidos.'), 400
     from blueprints.rows import api_rows_add
     return api_rows_add()
 
@@ -529,9 +539,15 @@ def guardar():
     _fijar_cotizaciones()
     from blueprints.rows import api_rows_bulk_update
     datos = request.get_json(silent=True) or {}
+    campos = datos.get('data') or {}
+    if TIPO in campos or SUBTIPO in campos:
+        if campos.get(SUBTIPO) not in CATALOGO.get(str(campos.get(TIPO)), ()):
+            return jsonify(error='Selecciona un tipo y un subtipo de concepto válidos.'), 400
+        campos['TIPO DE COTIZACION'] = campos[TIPO]
     permitidos = ('MOTIVO', 'OBJETIVO', 'SUPERVISOR', 'NUMERO WO', 'NOMBRE SITE', 'ITEMS_JSON', 'SUB TOTAL + FEE',
-                  'TIEMPO DE ENTREGA', 'LUGAR DE ENTREGA', 'VALIDEZ DE LA OFERTA', 'CONDICIONES GENERALES')
-    return api_rows_bulk_update({'key': datos.get('key'), 'data': {k: v for k, v in (datos.get('data') or {}).items() if k in permitidos}})
+                  'TIEMPO DE ENTREGA', 'LUGAR DE ENTREGA', 'VALIDEZ DE LA OFERTA', 'CONDICIONES GENERALES',
+                  TIPO, SUBTIPO, 'TIPO DE COTIZACION')
+    return api_rows_bulk_update({'key': datos.get('key'), 'data': {k: v for k, v in campos.items() if k in permitidos}})
 
 
 def _fila_cotizacion(key):
@@ -681,8 +697,6 @@ NOMBRES_CLIENTE = {
     'INTEGRATEL': ('Daivis Mendoza',),
     'CLARO': ('Percy Rodriguez', 'Carlos Ocana', 'Giancarlo Saldarriaga', 'Giancarlo Costa', 'Ernesto Rojas'),
 }
-TIPOS_CONCEPTO = ('Servicio', 'Alquiler', 'Acarreo', 'Compras y suministros', 'Desplazamiento fuera de zona',
-                  'Transporte fluvial', 'Custodio y resguardo', 'Personal y mano de obra')
 
 
 def _site(datos):

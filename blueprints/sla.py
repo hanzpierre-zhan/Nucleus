@@ -27,8 +27,11 @@ Integratel (coincide con su "Sla Status" en el 99 % de los CM):
 import json
 import re
 
-from flask import Blueprint, abort, jsonify, render_template, session
+from flask import Blueprint, abort, current_app, jsonify, render_template, session
+from sqlalchemy import case, cast, func, literal, or_
+from sqlalchemy.dialects.postgresql import JSONB
 
+from db import db
 from models import NucleusData, Proyecto
 from services import get_menu_proyectos, login_required
 
@@ -196,7 +199,66 @@ def _pausa_claro(inicio, limite, objetivo):
     return round(max(0.0, (fin - ini).total_seconds() / 60 - objetivo), 1)
 
 
-def casos(proyecto):
+_NOMBRES_CLARO = ('Create Operator ID', 'Create Operator', 'Assign To FME', 'Assign To FME Full Name')
+_CAMPOS_ALERTAS = {
+    'FLM - CLARO': (*_NOMBRES_CLARO, 'Task Status', 'Task Type', 'Ticket Id', 'Site Name', 'Dispatch Time',
+                    'Arrive Time', 'Schedule Operator', 'SLA Hour', 'Require Finish Time', 'Task Category'),
+    'FLM - ENTEL': ('Ticket Status', 'Estado de la tarea (WO State)', 'Fault Level(create)', 'Fault Level',
+                    'dispatch_time', 'Fecha de creación (WO Creation date)', 'Total SLA Pause Duration', 'Task Type',
+                    'Ticket ID', 'Número de WO', 'Site Name(create)', 'Nombre de Site', 'assign_to_fme',
+                    'Nombre de personal FLM asignado', 'TECNICO ASIGNADO', 'Task Category(create)', 'Category'),
+    'FLM - INTEGRATEL': ('Task Status', 'Task Type', 'Task Id', 'Site Id Name', 'Site Id', 'Dispatch Time',
+                         'First Complete Time', 'Require Finish Time', 'Sla', 'Assign To Fme',
+                         'Assign To Fme Full Name', 'Task Category',
+                         *(f'{n} {tipo} Time' for n in PAUSAS_INTEGRATEL for tipo in ('Pause', 'Resume'))),
+}
+
+
+def _filas_alertas(proyecto):
+    """Trae campos de SLA abiertos y los nombres históricos que usa Claro."""
+    crudo = NucleusData.data_json
+    if db.session.get_bind().dialect.name == 'postgresql':
+        version = db.session.connection().dialect.server_version_info
+        if version < (16,):
+            return NucleusData.query.filter_by(proyecto_id=proyecto.id).with_entities(NucleusData.key_value, crudo)
+        documento = cast(case((func.pg_input_is_valid(crudo, 'jsonb'), crudo), else_='{}'), JSONB)
+        campo = lambda clave: documento[clave].astext
+        objeto = func.jsonb_build_object
+    else:
+        documento = case((func.json_valid(crudo) == 1, crudo), else_='{}')
+        campo = lambda clave: func.json_extract(documento, f'$."{clave}"')
+        objeto = func.json_object
+
+    def limpio(clave):
+        return func.trim(func.coalesce(campo(clave), ''), ' \t\n\r\v\f')
+
+    estado = limpio('Task Status')
+    nombre = proyecto.nombre
+    if nombre == 'FLM - ENTEL':
+        estado = func.coalesce(func.nullif(limpio('Ticket Status'), ''), limpio('Estado de la tarea (WO State)'))
+        cerrado = or_(func.lower(estado).contains('complet'), func.lower(estado).contains('close'))
+    else:
+        cerrado = func.lower(estado).in_(('completed', 'closed'))
+        if nombre == 'FLM - INTEGRATEL':
+            cerrado = or_(cerrado, limpio('First Complete Time') != '')
+    descartado = or_(cerrado, func.lower(estado).contains('cancel'))
+    campos = _CAMPOS_ALERTAS[nombre]
+
+    def proyeccion(claves):
+        return objeto(*(parte for clave in claves for parte in (literal(clave), campo(clave))))
+
+    consulta = NucleusData.query.filter_by(proyecto_id=proyecto.id)
+    if nombre == 'FLM - CLARO':
+        # Los tickets históricos pueden ser la única fuente del nombre de un técnico activo.
+        datos = case((descartado, proyeccion(_NOMBRES_CLARO)), else_=proyeccion(campos))
+        clave = case((descartado, None), else_=NucleusData.key_value)
+    else:
+        consulta = consulta.filter(~descartado)
+        datos, clave = proyeccion(campos), NucleusData.key_value
+    return consulta.with_entities(clave, datos)
+
+
+def casos(proyecto, ahora=None, solo_alertas=False):
     """Casos del proyecto con lo necesario para el SLA (sin cancelados)."""
     filas = (NucleusData.query.filter_by(proyecto_id=proyecto.id)
              .with_entities(NucleusData.key_value, NucleusData.data_json))
@@ -204,10 +266,16 @@ def casos(proyecto):
     es_entel = proyecto.nombre == 'FLM - ENTEL'
     es_integratel = proyecto.nombre == 'FLM - INTEGRATEL'
     from datetime import datetime, timedelta
-    ahora = datetime.utcnow() - timedelta(hours=5)  # hora de Perú, como vienen las fechas
+    ahora = ahora or (datetime.utcnow() - timedelta(hours=5))  # hora de Perú, como vienen las fechas
+    if solo_alertas:
+        filas = _filas_alertas(proyecto)
+    cantidad, bytes_datos = 0, 0
     for clave, crudo in filas:
+        if solo_alertas:
+            cantidad += 1
+            bytes_datos += len((crudo if isinstance(crudo, str) else json.dumps(crudo, ensure_ascii=False)).encode('utf-8'))
         try:
-            d = json.loads(crudo or '{}')
+            d = crudo if isinstance(crudo, dict) else json.loads(crudo or '{}')
         except ValueError:
             continue
         if es_entel or es_integratel:
@@ -221,6 +289,8 @@ def casos(proyecto):
             codigo, nombre = str(codigo or '').strip(), str(nombre or '').strip()
             if re.fullmatch(r'[A-Z]\d{5,}', codigo) and nombre and not re.fullmatch(r'[A-Z]\d{5,}', nombre):
                 nombres.setdefault(codigo, nombre.title())
+        if solo_alertas and clave is None:
+            continue
         if 'cancel' in str(d.get('Task Status') or '').lower():
             continue
         tipo = _tipo(d, clave)
@@ -247,6 +317,8 @@ def casos(proyecto):
         })
     for c in salida:
         c['tecnico_nombre'] = c.get('tecnico_nombre') or nombres.get(c['tecnico'], '')
+    if solo_alertas:
+        current_app.logger.info('SLA alertas: proyecto=%s filas=%d bytes_json=%d', proyecto.nombre, cantidad, bytes_datos)
     return salida
 
 
@@ -295,7 +367,7 @@ def por_vencer(modulo, ahora=None):
     from datetime import datetime, timedelta
     ahora = ahora or (datetime.utcnow() - timedelta(hours=5))  # hora de Perú, como vienen las fechas
     salida = []
-    for c in casos(modulo):
+    for c in casos(modulo, ahora=ahora, solo_alertas=True):
         if c['cerrado'] or not c['objetivo'] or not c['inicio']:
             continue
         try:

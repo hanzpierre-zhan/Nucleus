@@ -47,16 +47,24 @@ def test_alertas_por_vencer(app, auth_client):
     with app.app_context():
         pid = Proyecto.query.filter_by(nombre='FLM - CLARO').one().id
         filas = [NucleusData(proyecto_id=pid, key_value=k, data_json=json.dumps(d)) for k, d in (
-            ('CM-AL-1', {'Ticket Id': 'CM-AL-1', 'Task Type': 'CM', 'Dispatch Time': inicio(200), 'SLA Hour': '240'}),   # quedan 40 min
+            ('CM-AL-1', {'Ticket Id': 'CM-AL-1', 'Task Type': 'CM', 'Dispatch Time': inicio(200), 'SLA Hour': '240',
+                         'Assign To FME': 'E9876543', 'Detalle innecesario': 'x' * 15000}),
+            ('CM-AL-CERRADO', {'Task Status': 'completed', 'Create Operator ID': 'E9876543', 'Create Operator': 'ANA PEREZ',
+                               'Dispatch Time': inicio(200), 'SLA Hour': '240'}),
             ('CM-AL-2', {'Ticket Id': 'CM-AL-2', 'Task Type': 'CM', 'Dispatch Time': inicio(30), 'SLA Hour': '240'}),    # en plazo
             ('CM-AL-3', {'Ticket Id': 'CM-AL-3', 'Task Type': 'CM', 'Dispatch Time': inicio(300), 'SLA Hour': '240'}))]  # vencido
         db.session.add_all(filas); db.session.commit()
         ids = [f.id for f in filas]
     sla._CACHE_ALERTAS.clear()
     try:
+        with app.app_context():
+            proyecto = db.session.get(Proyecto, pid)
+            proyeccion = dict(sla._filas_alertas(proyecto))
+            assert 'Detalle innecesario' not in json.loads(proyeccion['CM-AL-1'])
         alertas = {a['ticket']: a for a in auth_client.get('/api/sla/alertas').json['alertas']}
         assert 'CM-AL-1' in alertas and 38 <= alertas['CM-AL-1']['resto'] <= 41 and alertas['CM-AL-1']['proyecto'] == 'Claro'
         assert 'CM-AL-2' not in alertas and 'CM-AL-3' not in alertas
+        assert 'CM-AL-CERRADO' not in alertas and alertas['CM-AL-1']['tecnico_nombre'] == 'Ana Perez'
     finally:
         sla._CACHE_ALERTAS.clear()
         with app.app_context():
