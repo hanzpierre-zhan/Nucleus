@@ -53,6 +53,9 @@ def test_aviso_movil_y_flotante_web(app, auth_client, servidor, monkeypatch):
                 else:
                     flotante = pagina.locator('.aviso-nucleus-flotante')
                     pw.expect(flotante).to_be_visible()
+                    pw.expect(flotante).to_have_css('bottom', '18px')
+                    pw.expect(flotante).to_have_css('width', '424px')
+                    pw.expect(pagina.locator('script[src*="sla-alertas.js"]')).to_have_count(0)
                     flotante.get_by_role('button', name='Cerrar aviso').click()
                     pw.expect(flotante).to_be_hidden()
                     pw.expect(pagina.locator('#aviso-inicio')).to_be_visible()

@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Avisos · Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/avisos.css', v=1) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/avisos.css', v=2) }}">
 <section class="aviso-config">
   <h1>Avisos</h1>
   {% if request.args.get('guardado') %}<p role="status">Aviso guardado.</p>{% endif %}
