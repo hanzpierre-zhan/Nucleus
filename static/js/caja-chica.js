@@ -287,6 +287,7 @@
     dni.focus();
   }
   function accionesRapidas(sol) {
+    if (sol.historico_entel) return botonRapido(sol, 'Ver histórico', 'cc-ver', 'fa-eye', () => verDetalle(sol));
     const caja = el('span', 'cc-acciones-rapidas');
     if (soloPendientes && puedeGestionar && tienePendientes(sol)) {
       caja.append(botonRapido(sol, 'Completar CM / Site', 'cc-ok', 'fa-pen', () => completarDatos(sol)));
@@ -1390,7 +1391,17 @@
       b.lastChild.textContent = solicitudes.filter(s => !b.dataset.valor || s.proyecto === b.dataset.valor).length;
     });
   }
-  const delProyecto = () => solicitudes.filter(s => !selectorProyecto.value || s.proyecto === selectorProyecto.value);
+  const botonHistoricos = $('cc-ocultar-historicos');
+  const botonLote = $('cc-solo-lote-entel');
+  const activo = boton => boton.getAttribute('aria-pressed') === 'true';
+  const delProyecto = () => solicitudes.filter(s => (!selectorProyecto.value || s.proyecto === selectorProyecto.value)
+    && (!activo(botonHistoricos) || !s.historico_entel)
+    && (!activo(botonLote) || s.lote_entel_2026));
+  for (const boton of [botonHistoricos, botonLote]) boton.addEventListener('click', () => {
+    boton.setAttribute('aria-pressed', String(!activo(boton)));
+    seleccionadas.clear();
+    pintar();
+  });
   const COLUMNAS = {
     codigo:   {titulo: 'Código depósito', ancho: 'minmax(145px, 1fr)', texto: s => s.codigo, celda: s => {
       const enlace = el('a', 'cc-codigo-link', s.codigo);
@@ -1639,8 +1650,8 @@
     const texto = plano($('cc-buscar').value.trim());
     return !texto || plano([s.codigo, s.tecnico, s.documento, s.proyecto, s.formulario?.site, s.formulario?.wo].join(' ')).includes(texto);
   };
-  function filtrar(excepto) {
-    return delProyecto().filter(s => s.etapas.includes(tab) && (!soloPendientes || tienePendientes(s))
+  function filtrar(excepto, todasEtapas = false) {
+    return delProyecto().filter(s => (todasEtapas || activo(botonLote) || s.etapas.includes(tab)) && (!soloPendientes || tienePendientes(s))
       && coincideBusqueda(s)
       && Object.entries(filtros).every(([id, vals]) => id === excepto || vals.includes(COLUMNAS[id].texto(s)))
       && Object.entries(busquedas).every(([id, t]) => plano(COLUMNAS[id].texto(s)).includes(plano(t.trim()))));
@@ -1687,6 +1698,9 @@
     opcionSeleccion.disabled = !seleccionadas.size;
     $('cc-exportar-seleccion').textContent = seleccionadas.size ? seleccionadas.size + (seleccionadas.size === 1 ? ' solicitud marcada' : ' solicitudes marcadas') : 'Marca solicitudes con la casilla';
     $('cc-exportar-pestana').textContent = NOMBRE_TAB[tab] + ' · ' + visibles + (visibles === 1 ? ' solicitud' : ' solicitudes');
+    const opcionLote = menuExportar.querySelector('[data-alcance="lote-entel"]');
+    opcionLote.hidden = !solicitudes.some(s => s.lote_entel_2026);
+    opcionLote.disabled = !filtrar(undefined, true).some(s => s.lote_entel_2026 && s.estado !== 'ANULADO');
     const todas = delProyecto().length;
     $('cc-exportar-todo').textContent = 'Todas las pestañas' + (selectorProyecto.value ? ' · ' + selectorProyecto.value : '') + ' · ' + todas + (todas === 1 ? ' solicitud' : ' solicitudes');
     menuExportar.hidden = false; excel.setAttribute('aria-expanded', 'true');
@@ -1697,6 +1711,7 @@
   menuExportar.querySelectorAll('.cc-exportar-opcion').forEach(opcion => opcion.addEventListener('click', () => {
     const alcance = opcion.dataset.alcance, todo = alcance === 'todo';
     cerrarExportar();
+    if (alcance === 'lote-entel') return exportar(filtrar(undefined, true).filter(s => s.lote_entel_2026 && s.estado !== 'ANULADO').map(s => s.id), 'Caja-Chica-lote-Entel.xlsx');
     if (alcance === 'seleccion') return exportar([...seleccionadas], 'Caja-Chica-seleccionadas.xlsx');
     exportar(todo ? delProyecto().map(s => s.id) : base().map(s => s.id),
       todo ? 'Caja-Chica-historial.xlsx' : 'Caja-Chica-' + NOMBRE_TAB[tab].replace(/\s+/g, '-') + '.xlsx');
@@ -1736,6 +1751,8 @@
     }
   }
   function pintar() {
+    botonHistoricos.hidden = !solicitudes.some(s => s.historico_entel);
+    botonLote.hidden = !solicitudes.some(s => s.lote_entel_2026);
     pintarProyecto();
     document.querySelectorAll('.cc-tab').forEach(b => { b.classList.toggle('activa', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
     // Con el buscador lleno, cada pestaña cuenta solo lo que coincide: así se ve dónde está el registro.
@@ -1827,6 +1844,7 @@
       return;
     }
     if (opcion.dataset.accion === 'limpiar') {
+      for (const boton of [botonHistoricos, botonLote]) boton.setAttribute('aria-pressed', 'false');
       filtros = {}; busquedas = {}; orden = null; soloPendientes = false; $('cc-buscar').value = ''; selectorProyecto.value = ''; $('cc-filtro').hidden = true;
     } else if (opcion.dataset.accion === 'restablecer') {
       columnas = Object.keys(COLUMNAS); anchos = {}; guardar();

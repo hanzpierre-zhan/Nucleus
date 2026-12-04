@@ -629,6 +629,8 @@ def gestion_accion(sid, accion):
     sol = db.session.get(CajaChicaSolicitud, sid)
     if not sol or sol.estado == 'ELIMINADO' or not _en_alcance(sol, alcance):
         abort(404)
+    if cc.es_historico_entel(sol):
+        return _error('El histórico importado es de solo lectura.')
     datos = request.form if request.files else (request.get_json(silent=True) or {})
     usuario = audit_user() or 'Desconocido'
     try:
@@ -702,7 +704,8 @@ def gestion_eliminar():
             or any(type(i) is not int or not 0 < i <= 2147483647 for i in ids)):
         return _error('Selecciona solicitudes válidas para eliminar.')
     filas = (CajaChicaSolicitud.query.filter(CajaChicaSolicitud.id.in_(ids),
-                                           CajaChicaSolicitud.estado != 'ELIMINADO')
+                                           CajaChicaSolicitud.estado != 'ELIMINADO',
+                                           ~CajaChicaSolicitud.codigo.like('COB-H-%'))
              .order_by(CajaChicaSolicitud.id).with_for_update().all())
     if len(filas) != len(set(ids)):
         abort(404)
