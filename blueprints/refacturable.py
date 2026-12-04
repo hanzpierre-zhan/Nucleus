@@ -382,7 +382,7 @@ def _control_registros():
     casos = []
     for r in base:
         datos = crudos.get(r['id']) or {}
-        familia = familia_cot(datos) or str(datos.get('CLIENTE') or '').strip().upper()
+        familia = familia_cot(datos) or str(datos.get('CLIENTE') or r.get('nombre_proyecto') or '').strip().upper()
         casos.append({'id': r['id'], 'familia': familia, 'tickets': _tickets(datos)})
     oficinas = _fm_offices(casos)
 
@@ -390,7 +390,7 @@ def _control_registros():
     for r in base:
         datos = crudos.get(r['id']) or {}
         detalle = detalles.get(r['id'])
-        familia = familia_cot(datos) or str(datos.get('CLIENTE') or '').strip().upper()
+        familia = familia_cot(datos) or str(datos.get('CLIENTE') or r.get('nombre_proyecto') or '').strip().upper()
         tickets = _tickets(datos)
         ticket = str(datos.get('NUMERO WO') or '').strip() if tickets else ''
         proyecto_flm = _PROYECTO_POR_FAMILIA.get(familia)
@@ -402,16 +402,14 @@ def _control_registros():
         total = _monto(r.get('monto'))
         faltante = sub_total - costo if sub_total is not None and costo is not None else None
         fee = total - sub_total if total is not None and sub_total is not None else None
-        facturas = r.get('facturas_proveedor') or []
-        if r.get('factura_proveedor'):
-            facturas = [r['factura_proveedor']] + list(facturas)
+        facturas = set(filter(None, [r.get('factura_proveedor'), *(r.get('facturas_proveedor') or [])]))
         filas.append({
             'id': r['id'],
             'expense': r.get('numero_expense') or '',
             'anexo': r.get('codigo_ajb_ejb') or '',
             'po': r.get('numero_po') or '',
             'cooperador': 'COBRA',
-            'gestor_hw': str(datos.get('NOMBRE CLIENTE') or datos.get('SUPERVISOR') or '').strip(),
+            'gestor_hw': str(datos.get('NOMBRE CLIENTE') or '').strip(),
             'site_id': _site_id(datos),
             'site': str(datos.get('NOMBRE SITE') or r.get('site') or '').strip(),
             'fm_office': oficina,
@@ -421,7 +419,7 @@ def _control_registros():
             'descripcion': str(datos.get('MOTIVO') or datos.get('OBJETIVO') or r.get('objetivo') or '').strip(),
             'fecha_ejecucion': str(r.get('fecha_fin') or r.get('fecha_inicio') or '').strip(),
             'periodo': _periodo(r.get('fecha_fin') or r.get('fecha_inicio')),
-            'condicion': 'Factura',
+            'condicion': str(datos.get('TIPO DE GASTO') or r.get('tipo_gasto') or '').strip(),
             'lpus': '',
             'facturas_asociadas': len(facturas),
             'costo_facturas': _importe(costo),
@@ -436,7 +434,7 @@ def _control_registros():
             'correo_reporte': 1 if str(datos.get('_SUSTENTO_APROBADO') or '').strip() == '1' else 0,
             'documentacion': round((r.get('avance') or 0) / 100, 2),
             'status': r.get('estado_liquidacion') or 'Pendiente',
-            'cliente': str(datos.get('CLIENTE') or familia or '').strip(),
+            'cliente': proyecto_flm or str(datos.get('CLIENTE') or familia or '').strip(),
             'repositorio': r.get('correlativo') or '',
             'mes': r.get('mes_cierre') or '',
             'ultimo_cambio_por': (detalle.actualizado_por if detalle else '') or '',
@@ -445,11 +443,12 @@ def _control_registros():
             'fecha_creacion': str(datos.get('FECHA') or '').replace('T', ' ')[:16],
             'ticket': ticket,
             'presupuesto': str(datos.get('N° COTIZACION') or r.get('cotizacion') or '').strip(),
-            'correo_asunto': str(datos.get('NOMBRE CORREO CLIENTE') or '').strip(),
+            'correo_asunto': r.get('nombre_correo') or '',
             'documentador': '',
             'observaciones': r.get('observacion') or '',
-            'estado_correo': str(datos.get('ESTADO COTIZACION') or '').strip(),
-            'proveedor': cot_new.tipo_atencion(datos),
+            'estado_correo': 'Validación cliente' if r.get('correo_cliente') else 'Pendiente',
+            'tipo_atencion': cot_new.tipo_atencion(datos),
+            'numero_factura': datos.get('NUMERO FACTURA PROVEEDOR') or '',
         })
     return filas
 
@@ -1034,7 +1033,7 @@ def v2_cotizaciones():
         avance = round(100 * aplicables.count('Completo') / len(aplicables)) if aplicables else 100
         filas.append({
             'id': r['id'], 'correlativo': r['correlativo'], 'cotizacion': r['cotizacion'],
-            'cliente': familia_cot(datos) or str(datos.get('CLIENTE') or '').strip().upper(),
+            'cliente': familia_cot(datos) or str(datos.get('CLIENTE') or r.get('nombre_proyecto') or '').strip().upper(),
             'site': datos.get('NOMBRE SITE') or '', 'wo': datos.get('NUMERO WO') or '',
             'objetivo': datos.get('OBJETIVO') or datos.get('MOTIVO') or '', 'supervisor': datos.get('SUPERVISOR') or '',
             'pestana': nombres.get(pestanas[0], pestanas[0]), 'pestana_clave': pestanas[0],
