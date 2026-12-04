@@ -412,7 +412,12 @@
       const saldoParaAmpliar = Number(item.saldo_para_ampliar);
       if (saldoParaAmpliar > 0) {
         const ampliar = el('details', 'cc-ampliar-rendicion');
-        ampliar.append(el('summary', null, 'Agregar rendición · ' + dinero(saldoParaAmpliar)));
+        const boton = el('summary', 'cc-ampliar-boton');
+        const icono = el('span', 'cc-ampliar-icono');
+        icono.setAttribute('aria-hidden', 'true');
+        boton.append(icono, el('span', null, 'Agregar rendición'),
+          el('span', 'cc-ampliar-monto', dinero(saldoParaAmpliar)));
+        ampliar.append(boton);
         ampliar.addEventListener('toggle', () => {
           if (ampliar.open && !ampliar.querySelector('form')) {
             ampliar.append(formRendir(sol, {...item, monto: item.saldo_para_ampliar}));

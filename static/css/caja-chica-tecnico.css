@@ -114,6 +114,26 @@ a.back{text-decoration:none;display:inline-block}
 .shell .cc-marcado-devolver label.cc-check-devolver { color: #f59e0b; }
 .cc-marcado-devolver { border-color: color-mix(in srgb, #f08a1c 55%, var(--line)) !important; }
 .shell button.cc-btn-devolver { margin-top: 12px; background: #c2410c; }
+/* Acción para seguir rindiendo el saldo de un ítem aprobado. */
+.cc-ampliar-rendicion { margin-top: 12px; }
+.cc-ampliar-boton {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  min-height: 48px; box-sizing: border-box; padding: 10px 14px;
+  border-radius: 12px; background: #174ea6; color: #fff;
+  font-size: 15px; font-weight: 700; cursor: pointer; list-style: none;
+}
+.cc-ampliar-boton::-webkit-details-marker { display: none; }
+.cc-ampliar-boton:hover { background: #123d82; }
+.cc-ampliar-boton:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
+.cc-ampliar-icono {
+  display: grid; place-items: center; flex: 0 0 24px; height: 24px;
+  border-radius: 50%; background: rgba(255, 255, 255, .18); font-size: 18px; line-height: 1;
+}
+.cc-ampliar-icono::before { content: '+'; }
+.cc-ampliar-rendicion[open] .cc-ampliar-icono::before { content: '−'; }
+.cc-ampliar-rendicion[open] .cc-ampliar-boton { margin-bottom: 12px; }
+.cc-ampliar-monto { margin-inline-start: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
 .cc-item-saldo { display: flex; align-items: center; gap: 10px; margin: 8px 0 0; font-size: 13px; font-weight: 600; color: #f59e0b; }
 .cc-deshacer { margin-left: auto; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font-size: 12.5px; font-weight: 600; }
 .cc-calculo .detalle dt, .cc-calculo .detalle dd { color: #d97706; font-weight: 600; }
