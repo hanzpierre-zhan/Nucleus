@@ -180,3 +180,36 @@ html body:not(#pl) .dashboard-switch-bar .dash-switch-item.is-active i { opacity
 /* Caja Chica: en Acciones, botones y tiempo en una sola fila. */
 html body:not(#pl) .cc-tabla .cc-acciones-rapidas.cc-col-acciones { flex-wrap: nowrap; gap: 6px; justify-content: flex-start; }
 html body:not(#pl) .cc-tabla .cc-acciones-rapidas.cc-col-acciones > .cc-sla { margin-left: 2px; }
+
+/* Estados interactivos compartidos por los controles de Nucleus. */
+:root { --pl-seleccion: #174784; --pl-pulsacion: #1f5da9; --pl-foco: #2563eb; }
+body.dark-mode { --pl-seleccion: #2556a0; --pl-pulsacion: #2965b7; --pl-foco: #93c5fd; }
+
+html body:not(#pl) :is(button, a[role="button"], [role="tab"], [role="switch"]):not(:disabled):not([aria-disabled="true"]):active {
+  filter: brightness(.86);
+  box-shadow: inset 0 0 0 2px var(--pl-foco) !important;
+}
+html body:not(#pl) :is(button, a[role="button"], [role="tab"], [role="switch"]):focus-visible {
+  outline: 2px solid var(--pl-foco) !important;
+  outline-offset: 2px;
+}
+
+html body:not(#pl) :is(button[aria-pressed="true"], [role="tab"][aria-selected="true"], button[role="option"][aria-selected="true"]):not(:disabled):not([aria-disabled="true"]),
+html body:not(#pl) .cc-barra > .cc-tabs .cc-tab:is(.activa, [aria-selected="true"], [aria-current="page"]) {
+  background: var(--pl-seleccion) !important;
+  border-color: var(--pl-seleccion) !important;
+  color: #fff !important;
+}
+html body:not(#pl) :is(button[aria-pressed="true"], [role="tab"][aria-selected="true"], button[role="option"][aria-selected="true"]):not(:disabled):not([aria-disabled="true"]):is(:hover, :active),
+html body:not(#pl) .cc-barra > .cc-tabs .cc-tab:is(.activa, [aria-selected="true"], [aria-current="page"]):is(:hover, :active) {
+  background: var(--pl-pulsacion) !important;
+  border-color: var(--pl-pulsacion) !important;
+}
+html body:not(#pl) :is(button[aria-pressed="true"], [role="tab"][aria-selected="true"], button[role="option"][aria-selected="true"]) :is(i, svg, .cc-plata.cc-plata-cero),
+html body:not(#pl) .cc-barra > .cc-tabs .cc-tab:is(.activa, [aria-selected="true"], [aria-current="page"]) :is(i, .cc-plata) {
+  color: inherit !important;
+}
+html body:not(#pl) .cc-barra > .cc-tabs .cc-tab:is(.activa, [aria-selected="true"], [aria-current="page"]) .cc-cuenta {
+  background: rgb(255 255 255 / .2) !important;
+  color: #fff !important;
+}
