@@ -44,11 +44,29 @@
   }
 
   async function api(ruta, opciones = {}, prefijo = base) {
-    const r = await fetch(prefijo + ruta, {credentials: 'same-origin', ...opciones, headers: {'X-CSRF-Token': $('csrf').value, ...(opciones.headers || {})}});
-    let j; try { j = await r.json(); } catch { throw Error('No se pudo leer la respuesta. Revisa tu conexión.'); }
-    if (r.status === 401 || (r.status === 403 && j.codigo === 'CAMBIAR_CLAVE')) { location.href = '/mobile/'; throw Error(j.error); }
+    const escritura = (opciones.method || 'GET') !== 'GET';
+    const verificar = escritura ? ' Revisa el estado del depósito antes de reenviar.' : '';
+    let r;
+    try {
+      r = await fetch(prefijo + ruta, {credentials: 'same-origin', ...opciones, headers: {'X-CSRF-Token': $('csrf').value, ...(opciones.headers || {})}});
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+      throw Error('No se recibió respuesta del servidor.' + verificar);
+    }
+    if (r.status === 413) throw Error('El envío supera el tamaño permitido. Reduce el tamaño de las fotos.');
+    if (r.status === 401 || (r.redirected && new URL(r.url).pathname === '/mobile/')) {
+      location.href = '/mobile/';
+      throw Error('Tu sesión venció. Vuelve a ingresar.');
+    }
+    let j;
+    try {
+      j = await r.json();
+    } catch {
+      throw Error('El servidor devolvió una respuesta que el portal no puede leer (HTTP ' + r.status + ').' + verificar);
+    }
+    if (r.status === 403 && j.codigo === 'CAMBIAR_CLAVE') { location.href = '/mobile/'; throw Error(j.error); }
     if (j.codigo === 'ASISTENCIA_REQUERIDA') location.replace(j.destino);
-    if (!r.ok) throw Error(j.error || 'No se pudo completar el envío.');
+    if (!r.ok) throw Error(j.error || ('El servidor respondió con un error (HTTP ' + r.status + ').' + verificar));
     return j;
   }
   function ver(id) { document.querySelectorAll('.view').forEach(v => { v.hidden = v.id !== id; }); window.scrollTo({top: 0, behavior: 'smooth'}); }
@@ -124,10 +142,10 @@
             razon.textContent = r.razon_social + (r.activo ? ' · Activo' : ' · No activo');
             razon.classList.add(r.activo ? 'ok' : 'alerta');
           } else {
-            razon.textContent = r.resultado === 'no_encontrado' ? 'RUC no encontrado. Revisa los dígitos.' : 'Consulta de RUC no disponible ahora.';
+            razon.textContent = r.resultado === 'no_encontrado' ? 'RUC no encontrado. Revisa los dígitos.' : 'La consulta de RUC no está disponible. Puedes enviar con el RUC ingresado.';
             razon.classList.add('alerta');
           }
-        } catch { if (!actual.signal.aborted) { razon.textContent = 'No se pudo consultar el RUC.'; razon.classList.add('alerta'); } }
+        } catch { if (!actual.signal.aborted) { razon.textContent = 'No se recibió respuesta al consultar el RUC. Puedes enviar con el RUC ingresado.'; razon.classList.add('alerta'); } }
       };
       ruc.addEventListener('input', consultar);
       const fila = el('div', 'cc-comp-fila');
@@ -216,8 +234,8 @@
       const fotos = [...evidencias.querySelectorAll('.cc-evidencia input')].filter(i => i.files.length);
       if (!fotos.length) throw Error('Adjunta la foto de la evidencia del gasto.');
       fotos.forEach(i => datos.append('evidencia', i.files[0]));
-      await api('/' + sol.id + '/item/' + item.id + '/rendir', {method: 'POST', body: datos});
-      await recargar(sol);
+      const {solicitud} = await api('/' + sol.id + '/item/' + item.id + '/rendir', {method: 'POST', body: datos});
+      await recargar(solicitud);
     }); });
     return form;
   }
@@ -272,7 +290,7 @@
     form.append(monto, foto.casilla, error, boton);
     form.addEventListener('submit', e => { e.preventDefault(); enviando(boton, error, async () => {
       if (!archivo.files.length) throw Error('Adjunta la foto del depósito de devolución.');
-      await api('/' + sol.id + '/devolucion', {method: 'POST', body: new FormData(form)}); await recargar(sol);
+      const {solicitud} = await api('/' + sol.id + '/devolucion', {method: 'POST', body: new FormData(form)}); await recargar(solicitud);
     }); });
     return form;
   }
@@ -434,8 +452,8 @@
           const deshacer = el('button', 'cc-deshacer', 'Deshacer'); deshacer.type = 'button';
           const error = el('div', 'error'); error.hidden = true; error.tabIndex = -1;
           deshacer.addEventListener('click', () => enviando(deshacer, error, async () => {
-            await api('/' + sol.id + '/item/' + item.id + '/deshacer', {method: 'POST'});
-            await recargar(sol);
+            const {solicitud} = await api('/' + sol.id + '/item/' + item.id + '/deshacer', {method: 'POST'});
+            await recargar(solicitud);
           }));
           nota.append(deshacer);
           fila.append(nota, error);
@@ -465,8 +483,8 @@
           form.hidden = marca.checked; devolverBtn.hidden = !marca.checked; error.hidden = true;
         });
         devolverBtn.addEventListener('click', () => enviando(devolverBtn, error, async () => {
-          await api('/' + sol.id + '/item/' + item.id + '/devolver', {method: 'POST'});
-          await recargar(sol);
+          const {solicitud} = await api('/' + sol.id + '/item/' + item.id + '/devolver', {method: 'POST'});
+          await recargar(solicitud);
         }));
         fila.append(form, devolverBtn, error);
         if (previo?.marcado) { marca.checked = true; marca.dispatchEvent(new Event('change')); }
@@ -521,9 +539,15 @@
     const y = window.scrollY;
     const previos = new Map([...$('cc-detalle-contenido').querySelectorAll('.cc-rindiendo')].map(fila => [fila.dataset.id,
       {form: fila.querySelector('form.cc-rendir'), marcado: !!fila.querySelector('.cc-check-devolver input')?.checked}]));
-    datos = await api('/datos'); pintar(); $('cargando').hidden = true;
+    try {
+      datos = await api('/datos');
+    } catch {
+      // El POST ya se confirmó: se puede mostrar el resultado aunque falle la consulta posterior.
+      datos.solicitudes = datos.solicitudes.map(anterior => anterior.id === sol.id ? sol : anterior);
+    }
+    pintar(); $('cargando').hidden = true;
     const actual = datos.solicitudes.find(s => s.id === sol.id);
-    if (!actual) { ver('cc-inicio'); return; }
+    if (!actual || !['DEPOSITADO', 'POR_DEVOLVER'].includes(actual.estado)) { ver('cc-inicio'); return; }
     abrirRendicion(actual, previos);
     window.scrollTo(0, y);
   }

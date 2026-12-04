@@ -6,6 +6,7 @@ import re
 from collections import defaultdict
 from decimal import Decimal
 
+from botocore.exceptions import BotoCoreError, ClientError
 from flask import (Blueprint, Response, abort, current_app, g, jsonify, redirect, render_template,
                    request, send_file, session, url_for)
 from sqlalchemy.orm import selectinload
@@ -282,9 +283,15 @@ def portal_rendir(sid, iid):
                 raise ValueError(pre + 'adjunta como máximo %d fotos.' % cc.MAX_FOTOS)
         if not evidencias:
             raise ValueError('Adjunta la foto de la evidencia del gasto.')
-        for comprobante, fotos in zip(comprobantes, fotos_comp):
-            comprobante['fotos'] = [cc.guardar_foto(sol, a) for a in fotos]
-        cc.rendir_item(sol, item, g.tecnico['documento'], comprobantes, [cc.guardar_foto(sol, a) for a in evidencias])
+        try:
+            for comprobante, fotos in zip(comprobantes, fotos_comp):
+                comprobante['fotos'] = [cc.guardar_foto(sol, a) for a in fotos]
+            fotos_evidencia = [cc.guardar_foto(sol, a) for a in evidencias]
+        except (BotoCoreError, ClientError, OSError):
+            current_app.logger.exception('Caja Chica: error al almacenar fotos de la solicitud %s', sid)
+            db.session.rollback()
+            return jsonify(error='El servidor no pudo guardar las fotos. La rendición no se registró.'), 503
+        cc.rendir_item(sol, item, g.tecnico['documento'], comprobantes, fotos_evidencia)
     except ValueError as exc:
         db.session.rollback()
         return _error(exc)

@@ -377,7 +377,7 @@ def test_saldo_no_gastado_de_un_item_se_suma_a_la_devolucion(app, auth_client, t
 
 
 
-def test_rendicion_adicional_conserva_lo_aprobado_y_recalcula_el_saldo(auth_client, tecnico):
+def test_rendicion_adicional_conserva_lo_aprobado_y_recalcula_el_saldo(auth_client, tecnico, monkeypatch):
     cli, h = tecnico
     sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json={
         'proyecto': 'CLARO', 'motivo': 'Viáticos', 'banco': 'BCP', 'cuenta': '00123456789012345678',
@@ -403,6 +403,17 @@ def test_rendicion_adicional_conserva_lo_aprobado_y_recalcula_el_saldo(auth_clie
     assert sol['items'][0]['saldo_para_ampliar'] == '200.00'
     assert rendir('F001-2', '201').status_code == 400
     assert rendir('F001-1', '50').status_code == 400
+
+    from services import caja_chica as cc
+
+    def falla_almacenamiento(*args):
+        raise OSError('storage unavailable')
+
+    with monkeypatch.context() as parche:
+        parche.setattr(cc, 'guardar_foto', falla_almacenamiento)
+        error = rendir('F001-2', '80')
+    assert error.status_code == 503
+    assert error.json['error'] == 'El servidor no pudo guardar las fotos. La rendición no se registró.'
 
     r = rendir('F001-2', '80')
     assert r.status_code == 200, r.json
