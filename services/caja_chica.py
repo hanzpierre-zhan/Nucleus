@@ -768,8 +768,14 @@ def rechazar_sustentada(sol, usuario, motivo):
 
 # ── Vistas ─────────────────────────────────────────────────────────────────
 
+def es_historico_entel(sol):
+    return (sol.codigo or '').startswith('COB-H-')
+
+
 def montos_etapa(sol):
     """Importes por etapa sin repetir el depósito completo."""
+    if es_historico_entel(sol):
+        return {'archivado': sol.total}
     if sol.estado in ('PENDIENTE', 'RECHAZADO'):
         return {'validacion': sol.total}
     if sol.estado == 'VALIDADO':
@@ -905,6 +911,8 @@ def a_dict(sol, gestion=False):
         'retorno': retorno(sol),
         'id': sol.id, 'codigo': sol.codigo, 'documento': sol.documento, 'tecnico': sol.tecnico,
         'proyecto': sol.proyecto, 'motivo': sol.motivo, 'banco': sol.banco, 'cuenta': sol.cuenta,
+        'historico_entel': es_historico_entel(sol),
+        'lote_entel_2026': any(e.get('accion') == 'lote_entel_2026' for e in historial),
         'estado': sol.estado, 'etapas': sorted(montos), 'total': dinero(sol.total),
         'montos_etapa': {vista: dinero(monto) for vista, monto in montos.items()},
         'creado': sol.creado.isoformat(timespec='minutes'), 'anio_fiscal': anio_fiscal(sol.creado),
@@ -948,15 +956,17 @@ def a_dict(sol, gestion=False):
     }
 
 
-ESTADO_SOLICITUD = {'PENDIENTE': 'Pendiente', 'RECHAZADO': 'Devuelta al técnico', 'VALIDADO': 'Validada',
+ESTADO_SOLICITUD = {'HISTORICO': 'Histórico por revisar', 'PENDIENTE': 'Pendiente', 'RECHAZADO': 'Devuelta al técnico', 'VALIDADO': 'Validada',
                     'DEPOSITADO': 'Depositada', 'POR_DEVOLVER': 'Por devolver', 'SUSTENTO': 'Sustentada', 'ARCHIVADO': 'Archivada'}
 ESTADO_RENDICION = {'EN_REVISION': 'En revisión', 'RECHAZADO': 'Rechazado', 'POR_RENDIR': 'Por rendir', 'DEVUELTO': 'Devuelto'}
-PESTANAS = {'validacion': 'Validación', 'deposito': 'Depósito', 'por_rendir': 'Por rendir', 'revision': 'Revisión',
+PESTANAS = {'historicos': 'Históricos', 'validacion': 'Validación', 'deposito': 'Depósito', 'por_rendir': 'Por rendir', 'revision': 'Revisión',
             'sustento': 'Sustentado', 'archivado': 'Archivado', 'anuladas': 'Anuladas'}
 
 
 def pestana_item(sol, item):
-    """Pestaña de Caja chica donde está hoy cada ítem (la misma regla que reparte los montos por etapa)."""
+    """Pestaña de Caja chica donde está hoy cada ítem."""
+    if es_historico_entel(sol):
+        return PESTANAS['archivado']
     if sol.estado in ('PENDIENTE', 'RECHAZADO'):
         return PESTANAS['validacion']
     if sol.estado == 'VALIDADO':

@@ -237,3 +237,15 @@ def test_navegador_carga_ligera_sustento_y_recuperacion(app, auth_client, liquid
         servidor.shutdown()
         hilo.join(timeout=5)
         servidor.server_close()
+
+
+def test_control_de_refacturables(auth_client, liquidacion):
+    pagina = auth_client.get('/liquidaciones/control')
+    assert pagina.status_code == 200
+    assert b'id="lqc-columnas"' in pagina.data
+    respuesta = auth_client.get('/liquidaciones/api/control/registros')
+    assert respuesta.status_code == 200
+    fila = next(r for r in respuesta.json['registros'] if r['id'] == liquidacion)
+    assert fila['cliente'] == 'FLM - CLARO'
+    assert fila['estado_correo'] == 'Validaci\u00f3n cliente'
+    assert fila['facturas_asociadas'] == 1

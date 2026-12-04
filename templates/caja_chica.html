@@ -52,6 +52,8 @@
             title="Filtrar las solicitudes con CM o site pendiente en la etapa actual">
       <i class="fa-solid fa-filter" aria-hidden="true"></i> CM / Site pendiente <span class="cc-cuenta">0</span>
     </button>
+    <button type="button" id="cc-ocultar-historicos" class="cc-solo-pendientes" aria-pressed="false" hidden>Quitar Jul - Ago - Sep</button>
+    <button type="button" id="cc-solo-lote-entel" class="cc-solo-pendientes" aria-pressed="false" hidden>Solo casos del Excel</button>
     <div class="cc-exportar">
       <button type="button" id="cc-excel" class="cc-excel" disabled aria-haspopup="menu" aria-expanded="false" aria-controls="cc-exportar-menu"
               data-url="{{ url_for('caja_chica.gestion_exportar') }}" data-csrf="{{ csrf }}"
@@ -66,6 +68,10 @@
         <button type="button" role="menuitem" class="cc-exportar-opcion" data-alcance="seleccion">
           <i class="fa-solid fa-square-check" aria-hidden="true"></i>
           <span><strong>Seleccionadas</strong><small id="cc-exportar-seleccion">Las que marcaste</small></span>
+        </button>
+        <button type="button" role="menuitem" class="cc-exportar-opcion" data-alcance="lote-entel" hidden>
+          <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
+          <span><strong>Exportar solo casos del Excel</strong></span>
         </button>
         <button type="button" role="menuitem" class="cc-exportar-opcion" data-alcance="todo">
           <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
@@ -119,5 +125,5 @@
     <small>Puede tardar unos segundos. No cierres la página.</small>
   </div>
 </div>
-<script src="/static/js/caja-chica.js?v=124" defer></script>
+<script src="/static/js/caja-chica.js?v=126" defer></script>
 {% endblock %}
