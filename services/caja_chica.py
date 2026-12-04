@@ -343,11 +343,19 @@ def reenviar(sol, tecnico, datos, catalogo, proyectos, bancos, importe, formular
     db.session.commit()
 
 
+def saldo_para_ampliar(sol, item):
+    if sol.estado != 'POR_DEVOLVER' or sol.devolucion_foto or item.estado != 'APROBADO' or not item.rendido_en:
+        return Decimal('0')
+    return max(Decimal('0'), min(diferencia(sol), item.monto - (item.monto_gastado or Decimal('0'))))
+
+
 def preparar_rendicion(sol, item, documento, comprobantes, importe):
     """Valida los comprobantes antes de guardar fotos. Cada uno: {ruc, razon_social, comprobante, monto}."""
     _exigir(sol.documento == documento, 'Esta solicitud no es tuya.')
-    _exigir(sol.estado == 'DEPOSITADO', 'Solo se rinde una solicitud depositada.')
-    _exigir(item.estado in ('POR_RENDIR', 'RECHAZADO'), 'Este ítem ya fue rendido.')
+    saldo = saldo_para_ampliar(sol, item)
+    if not saldo:
+        _exigir(sol.estado == 'DEPOSITADO', 'Solo se rinde una solicitud depositada con saldo disponible.')
+        _exigir(item.estado in ('POR_RENDIR', 'RECHAZADO'), 'Este ítem ya fue rendido.')
     _exigir(len(comprobantes) >= 1, 'Agrega al menos un comprobante.')
     limpios, vistos = [], set()
     for n, datos in enumerate(comprobantes, 1):
@@ -365,8 +373,12 @@ def preparar_rendicion(sol, item, documento, comprobantes, importe):
         # La razón social la completa el portal con la consulta de RUC; solo se guarda como referencia.
         limpios.append({'ruc': ruc, 'comprobante': numero, 'monto': monto,
                         'razon_social': str(datos.get('razon_social') or '').strip()[:200]})
-    gastado = sum(c['monto'] for c in limpios)
-    # Puede gastar más de lo depositado: lo revisa la responsable de Caja Chica (aprueba o rechaza).
+    if saldo:
+        _exigir(sum(c['monto'] for c in limpios) <= saldo,
+                'La rendición adicional no puede superar el saldo de S/ %s.' % dinero(saldo))
+        usados = {(c['ruc'], c['comprobante']) for i in sol.items if i.estado == 'APROBADO'
+                  for c in comprobantes_de(i)}
+        _exigir(not vistos.intersection(usados), 'Ya rendiste uno de estos comprobantes.')
     return limpios
 
 
@@ -375,6 +387,20 @@ def rendir_item(sol, item, documento, comprobantes, evidencias, importe=None):
     _exigir(all(1 <= len(c.get('fotos') or []) <= MAX_FOTOS for c in comprobantes),
             'Adjunta la foto de cada boleta o factura.')
     _exigir(evidencias, 'Adjunta la foto de la evidencia del gasto.')
+    saldo = saldo_para_ampliar(sol, item)
+    if saldo:
+        origen = item
+        numero = max(i.numero for i in sol.items) + 1
+        # Se reasigna el saldo al nuevo ítem y se conserva la aprobación original.
+        origen.monto -= saldo
+        item = CajaChicaItem(numero=numero, tipo_gasto=origen.tipo_gasto,
+                             descripcion=origen.descripcion, monto=saldo)
+        sol.items.append(item)
+        sol.estado = 'DEPOSITADO'
+        conceptos = next((e['conceptos'] for e in reversed(json.loads(sol.historial or '[]'))
+                          if 'conceptos' in e), {})
+        conceptos[str(numero)] = conceptos.get(str(origen.numero), {}).copy()
+        _historial(sol, 'ampliar rendición del ítem %d' % origen.numero, sol.tecnico, conceptos=conceptos)
     primero = comprobantes[0]
     item.ruc, item.comprobante = primero['ruc'], primero['comprobante']
     item.razon_social = primero['razon_social'] or None
@@ -947,6 +973,7 @@ def a_dict(sol, gestion=False):
                    # Última corrección de monto hecha al revisar (el técnico ve el porqué).
                    'correccion': next((e.get('motivo') or '' for e in reversed(historial)
                                        if e.get('accion') == 'corregir monto ítem %d' % i.numero), ''),
+                   'saldo_para_ampliar': dinero(saldo_para_ampliar(sol, i)),
                    **conceptos.get(str(i.numero), {})}
                   for i in sol.items],
         'formulario': formulario,

@@ -377,6 +377,47 @@ def test_saldo_no_gastado_de_un_item_se_suma_a_la_devolucion(app, auth_client, t
 
 
 
+def test_rendicion_adicional_conserva_lo_aprobado_y_recalcula_el_saldo(auth_client, tecnico):
+    cli, h = tecnico
+    sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json={
+        'proyecto': 'CLARO', 'motivo': 'Viáticos', 'banco': 'BCP', 'cuenta': '00123456789012345678',
+        'items': [{'tipo_gasto': 'Peajes', 'monto': '250'}]}).json['solicitud']['id']
+    gestion = '/api/caja-chica/%d' % sid
+    assert auth_client.post(gestion + '/validar').status_code == 200
+    depositada = auth_client.post(gestion + '/depositar', data={'monto': '250', 'foto': foto()})
+    original = depositada.json['solicitud']['items'][0]['id']
+
+    def rendir(numero, monto):
+        return cli.post('/mobile/caja-chica/%d/item/%d/rendir' % (sid, original), headers=h, data={
+            'ruc': '20123456789', 'comprobante': numero, 'monto_gastado': monto,
+            'fotos': [foto()], 'evidencia': foto('uso.png')})
+
+    def aprobar(item):
+        r = auth_client.post(gestion + '/revisar_item', json={'item': item, 'aprobar': True})
+        assert r.status_code == 200, r.json
+        return r.json['solicitud']
+
+    assert rendir('F001-1', '50').status_code == 200
+    sol = aprobar(original)
+    assert sol['estado'] == 'POR_DEVOLVER' and sol['puede_devolver']
+    assert sol['items'][0]['saldo_para_ampliar'] == '200.00'
+    assert rendir('F001-2', '201').status_code == 400
+    assert rendir('F001-1', '50').status_code == 400
+
+    r = rendir('F001-2', '80')
+    assert r.status_code == 200, r.json
+    sol = r.json['solicitud']
+    primero, adicional = sol['items']
+    assert sol['total'] == '250.00'
+    assert (primero['id'], primero['estado'], primero['comprobante']) == (original, 'APROBADO', 'F001-1')
+    assert adicional['estado'] == 'EN_REVISION'
+    assert rendir('F001-2', '80').status_code == 400
+
+    sol = aprobar(adicional['id'])
+    assert sol['diferencia'] == '120.00' and sol['puede_devolver']
+    assert sol['items'][1]['saldo_para_ampliar'] == '120.00'
+
+
 def test_rendir_varios_comprobantes_con_su_foto_y_evidencias(app, auth_client, tecnico):
     cli, h = tecnico
     sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json={

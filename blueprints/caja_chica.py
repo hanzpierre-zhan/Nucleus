@@ -237,7 +237,11 @@ def _datos_portal():
     return datos, cc.datos_formulario(datos, g.tecnico.get('supervisor', ''), responsables)
 
 
-def _propia(sid):
+def _propia(sid, bloquear=False):
+    if bloquear:
+        # Serializa el uso del saldo tanto en SQLite como en PostgreSQL.
+        CajaChicaSolicitud.query.filter_by(id=sid, documento=g.tecnico['documento']).update(
+            {CajaChicaSolicitud.estado: CajaChicaSolicitud.estado}, synchronize_session=False)
     sol = db.session.get(CajaChicaSolicitud, sid)
     if not sol or sol.estado == 'ELIMINADO' or sol.documento != g.tecnico['documento']:
         abort(404)
@@ -248,7 +252,7 @@ def _propia(sid):
 @tecnico_cc
 def portal_rendir(sid, iid):
     comprobar_csrf()
-    sol = _propia(sid)
+    sol = _propia(sid, bloquear=True)
     item = db.session.get(CajaChicaItem, iid)
     if not item or item.solicitud_id != sol.id:
         abort(404)
@@ -324,7 +328,7 @@ def portal_deshacer_devolucion(sid, iid):
 @tecnico_cc
 def portal_devolucion(sid):
     comprobar_csrf()
-    sol = _propia(sid)
+    sol = _propia(sid, bloquear=True)
     try:
         archivo = request.files.get('foto')
         if not archivo or not archivo.filename:

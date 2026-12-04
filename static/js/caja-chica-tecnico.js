@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   const base = '/mobile/caja-chica';
   const ESTADOS = {PENDIENTE: 'En validación', VALIDADO: 'Por depositar', DEPOSITADO: 'Por rendir',
-                   POR_DEVOLVER: 'Falta la devolución', SUSTENTO: 'Rendido', ARCHIVADO: 'Archivado', RECHAZADO: 'Rechazado: corrige y reenvía', ANULADO: 'Anulado'};
+                   POR_DEVOLVER: 'Saldo pendiente', SUSTENTO: 'Rendido', ARCHIVADO: 'Archivado', RECHAZADO: 'Rechazado: corrige y reenvía', ANULADO: 'Anulado'};
   const ITEM = {POR_RENDIR: 'Por rendir', EN_REVISION: 'En revisión', APROBADO: 'Aprobado', RECHAZADO: 'Rechazado', DEVUELTO: 'Se devuelve'};
   const el = (tag, cls, texto) => { const n = document.createElement(tag); if (cls) n.className = cls; if (texto !== undefined) n.textContent = texto; return n; };
   const dinero = v => 'S/ ' + Number(v || 0).toLocaleString('es-PE', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -84,6 +84,7 @@
   // Rendir un ítem: uno o más comprobantes (RUC, N.º, monto y su foto) y de 1 a 3 fotos de evidencia.
   function formRendir(sol, item) {
     const form = el('form', 'cc-rendir'); form.noValidate = true;
+    const saldoMaximo = Number(item.saldo_para_ampliar || 0);
     const lista = el('div', 'cc-comps');
     const agregar = el('button', 'cc-agregar', '+ Agregar otro comprobante'); agregar.type = 'button';
     const totales = el('dl', 'cc-comp-totales');
@@ -158,7 +159,7 @@
       const resto = Math.round((Number(item.monto) - gastado) * 100) / 100;
       const fila = (a, b, clase) => { const d = el('div', clase || null); d.append(el('dt', null, a), el('dd', null, b)); return d; };
       totales.replaceChildren(fila('Total gastado', dinero(gastado) + ' de ' + dinero(item.monto)),
-        ...(resto > 0 && gastado > 0 ? [fila('Pasa a tu devolución', dinero(resto), 'dev')] : []),
+        ...(resto > 0 && gastado > 0 ? [fila('Saldo restante', dinero(resto), 'dev')] : []),
         ...(resto < 0 ? [fila('Excede lo depositado (lo revisa Caja Chica)', dinero(-resto), 'alerta')] : []));
       totales.hidden = gastado <= 0;
       form.dataset.gastado = String(gastado);
@@ -209,6 +210,9 @@
         datos.append('comp_monto', v('monto')); datos.append('comp_razon', c.razonSocial || '');
         datos.append('comp_foto_' + i, c.foto.files[0]);
       });
+      if (saldoMaximo > 0 && Number(form.dataset.gastado) > saldoMaximo) {
+        throw Error('La rendición adicional no puede superar el saldo de ' + dinero(saldoMaximo) + '.');
+      }
       const fotos = [...evidencias.querySelectorAll('.cc-evidencia input')].filter(i => i.files.length);
       if (!fotos.length) throw Error('Adjunta la foto de la evidencia del gasto.');
       fotos.forEach(i => datos.append('evidencia', i.files[0]));
@@ -322,7 +326,7 @@
     const montos = el('span', 'cc-rendir-importes');
     const pendiente = montoPendiente(sol);
     montos.append(el('strong', 'cc-rendir-monto', dinero(pendiente ? pendiente / 100 : sol.total)),
-      el('small', null, porDevolver(sol) ? 'Por devolver' : pendiente ? 'Por rendir'
+      el('small', null, porDevolver(sol) ? 'Saldo pendiente' : pendiente ? 'Por rendir'
         : sol.estado === 'DEPOSITADO' ? 'En revisión' : 'Solicitado'));
     if (pendiente > 0 && pendiente !== Math.round(Number(sol.total) * 100)) {
       montos.append(el('small', null, 'Total solicitado: ' + dinero(sol.total)));
@@ -376,10 +380,11 @@
       const refact = sol.items.filter(i => i.refacturable_auto).reduce((t, i) => t + Number(i.monto || 0), 0);
       const porSustentar = sol.items.filter(i => !i.refacturable_auto && ['POR_RENDIR', 'RECHAZADO', 'EN_REVISION'].includes(i.estado))
         .reduce((t, i) => t + Number(i.monto || 0), 0);
-      const aDevolver = sol.items.reduce((t, i) => t + saldoItem(i), 0);
+      const permiteAmpliar = sol.items.some(i => Number(i.saldo_para_ampliar) > 0);
+      const aDevolver = permiteAmpliar ? Number(sol.diferencia) : sol.items.reduce((t, i) => t + saldoItem(i), 0);
       const resumen = el('div', 'cc-resumen-rendir');
       for (const [titulo, valor, clase] of [['Depositado', sol.deposito_monto || sol.total], ['A rendir', porSustentar, 'pend'],
-        ...(refact ? [['Refacturable histórico (no se rinde)', refact, 'rf']] : []), ['A devolver', aDevolver, 'dev']]) {
+        ...(refact ? [['Refacturable histórico (no se rinde)', refact, 'rf']] : []), [permiteAmpliar ? 'Saldo disponible' : 'A devolver', aDevolver, 'dev']]) {
         const caja = el('div', clase || null); caja.append(el('small', null, titulo), el('strong', null, dinero(valor))); resumen.append(caja);
       }
       detalle.append(resumen);
@@ -404,7 +409,19 @@
       }
       if (item.correccion) { const aviso = el('p', 'cc-item-motivo'); aviso.append(el('strong', null, 'Monto corregido: '), item.correccion); fila.append(aviso); }
       const saldo = saldoItem(item);
-      if (saldo > 0 && item.estado !== 'DEVUELTO') fila.append(el('p', 'cc-item-saldo', '↩ ' + dinero(saldo) + ' pasa a tu devolución'));
+      const saldoParaAmpliar = Number(item.saldo_para_ampliar);
+      if (saldoParaAmpliar > 0) {
+        const ampliar = el('details', 'cc-ampliar-rendicion');
+        ampliar.append(el('summary', null, 'Agregar rendición · ' + dinero(saldoParaAmpliar)));
+        ampliar.addEventListener('toggle', () => {
+          if (ampliar.open && !ampliar.querySelector('form')) {
+            ampliar.append(formRendir(sol, {...item, monto: item.saldo_para_ampliar}));
+          }
+        });
+        fila.append(ampliar);
+      } else if (saldo > 0 && item.estado !== 'DEVUELTO') {
+        fila.append(el('p', 'cc-item-saldo', 'Saldo restante: ' + dinero(saldo)));
+      }
       if (item.estado === 'DEVUELTO') {
         const nota = el('p', 'cc-item-saldo', '↩ Devuelves ' + dinero(saldo));
         // Mientras no se envíe la devolución, se puede desmarcar.
