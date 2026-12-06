@@ -117,7 +117,7 @@ def _nombre_documento(valor, guardado=''):
     return url.rsplit('/', 1)[-1] if url else ''
 
 
-def _registros(origen_ids=None, resumen=False):
+def _registros(origen_ids=None, resumen=False, fuentes_control=None):
     from blueprints.cotizacion import _documentos_proveedor
     from blueprints.cotizacion import _PROYECTOS_WO_SUSTENTO, _split_wos
     from services.recursos_flm import familia as _familia
@@ -149,6 +149,9 @@ def _registros(origen_ids=None, resumen=False):
             continue
         if _ingresada(datos):
             cache[registro.id] = datos
+            if fuentes_control is not None:
+                auditoria = (detalle.actualizado_por, detalle.actualizado_en) if detalle else ('', None)
+                fuentes_control[registro.id] = (datos, auditoria)
             if detalle is not None:
                 detalles[registro.id] = json.loads(detalle.data_json or '{}')
             if numero is not None:
@@ -382,37 +385,23 @@ def _control_registros(origen_ids=None):
     from services.cotizacion_conceptos import clasificar
     from blueprints.cot_new import _depositos_caja_chica
 
-    base = _registros(origen_ids=origen_ids, resumen=True)
+    fuentes = {}
+    base = _registros(origen_ids=origen_ids, resumen=True, fuentes_control=fuentes)
     if not base:
         return []
-    ids = [r['id'] for r in base]
-    proyecto = Proyecto.query.filter_by(nombre='Cotizaciones').first()
-    crudos, detalles = {}, {}
-    if proyecto:
-        for rid, crudo in (NucleusData.query
-                           .filter(NucleusData.proyecto_id == proyecto.id, NucleusData.id.in_(ids))
-                           .with_entities(NucleusData.id, NucleusData.data_json)):
-            try:
-                crudos[rid] = json.loads(crudo or '{}')
-            except (ValueError, TypeError):
-                crudos[rid] = {}
-    for detalle in RefacturableDetalle.query.filter(RefacturableDetalle.origen_id.in_(ids)).all():
-        detalles[detalle.origen_id] = detalle
-
-    casos = []
+    casos = {}
     for r in base:
-        datos = crudos.get(r['id']) or {}
+        datos, _ = fuentes[r['id']]
         familia = familia_cot(datos) or str(datos.get('CLIENTE') or r.get('nombre_proyecto') or '').strip().upper()
-        casos.append({'id': r['id'], 'familia': familia, 'tickets': _tickets(datos)})
-    oficinas = _fm_offices(casos)
+        casos[r['id']] = {'familia': familia, 'tickets': _tickets(datos)}
+    oficinas = _fm_offices(casos.values())
     depositos = _depositos_caja_chica()
 
     filas = []
     for r in base:
-        datos = crudos.get(r['id']) or {}
-        detalle = detalles.get(r['id'])
-        familia = familia_cot(datos) or str(datos.get('CLIENTE') or r.get('nombre_proyecto') or '').strip().upper()
-        tickets = _tickets(datos)
+        datos, (actualizado_por, actualizado_en) = fuentes[r['id']]
+        familia = casos[r['id']]['familia']
+        tickets = casos[r['id']]['tickets']
         ticket = str(datos.get('NUMERO WO') or '').strip() if tickets else ''
         proyecto_flm = _PROYECTO_POR_FAMILIA.get(familia)
         oficina = next((oficinas.get((proyecto_flm, t.lower())) for t in tickets
@@ -483,8 +472,8 @@ def _control_registros(origen_ids=None):
             'cliente': proyecto_flm or str(datos.get('CLIENTE') or familia or '').strip(),
             'repositorio': r.get('correlativo') or '',
             'mes': r.get('mes_cierre') or '',
-            'ultimo_cambio_por': (detalle.actualizado_por if detalle else '') or '',
-            'ultimo_cambio': detalle.actualizado_en.strftime('%Y-%m-%d %H:%M') if detalle and detalle.actualizado_en else '',
+            'ultimo_cambio_por': actualizado_por or '',
+            'ultimo_cambio': actualizado_en.strftime('%Y-%m-%d %H:%M') if actualizado_en else '',
             'creado_por': str(datos.get('COTIZADO POR') or datos.get('SOLICITADO POR') or '').strip(),
             'fecha_creacion': str(datos.get('FECHA') or '').replace('T', ' ')[:16],
             'ticket': ticket,

@@ -245,6 +245,26 @@ def test_navegador_carga_ligera_sustento_y_recuperacion(app, auth_client, liquid
                 with pagina.expect_response(lambda respuesta: '?control=1' in respuesta.url and respuesta.ok):
                     desplegable.select_option('En revisión')
                 playwright.expect(desplegable).to_have_value('En revisión')
+                playwright.expect(desplegable).to_have_class('lqc-editor lqc-pendiente')
+                playwright.expect(fila.get_by_role('button', name='LIQ-COT-TEST')).to_have_class('lqc-detalle-btn lqc-pendiente')
+
+                # Simula un volumen mayor sin insertar registros de negocio.
+                datos = auth_client.get('/liquidaciones/api/control/registros').json
+                modelo = next(r for r in datos['registros'] if r['id'] == liquidacion)
+                datos['registros'] = [
+                    {**modelo, 'id': n, 'presupuesto': f'CASO-CARGA-{n:04}'}
+                    for n in range(1, 1201)
+                ]
+                pagina.route('**/api/control/registros', lambda route: route.fulfill(json=datos))
+                pagina.reload(wait_until='domcontentloaded')
+                filas = pagina.locator('#lqc-tabla tbody tr')
+                playwright.expect(filas).to_have_count(50)
+                playwright.expect(pagina.locator('#lqc-pagina')).to_have_text('1–50 de 1200')
+                pagina.get_by_role('button', name='Siguiente').click()
+                playwright.expect(filas.first).to_contain_text('CASO-CARGA-0051')
+                pagina.get_by_role('searchbox', name='Buscar', exact=True).fill('CASO-CARGA-1200')
+                playwright.expect(filas).to_have_count(1)
+                playwright.expect(filas.first).to_contain_text('CASO-CARGA-1200')
                 assert errores == []
             finally:
                 navegador.close()

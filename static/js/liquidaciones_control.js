@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   const el = (tag, cls, texto) => { const n = document.createElement(tag); if (cls) n.className = cls; if (texto !== undefined) n.textContent = texto; return n; };
   const plano = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const dinero = v => (v === '' || v == null) ? '—' : 'S/ ' + Number(v).toLocaleString('es-PE', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const dinero = v => (v === '' || v == null) ? '—' : 'S/ ' + formatoMoneda.format(v);
   const crudo = v => (v === '' || v == null) ? '—' : String(v);
 
   // Campos de control con las etiquetas de Nucleus.
@@ -61,19 +61,31 @@
   const busquedas = new Map();
   const filtros = new Map();
   const filtro = $('lqc-filtro');
-  let orden;
-  const mostrar = (col, fila) => col.money ? dinero(fila[col.k]) : crudo(fila[col.k]);
+  const filasPorPagina = 50;
+  const columnasDocumentos = new Set(['cotizacion', 'correo_ppto', 'correo_reporte']);
+  const indiceBusqueda = new WeakMap();
+  const formatoMoneda = new Intl.NumberFormat('es-PE', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  let orden, pagina = 0, temporizadorBusqueda;
+  const mostrar = (col, fila) => formato(col, fila[col.k]);
   const comparar = new Intl.Collator('es', {numeric: true, sensitivity: 'base'}).compare;
-  const texto = c => COLUMNAS.map(col => c[col.k]).join(' ');
+  function texto(fila) {
+    if (!indiceBusqueda.has(fila)) indiceBusqueda.set(fila, plano(COLUMNAS.map(col => fila[col.k]).join(' ')));
+    return indiceBusqueda.get(fila);
+  }
   const visibles = (omitirFiltro) => {
     const q = plano($('lqc-buscar').value.trim());
     const cliente = $('lqc-cliente').value;
     const estado = $('lqc-liquidacion').value;
-    const filas = registros.filter(c => (!q || plano(texto(c)).includes(q))
-      && (!cliente || c.cliente === cliente) && (!estado || c.status === estado)
-      && COLUMNAS.every(col => !seleccionadas.has(col.k) || (
-        (!busquedas.has(col.k) || plano(mostrar(col, c)).includes(plano(busquedas.get(col.k).trim())))
-        && (col.k === omitirFiltro || !filtros.has(col.k) || filtros.get(col.k).has(mostrar(col, c))))));
+    const activas = COLUMNAS.filter(col => seleccionadas.has(col.k)).map(col => ({
+      col, consulta: plano((busquedas.get(col.k) || '').trim()),
+      valores: col.k === omitirFiltro ? null : filtros.get(col.k),
+    })).filter(({consulta, valores}) => consulta || valores);
+    const filas = registros.filter(c => (!cliente || c.cliente === cliente) && (!estado || c.status === estado)
+      && (!q || texto(c).includes(q))
+      && activas.every(({col, consulta, valores}) => {
+        const mostrado = mostrar(col, c);
+        return (!valores || valores.has(mostrado)) && (!consulta || plano(mostrado).includes(consulta));
+      }));
     if (orden) {
       const {col, direccion} = orden;
       filas.sort((a, b) => direccion * (col.money && a[col.k] && b[col.k]
@@ -105,6 +117,7 @@
     limpiar.addEventListener('click', () => {
       filtros.delete(col.k);
       filtro.hidden = true;
+      pagina = 0;
       pintar();
     });
     aplicar.addEventListener('click', () => {
@@ -112,6 +125,7 @@
       if (elegidos.length === valores.length) filtros.delete(col.k);
       else filtros.set(col.k, new Set(elegidos));
       filtro.hidden = true;
+      pagina = 0;
       pintar();
     });
     pie.append(limpiar, aplicar);
@@ -153,6 +167,7 @@
       ordenar.append(el('i', 'fa-solid ' + (direccion === 1 ? 'fa-sort-up' : direccion === -1 ? 'fa-sort-down' : 'fa-sort')));
       ordenar.addEventListener('click', () => {
         orden = direccion === -1 ? null : {col, direccion: direccion === 1 ? -1 : 1};
+        pagina = 0;
         pintar();
       });
       const embudo = el('button', 'cc-th-btn' + (filtros.has(col.k) ? ' activo' : ''));
@@ -168,7 +183,7 @@
       buscar.setAttribute('aria-label', 'Buscar en ' + col.t);
       buscar.addEventListener('input', () => {
         busquedas.set(col.k, buscar.value);
-        pintarFilas();
+        programarBusqueda();
       });
       titulo.append(nombre, ordenar, embudo);
       cabecera.append(titulo, buscar);
@@ -184,6 +199,7 @@
     if (['aprobado', 'completo', 'con po'].includes(estado)) return 'lqc-ok';
     if (['rechazado', 'observado'].includes(estado)) return 'lqc-alerta';
     if (['pendiente', 'parcial', 'en revision'].includes(estado)) return 'lqc-pendiente';
+    if (['en borrador', 'borrador'].includes(estado)) return 'lqc-borrador';
     return '';
   }
 
@@ -235,6 +251,7 @@
         const datos = await respuesta.json();
         if (!respuesta.ok) throw Error(datos.error || 'No se pudo leer el asunto.');
         caso.correo_asunto = datos.asunto;
+        indiceBusqueda.delete(caso);
         caso.correo_leer_asunto = false;
         aviso.textContent = datos.asunto || 'El correo no tiene asunto.';
         pintarFilas();
@@ -353,17 +370,33 @@
 
   function formato(col, valor) {
     if (col.vacia) return '';
+    if (columnasDocumentos.has(col.k)) return Number(valor) === 1 ? 'Sí' : 'Pendiente';
     if (col.money) return dinero(valor);
     if (col.porcentaje && valor != null && valor !== '') return Number(valor).toLocaleString('es-PE') + ' %';
     return crudo(valor);
   }
 
+  function programarBusqueda() {
+    clearTimeout(temporizadorBusqueda);
+    temporizadorBusqueda = setTimeout(cambiarFiltro, 150);
+  }
+
+  function cambiarFiltro() {
+    clearTimeout(temporizadorBusqueda);
+    pagina = 0;
+    pintarFilas();
+  }
+
   function pintarFilas() {
     const filas = visibles();
+    const paginas = Math.max(1, Math.ceil(filas.length / filasPorPagina));
+    pagina = Math.min(pagina, paginas - 1);
+    const inicio = pagina * filasPorPagina;
+    const fin = Math.min(inicio + filasPorPagina, filas.length);
+    const fragmento = document.createDocumentFragment();
     const columnas = COLUMNAS.filter(col => seleccionadas.has(col.k));
     const cuerpo = $('lqc-tabla').tBodies[0];
-    cuerpo.replaceChildren();
-    for (const c of filas) {
+    for (const c of filas.slice(inicio, fin)) {
       const f = el('tr');
       const elegir = el('input');
       elegir.type = 'checkbox';
@@ -391,20 +424,35 @@
         } else if (col.campo) celda.append(editor(col, c));
         else if (col.detalle && (col.detalle === 'oc' ? c.po : col.detalle === 'caja' ? c.caja_chica : valor)) {
           const etiqueta = col.k === 'total_oc' && !valor ? 'Ver importes de OC' : texto;
-          const boton = el('button', 'lqc-detalle-btn ' + (col.detalle === 'reporte' ? tono(valor) : ''), etiqueta);
+          const estado = col.k === 'presupuesto' ? c.status : col.detalle === 'reporte' ? valor : '';
+          const boton = el('button', 'lqc-detalle-btn ' + tono(estado), etiqueta);
           boton.type = 'button';
+          if (col.k === 'presupuesto' && estado) boton.title = texto + ' · ' + estado;
           boton.addEventListener('click', () => detalle(c, col.detalle, col.t));
           celda.append(boton);
         } else celda.textContent = col.k === 'po' && !valor ? '' : texto;
+        if (columnasDocumentos.has(col.k)) {
+          const presente = Number(valor) === 1;
+          celda.replaceChildren(el('span', 'lqc-insignia ' + (presente ? 'lqc-ok' : 'lqc-pendiente'), texto));
+        }
+        if (col.k === 'documentacion') {
+          const avance = Number(valor);
+          celda.replaceChildren(el('span', 'lqc-insignia ' + (avance >= 100 ? 'lqc-ok' : 'lqc-pendiente'), texto));
+        }
         if (col.k === 'valor_faltante' && valor !== '' && valor != null) {
           celda.classList.add(Number(valor) === 0 ? 'lqc-ok' : Number(valor) > 0 ? 'lqc-pendiente' : 'lqc-alerta');
         }
         f.append(celda);
       }
-      cuerpo.append(f);
+      fragmento.append(f);
     }
+    cuerpo.replaceChildren(fragmento);
+    $('lqc-paginacion').hidden = paginas <= 1;
+    $('lqc-pagina').textContent = (filas.length ? inicio + 1 : 0) + '–' + fin + ' de ' + filas.length;
+    $('lqc-anterior').disabled = pagina === 0;
+    $('lqc-siguiente').disabled = pagina >= paginas - 1;
     const suma = filas.reduce((s, c) => s + (Number(c.total_fee) || 0), 0);
-    $('lqc-cuenta').textContent = filas.length + ' caso(s) · S/ ' + suma.toLocaleString('es-PE', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    $('lqc-cuenta').textContent = filas.length + ' caso(s) · S/ ' + formatoMoneda.format(suma);
     $('lqc-estado').textContent = filas.length ? '' : 'No hay casos con estos filtros.';
     $('lqc-estado').style.display = filas.length ? 'none' : '';
   }
@@ -461,9 +509,16 @@
   document.addEventListener('keydown', evento => {
     if (evento.key === 'Escape' && !filtro.hidden) filtro.hidden = true;
   });
-  $('lqc-liquidacion').addEventListener('change', pintarFilas);
-  $('lqc-buscar').addEventListener('input', pintarFilas);
-  $('lqc-cliente').addEventListener('change', pintarFilas);
+  $('lqc-liquidacion').addEventListener('change', cambiarFiltro);
+  $('lqc-buscar').addEventListener('input', programarBusqueda);
+  $('lqc-cliente').addEventListener('change', cambiarFiltro);
+  for (const [id, paso] of [['lqc-anterior', -1], ['lqc-siguiente', 1]]) {
+    $(id).addEventListener('click', () => {
+      pagina += paso;
+      pintarFilas();
+      $('lqc-tabla').parentElement.scrollTop = 0;
+    });
+  }
   $('lqc-excel').addEventListener('click', exportar);
   $('lqc-zip').addEventListener('click', evento => descargarZip(evento.currentTarget,
     '/liquidaciones/api/registros/expedientes?documentos=liquidacion', [...seleccion]));

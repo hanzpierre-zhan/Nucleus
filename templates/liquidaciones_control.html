@@ -2,7 +2,7 @@
 {% block title %}Liquidaciones · Vista Control{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/caja-chica.css') }}">
-<link rel="stylesheet" href="/static/css/liquidaciones_control.css?v=7">
+<link rel="stylesheet" href="/static/css/liquidaciones_control.css?v=8">
 <section class="lqc cc-gestion" aria-label="Control de refacturables">
   <header class="lqc-barra">
     <div class="lqc-titulo">
@@ -29,6 +29,11 @@
       <tbody></tbody>
     </table>
   </div>
+  <nav id="lqc-paginacion" class="lqc-paginacion" aria-label="Páginas de Liquidaciones" hidden>
+    <button type="button" id="lqc-anterior" class="lqc-select">Anterior</button>
+    <span id="lqc-pagina" role="status"></span>
+    <button type="button" id="lqc-siguiente" class="lqc-select">Siguiente</button>
+  </nav>
   <dialog id="lqc-detalle" class="lqc-detalle" aria-labelledby="lqc-detalle-titulo">
     <header>
       <h2 id="lqc-detalle-titulo"></h2>
@@ -39,5 +44,5 @@
   <div id="lqc-filtro" class="cc-filtro" role="dialog" aria-label="Filtrar columna" hidden></div>
   <p id="lqc-estado" class="lqc-estado" role="status">Cargando…</p>
 </section>
-<script src="/static/js/liquidaciones_control.js?v=11" defer></script>
+<script src="/static/js/liquidaciones_control.js?v=12" defer></script>
 {% endblock %}

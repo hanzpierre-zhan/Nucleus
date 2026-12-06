@@ -110,3 +110,12 @@ body.dark-mode .lqc-tabla td:first-child { background: #0f172a; }
   .lqc-tabla { --lqc-zip-ancho: 32px; --lqc-fija-ancho: 99px; }
   .lqc-tabla .lqc-fija { padding-inline: 4px; }
 }
+
+.lqc-paginacion { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.lqc-paginacion[hidden] { display: none; }
+.lqc-paginacion button:disabled { opacity: .45; }
+.lqc-insignia { display: inline-block; padding: 3px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+.lqc-detalle-btn.lqc-ok, .lqc-detalle-btn.lqc-pendiente,
+.lqc-detalle-btn.lqc-alerta, .lqc-detalle-btn.lqc-borrador { border: 1px solid currentColor; }
+.lqc-borrador { background: #e0e7ff !important; color: #3730a3 !important; }
+.lqc-editor:is(.lqc-ok, .lqc-pendiente, .lqc-alerta, .lqc-borrador) { font-weight: 700; border-color: currentColor; }
