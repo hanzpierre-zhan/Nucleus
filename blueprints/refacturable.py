@@ -237,6 +237,7 @@ def _registros(origen_ids=None, resumen=False):
             'avance': avance,
             'fotos': fotos,
             'comentarios': comentarios,
+            'fases_fotograficas': sum(bool(archivos) for archivos in fotos.values()),
             'monto_factura_proveedor': _importe(_monto(datos.get('SUBTOTAL FACTURA PROVEEDOR'))),
             'estado_liquidacion': seguimiento.get('estado_liquidacion') or seguimiento.get('estado_expense') or 'Pendiente',
             'numero_wo': datos.get('NUMERO WO') or '',
@@ -259,9 +260,7 @@ def _registros(origen_ids=None, resumen=False):
 @bp.route('/')
 @login_required
 def index():
-    _autorizar()
-    proyectos_list = get_menu_proyectos(session.get('user_id'), session.get('rol'))
-    return render_template('liquidaciones.html', proyectos_list=proyectos_list)
+    return control()
 
 
 @bp.route('/api/registros')
@@ -356,13 +355,34 @@ def _fm_offices(casos):
     return resultado
 
 
-def _control_registros():
+def _ordenes_control(datos):
+    registros = datos.get('_PROVEEDOR_REGISTROS')
+    ordenes = [str(r.get('oc') or '').strip() for r in registros if isinstance(r, dict)] if isinstance(registros, list) else []
+    if not any(ordenes):
+        ordenes = re.split(r'[,;\n]+', str(datos.get('NUMERO OC PROVEEDOR') or ''))
+    return list(dict.fromkeys(n.strip() for n in ordenes if n.strip()))
+
+
+def _fee_control(datos, subtotal, total):
+    try:
+        items = json.loads(datos.get('ITEMS_JSON') or '[]')
+    except (TypeError, ValueError):
+        items = []
+    if isinstance(items, list) and items:
+        tasas = {_monto(str(item.get('fee', '')).rstrip('%')) if isinstance(item, dict) else None
+                 for item in items}
+        if len(tasas) == 1 and None not in tasas:
+            return tasas.pop()
+    return (total - subtotal) * 100 / subtotal if total is not None and subtotal else None
+
+
+def _control_registros(origen_ids=None):
     """Casos de Liquidaciones con los campos y nombres del Excel de control."""
-    from blueprints import cot_new
     from services.rendicion_presupuesto_cotizacion import proyecto as familia_cot
     from services.cotizacion_conceptos import clasificar
+    from blueprints.cot_new import _depositos_caja_chica
 
-    base = _registros(resumen=True)
+    base = _registros(origen_ids=origen_ids, resumen=True)
     if not base:
         return []
     ids = [r['id'] for r in base]
@@ -385,6 +405,7 @@ def _control_registros():
         familia = familia_cot(datos) or str(datos.get('CLIENTE') or r.get('nombre_proyecto') or '').strip().upper()
         casos.append({'id': r['id'], 'familia': familia, 'tickets': _tickets(datos)})
     oficinas = _fm_offices(casos)
+    depositos = _depositos_caja_chica()
 
     filas = []
     for r in base:
@@ -398,41 +419,66 @@ def _control_registros():
                         if oficinas.get((proyecto_flm, t.lower()))), '')
         tipo, subtipo = clasificar(datos)
         sub_total = _monto(r.get('sub_total'))
-        costo = _monto(r.get('monto_factura_proveedor'))
-        total = _monto(r.get('monto'))
-        faltante = sub_total - costo if sub_total is not None and costo is not None else None
-        fee = total - sub_total if total is not None and sub_total is not None else None
-        facturas = set(filter(None, [r.get('factura_proveedor'), *(r.get('facturas_proveedor') or [])]))
+        total = _monto(r.get('monto_hw'))
+        ordenes = _ordenes_control(datos)
+        montos_oc = {**(r.get('montos_oc') or {}), **(datos.get('_PROVEEDOR_MONTOS_OC') or {})}
+        detalle_oc = [{'numero': n, 'monto': _importe(_monto(montos_oc.get(n)))} for n in ordenes]
+        importes_oc = [_monto(oc['monto']) for oc in detalle_oc]
+        costo_oc = (sum(importes_oc, Decimal('0'))
+                    if importes_oc and all(m is not None for m in importes_oc)
+                    else _monto(r.get('total_oc')))
+        diferencia_oc = sub_total - costo_oc if sub_total is not None and costo_oc is not None else None
+        fee = _fee_control(datos, sub_total, total)
+        fecha_ejecucion = str(r.get('fecha_fin') or r.get('fecha_inicio') or '').strip()
+        fotos = r['fases_fotograficas']
+        reporte = ('Completo' if fotos == 3 or (fotos and datos.get('_SUSTENTO_VALIDADO'))
+                   else 'Parcial' if fotos else 'Pendiente')
+        adjunto = r['correo_cliente']
+        nombre_adjunto = urlsplit(adjunto).path.rsplit('/', 1)[-1]
+        asuntos = datos.get('_ADJUNTOS_ASUNTOS') or {}
+        vinculadas = depositos.get(str(r['cotizacion']).strip().upper(), [])
         filas.append({
             'id': r['id'],
             'expense': r.get('numero_expense') or '',
             'anexo': r.get('codigo_ajb_ejb') or '',
-            'po': r.get('numero_po') or '',
-            'cooperador': 'COBRA',
+            'po': ', '.join(ordenes),
+            'detalle_oc': detalle_oc,
+            'archivos_oc': r['ocs_proveedor'],
+            'archivos_factura': r['facturas_proveedor'],
+            'detalle_wo': [{'numero': t, 'fm_office': oficinas.get((proyecto_flm, t.lower()), '')} for t in tickets],
+            'caja_chica': len(vinculadas),
+            'monto_caja_chica': _importe(sum((_monto(d['monto']) or Decimal('0') for d in vinculadas), Decimal('0'))),
+            'solicitudes_caja_chica': vinculadas,
+            'correo_adjunto': adjunto,
+            'correo_leer_asunto': bool(adjunto and nombre_adjunto not in asuntos
+                                      and _expediente_extension(adjunto, '') in ('.eml', '.msg')),
+            'cotizacion_generada': r['cotizacion_generada'],
             'gestor_hw': str(datos.get('NOMBRE CLIENTE') or '').strip(),
             'site_id': _site_id(datos),
             'site': str(datos.get('NOMBRE SITE') or r.get('site') or '').strip(),
-            'fm_office': oficina,
+            'fm_office': oficina or str(datos.get('FM OFFICE') or datos.get('FM Office') or '').strip(),
             'region': str(datos.get('REGION') or datos.get('DEPARTAMENTO') or '').strip(),
             'tipo': tipo,
             'subtipo': subtipo,
             'descripcion': str(datos.get('MOTIVO') or datos.get('OBJETIVO') or r.get('objetivo') or '').strip(),
-            'fecha_ejecucion': str(r.get('fecha_fin') or r.get('fecha_inicio') or '').strip(),
-            'periodo': _periodo(r.get('fecha_fin') or r.get('fecha_inicio')),
-            'condicion': str(datos.get('TIPO DE GASTO') or r.get('tipo_gasto') or '').strip(),
+            'fecha_ejecucion': fecha_ejecucion,
+            'periodo': r.get('periodo_ejecucion') or (fecha_ejecucion[:7] if _periodo(fecha_ejecucion) else ''),
+            'condicion': 'Factura',
             'lpus': '',
-            'facturas_asociadas': len(facturas),
-            'costo_facturas': _importe(costo),
-            'valor_faltante': _importe(faltante),
+            'cotizaciones_asociadas': 0,
+            'total_oc': _importe(costo_oc),
+            'valor_faltante': _importe(diferencia_oc),
             'facturas': _importe(sub_total),
             'fee': _importe(fee),
             'total_fee': _importe(total),
-            'reporte_fotografico': 1 if r.get('tiene_sustento') else 0,
-            'comprobante': 1 if facturas else 0,
+            'reporte_fotografico': reporte,
+            'comprobante': '',
             'cotizacion': 1 if r.get('cotizacion_generada') else 0,
             'correo_ppto': 1 if r.get('correo_cliente') else 0,
-            'correo_reporte': 1 if str(datos.get('_SUSTENTO_APROBADO') or '').strip() == '1' else 0,
-            'documentacion': round((r.get('avance') or 0) / 100, 2),
+            'correo_reporte': 1 if datos.get('ADJUNTO CORREO VALIDACION REPORTE') else 0,
+            'documentacion': r.get('avance', 0),
+            'aplicabilidad': {campo: '1' if estado == 'No aplica' else '0'
+                              for campo, estado in r['documentos'].items()},
             'status': r.get('estado_liquidacion') or 'Pendiente',
             'cliente': proyecto_flm or str(datos.get('CLIENTE') or familia or '').strip(),
             'repositorio': r.get('correlativo') or '',
@@ -443,12 +489,10 @@ def _control_registros():
             'fecha_creacion': str(datos.get('FECHA') or '').replace('T', ' ')[:16],
             'ticket': ticket,
             'presupuesto': str(datos.get('N° COTIZACION') or r.get('cotizacion') or '').strip(),
-            'correo_asunto': r.get('nombre_correo') or '',
-            'documentador': '',
+            'correo_asunto': asuntos.get(nombre_adjunto, ''),
+            'documentador': datos.get('DOCUMENTADOR RESPONSABLE') or datos.get('ATENDIDO POR') or '',
             'observaciones': r.get('observacion') or '',
-            'estado_correo': 'Validación cliente' if r.get('correo_cliente') else 'Pendiente',
-            'tipo_atencion': cot_new.tipo_atencion(datos),
-            'numero_factura': datos.get('NUMERO FACTURA PROVEEDOR') or '',
+            'estado_correo': r.get('estado_correo') or 'Pendiente',
         })
     return filas
 
@@ -456,7 +500,7 @@ def _control_registros():
 @bp.route('/control')
 @login_required
 def control():
-    """Versión paralela con las columnas del Excel de control (no reemplaza la actual)."""
+    """Vista de Liquidaciones con las columnas del Excel de control."""
     _autorizar()
     return render_template('liquidaciones_control.html',
                            proyectos_list=get_menu_proyectos(session.get('user_id'), session.get('rol')))
@@ -466,7 +510,35 @@ def control():
 @login_required
 def control_registros():
     _autorizar()
-    return jsonify({'registros': _control_registros()})
+    return jsonify({'registros': _control_registros(), 'estados': ESTADOS_EXPENSE, 'estados_correo': ESTADOS_CORREO})
+
+
+@bp.route('/api/control/registros/<int:origen_id>/asunto')
+@login_required
+def control_asunto(origen_id):
+    _autorizar()
+    from services.correo_asunto import leer_asunto
+
+    proyecto = Proyecto.query.filter_by(nombre='Cotizaciones').first()
+    origen = db.session.get(NucleusData, origen_id)
+    if not origen or not proyecto or origen.proyecto_id != proyecto.id:
+        abort(404)
+    datos = json.loads(origen.data_json or '{}')
+    if not _ingresada(datos):
+        abort(404)
+    adjunto = _url_documento(datos.get('ADJUNTO CORREO CLIENTE'))
+    extension = _expediente_extension(adjunto, '')
+    if extension not in ('.eml', '.msg'):
+        return jsonify(error='El adjunto no contiene un correo MSG o EML.'), 422
+    try:
+        with _expediente_fuente(adjunto, 'cotizacion/correo', proyecto) as fuente:
+            asunto = leer_asunto(fuente, extension)
+    except ValueError as error:
+        return jsonify(error=str(error)), 422
+    except Exception:
+        current_app.logger.warning('No se pudo leer el correo de liquidación %s', origen_id, exc_info=True)
+        return jsonify(error='No se pudo leer el asunto del correo adjunto.'), 422
+    return jsonify(asunto=asunto)
 
 
 @bp.route('/api/registros/<int:origen_id>/sustento')
@@ -585,9 +657,11 @@ def rendiciones():
 CAMPOS_MANUALES = {
     'monto_cobra', 'numero_expense',
     'estado_expense', 'observacion', 'mes_cierre', 'numero_po', 'codigo_ajb_ejb', 'estado_liquidacion',
+    'periodo_ejecucion', 'total_oc', 'estado_correo', 'monto_por_oc',
     'no_aplica_sustento', 'no_aplica_factura', 'no_aplica_correo', 'no_aplica_cotizacion',
 }
 ESTATUS = ('Pendiente', 'Stand by', 'Culminado')
+ESTADOS_CORREO = ('Pendiente', 'Aprobado', 'Observado')
 ESTADOS_EXPENSE = ('En borrador', 'En revisión', 'Observado', 'Rechazado', 'Aprobado', 'Pendiente', 'Con PO')
 
 
@@ -654,33 +728,46 @@ def guardar(origen_id):
     proyecto = Proyecto.query.filter_by(nombre='Cotizaciones').first()
     if not origen or not proyecto or origen.proyecto_id != proyecto.id:
         return jsonify({'error': 'Cotización no encontrada.'}), 404
-    if not _ingresada(json.loads(origen.data_json)):
+    datos_origen = json.loads(origen.data_json)
+    if not _ingresada(datos_origen):
         return jsonify({'error': 'La cotización fue cancelada o rechazada; ya no se edita en Liquidaciones.'}), 409
     cambios = request.get_json(silent=True)
     if not isinstance(cambios, dict) or not cambios or set(cambios) - CAMPOS_MANUALES:
         return jsonify({'error': 'Solo puedes editar los campos manuales de Liquidaciones.'}), 400
     nuevos = {}
     for campo, valor in cambios.items():
+        if campo == 'monto_por_oc':
+            if not isinstance(valor, dict) or not isinstance(valor.get('numero'), str):
+                return jsonify({'error': 'El número de OC es inválido.'}), 400
+            monto_enviado = valor.get('monto')
+            texto_monto = str(monto_enviado if monto_enviado is not None else '').strip()
+            importe_oc = _monto(texto_monto)
+            if texto_monto and (importe_oc is None or importe_oc < 0):
+                return jsonify({'error': 'El importe de la OC debe ser mayor o igual a cero.'}), 400
+            nuevos[campo] = (valor['numero'], _importe(importe_oc))
+            continue
         if not isinstance(valor, (str, int, float)) and valor is not None:
             return jsonify({'error': 'Valor de campo inválido.'}), 400
         valor = str(valor if valor is not None else '').strip()
         if len(valor) > (4000 if campo == 'observacion' else 200):
             return jsonify({'error': 'El texto supera el tamaño permitido.'}), 400
-        if campo == 'monto_cobra' and valor:
+        if campo in ('monto_cobra', 'total_oc') and valor:
             numero = _monto(valor)
             if numero is None or numero < 0:
-                return jsonify({'error': 'Monto Cobra debe ser un importe válido mayor o igual a cero.'}), 400
+                return jsonify({'error': 'El monto debe ser un importe válido mayor o igual a cero.'}), 400
             valor = _importe(numero)
         if campo == 'estatus' and valor and valor not in ESTATUS:
             return jsonify({'error': 'Estatus inválido.'}), 400
         if campo in ('estado_expense', 'estado_liquidacion') and valor and valor not in ESTADOS_EXPENSE:
             return jsonify({'error': 'Estado Expense inválido.'}), 400
-        if campo in ('fecha_fin', 'mes_cierre') and valor:
+        if campo in ('fecha_fin', 'mes_cierre', 'periodo_ejecucion') and valor:
             formato = '%Y-%m-%d' if campo == 'fecha_fin' else '%Y-%m'
             try:
                 datetime.strptime(valor, formato)
             except ValueError:
                 return jsonify({'error': 'Fecha inválida.'}), 400
+        if campo == 'estado_correo' and valor and valor not in ESTADOS_CORREO:
+            return jsonify({'error': 'Estado de correo inválido.'}), 400
         if campo.startswith('no_aplica_') and valor not in ('', '0', '1'):
             return jsonify({'error': 'La opción No aplica es inválida.'}), 400
         nuevos[campo] = valor
@@ -689,11 +776,20 @@ def guardar(origen_id):
         detalle = RefacturableDetalle(origen_id=origen_id)
         db.session.add(detalle)
     seguimiento = json.loads(detalle.data_json or '{}')
+    monto_por_oc = nuevos.pop('monto_por_oc', None)
+    if monto_por_oc:
+        numero, importe_oc = monto_por_oc
+        ordenes = _ordenes_control(datos_origen)
+        if numero not in ordenes:
+            return jsonify({'error': 'La OC no está vinculada a esta liquidación.'}), 400
+        seguimiento.setdefault('montos_oc', {})[numero] = importe_oc
     seguimiento.update(nuevos)
     detalle.data_json = json.dumps(seguimiento, ensure_ascii=False)
     detalle.actualizado_por = '' if session.get('silent_mode') else str(session.get('username') or session.get('user_id') or '')
     detalle.actualizado_en = datetime.utcnow()
     db.session.commit()
+    if request.args.get('control') == '1':
+        return jsonify(registro=_control_registros(origen_ids=[origen_id])[0])
     return jsonify({'registro': _registros(origen_ids=[origen_id],
                                            resumen=request.args.get('resumen') == '1')[0]})
 

@@ -174,7 +174,7 @@ def test_proveedor_varios_registros_y_total(auth_client, cotizacion):
     registros = [{'factura': 'F001-1', 'oc': 'OC-1', 'subtotal': '100.50', 'url': urls[0]},
                  {'factura': 'F001-2', 'oc': 'OC-1', 'subtotal': '1,200.25', 'url': urls[1]},
                  {'factura': 'F002-3', 'oc': 'OC-2', 'subtotal': '0', 'url': urls[2]}]
-    r = auth_client.post('/api/cotizacion/proveedor', json={'key': key, 'registros': registros})
+    r = auth_client.post('/api/cotizacion/proveedor', json={'key': key, 'registros': registros, 'montos_oc': {'OC-1': '1350', 'OC-2': '90'}})
     assert r.status_code == 200, r.json
     datos = r.json['newData']
     assert [x['subtotal'] for x in datos['_PROVEEDOR_REGISTROS']] == ['100.50', '1200.25', '0.00']
@@ -184,6 +184,12 @@ def test_proveedor_varios_registros_y_total(auth_client, cotizacion):
     assert datos['NUMERO OC PROVEEDOR'] == 'OC-1, OC-2'
     assert datos['ADJUNTO FACTURA PROVEEDOR'] == urls[0]
     assert datos['_PROVEEDOR_FACTURAS'] == urls
+    assert datos['_PROVEEDOR_MONTOS_OC'] == {'OC-1': '1350.00', 'OC-2': '90.00'}
+    control = auth_client.get('/liquidaciones/api/control/registros')
+    fila = next(f for f in control.json['registros'] if f['presupuesto'] == (datos.get('N° COTIZACION') or key))
+    assert fila['po'] == 'OC-1, OC-2'
+    assert fila['total_oc'] == '1440.00'
+    assert [oc['monto'] for oc in fila['detalle_oc']] == ['1350.00', '90.00']
     # Cada registro exige número, OC, subtotal y su propio archivo
     for cambio, mensaje in (({'oc': ''}, 'OC'), ({'subtotal': 'abc'}, 'subtotal'), ({'url': ''}, 'adjunta'),
                             ({'url': '/api/cotizacion/correo/1/OTRA/factura_proveedor_x.pdf'}, 'no corresponde')):

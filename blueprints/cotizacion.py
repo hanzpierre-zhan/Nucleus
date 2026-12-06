@@ -1233,7 +1233,7 @@ def api_cotizacion_proveedor():
     if not _cot_en_proveedor(row):
         return jsonify({'error': 'La cotización debe estar aprobada por el cliente.'}), 409
     if 'registros' in data:
-        error = _guardar_registros_proveedor(proy, key, row, data.get('registros'))
+        error = _guardar_registros_proveedor(proy, key, row, data.get('registros'), data.get('montos_oc'))
         if error:
             return jsonify({'error': error}), 400
         _marcar_fecha_factura(row)
@@ -1289,7 +1289,7 @@ def _marcar_fecha_factura(row):
         row['FECHA FACTURA PROVEEDOR'] = (datetime.utcnow() - timedelta(hours=5)).strftime('%Y-%m-%d %H:%M:%S')
 
 
-def _guardar_registros_proveedor(proy, key, row, registros):
+def _guardar_registros_proveedor(proy, key, row, registros, montos_oc=None):
     """Una fila por factura: número, OC, subtotal y su archivo.
 
     Los campos de siempre (NUMERO FACTURA/OC, SUBTOTAL, ADJUNTO) se derivan de
@@ -1317,6 +1317,19 @@ def _guardar_registros_proveedor(proy, key, row, registros):
         if not url.startswith(prefijo) or any(c in url for c in ('<', '>', '"', "'", '\\')):
             return 'Registro %d: la factura no corresponde a esta cotización.' % n
         limpios.append({'factura': factura, 'oc': oc, 'subtotal': _importe(importe), 'url': url})
+    if montos_oc is not None:
+        ordenes = {r['oc'] for r in limpios}
+        if not isinstance(montos_oc, dict) or set(montos_oc) - ordenes:
+            return 'Los importes deben corresponder a las OC ingresadas.'
+        importes_oc = {}
+        for numero, valor in montos_oc.items():
+            if valor is None or str(valor).strip() == '':
+                continue
+            monto = _monto(valor)
+            if monto is None or monto < 0:
+                return 'Ingresa un importe sin IGV válido para la OC %s.' % numero
+            importes_oc[numero] = _importe(monto)
+        row['_PROVEEDOR_MONTOS_OC'] = importes_oc
     total = sum((_monto(r['subtotal']) for r in limpios), Decimal('0'))
     row.update({
         '_PROVEEDOR_REGISTROS': limpios,
@@ -1429,6 +1442,14 @@ def api_cotizacion_subir_correo():
         fila=NucleusData.query.filter_by(id=fila.id).populate_existing().with_for_update().one()
         datos = json.loads(fila.data_json or '{}')
         datos.setdefault('_ADJUNTOS_NOMBRES', {})[nombre] = original
+        if not (es_adicional or es_proveedor or es_pago) and ext in ('.msg', '.eml'):
+            from services.correo_asunto import leer_asunto
+            try:
+                with open(ruta_tmp, 'rb') as mensaje:
+                    asunto = leer_asunto(mensaje, ext)
+                datos.setdefault('_ADJUNTOS_ASUNTOS', {})[nombre] = asunto
+            except Exception:
+                current_app.logger.warning('No se pudo leer el asunto del correo de cotización %s', fila.id, exc_info=True)
         if es_adicional:
             datos.setdefault('_EVIDENCIAS_LIQUIDACION', []).append({'url': url, 'nombre': original})
             db.session.add(NucleusHistory(proyecto_id=proy.id, key_value=fila.key_value, data_json=fila.data_json))
@@ -1868,6 +1889,10 @@ def _guardar_sustento(datos, finalizar=False):
         if wo_definida.casefold() != wo.casefold(): ejecucion.pop(wo.casefold(), None)
         ejecucion[wo_definida.casefold()] = {'inicio': str(nuevo.get('INICIO EJECUCION') or '').strip(),
                                              'fin': str(nuevo.get('FIN EJECUCION') or '').strip()}
+    if cambios or finalizar:
+        usuario = audit_user()
+        if usuario:
+            d['DOCUMENTADOR RESPONSABLE'] = usuario
     if finalizar:
         d['ESTADO COTIZACION']='Atendido'
         d['_SUSTENTO_VALIDADO']=datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')

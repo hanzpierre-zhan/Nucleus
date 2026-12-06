@@ -1,12 +1,10 @@
 {% extends 'base.html' %}
 {% block title %}Liquidaciones · Vista Control{% endblock %}
 {% block content %}
-{# Vista paralela con las columnas del Excel de control. No reemplaza Liquidaciones. #}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/caja-chica.css') }}">
-<link rel="stylesheet" href="/static/css/liquidaciones_control.css?v=3">
+<link rel="stylesheet" href="/static/css/liquidaciones_control.css?v=7">
 <section class="lqc cc-gestion" aria-label="Control de refacturables">
   <header class="lqc-barra">
-    <a class="lqc-volver" href="/liquidaciones/"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Liquidaciones</a>
     <div class="lqc-titulo">
       <h1>Control de refacturables</h1>
     </div>
@@ -17,6 +15,9 @@
       <summary class="lqc-select"><i class="fa-solid fa-table-columns" aria-hidden="true"></i> Columnas</summary>
       <div id="lqc-columnas" class="lqc-columnas-panel"></div>
     </details>
+    <a class="lqc-select" href="/liquidaciones/lpu">LPU</a>
+    <a class="lqc-select" href="/caja-chica/">Caja Chica</a>
+    <button type="button" id="lqc-zip" class="lqc-boton" disabled>Descargar ZIP</button>
     <button type="button" id="lqc-excel" class="lqc-boton" title="Exportar a Excel">
       <i class="fa-solid fa-file-excel" aria-hidden="true"></i><span>Excel</span>
     </button>
@@ -28,8 +29,15 @@
       <tbody></tbody>
     </table>
   </div>
+  <dialog id="lqc-detalle" class="lqc-detalle" aria-labelledby="lqc-detalle-titulo">
+    <header>
+      <h2 id="lqc-detalle-titulo"></h2>
+      <form method="dialog"><button class="lqc-select">Cerrar</button></form>
+    </header>
+    <div id="lqc-detalle-contenido"></div>
+  </dialog>
   <div id="lqc-filtro" class="cc-filtro" role="dialog" aria-label="Filtrar columna" hidden></div>
   <p id="lqc-estado" class="lqc-estado" role="status">Cargando…</p>
 </section>
-<script src="/static/js/liquidaciones_control.js?v=5" defer></script>
+<script src="/static/js/liquidaciones_control.js?v=11" defer></script>
 {% endblock %}

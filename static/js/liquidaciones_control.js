@@ -1,4 +1,4 @@
-/* Liquidaciones · Vista Control (Excel). Primera versión paralela, solo lectura. */
+/* Liquidaciones · Vista Control (Excel). Control y seguimiento de expedientes. */
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -9,54 +9,55 @@
 
   // Campos de control con las etiquetas de Nucleus.
   const COLUMNAS = [
-    {k: 'expense', t: 'N.º Expense'},
-    {k: 'anexo', t: 'Código AJB/EJB'},
-    {k: 'po', t: 'N.º OC'},
-    {k: 'cooperador', t: 'Contrata'},
-    {k: 'gestor_hw', t: 'Cliente'},
-    {k: 'site_id', t: 'Código de site'},
-    {k: 'site', t: 'Nombre del site'},
-    {k: 'fm_office', t: 'FM Office'},
+    {k: 'presupuesto', t: 'N.º de cotización', detalle: 'expediente'},
+    {k: 'expense', t: 'N.º Expense', campo: 'numero_expense', input: 'text'},
+    {k: 'anexo', t: 'Código AJB/EJB', campo: 'codigo_ajb_ejb', input: 'text'},
+    {k: 'po', t: 'N.º OC', detalle: 'oc'},
+    {k: 'gestor_hw', t: 'Nombre del cliente'},
+    {k: 'site_id', t: 'Código site'},
+    {k: 'site', t: 'Nombre site'},
+    {k: 'fm_office', t: 'FM Oficina'},
     {k: 'region', t: 'Región'},
-    {k: 'tipo', t: 'Tipo'},
-    {k: 'subtipo', t: 'Subtipo'},
+    {k: 'tipo', t: 'Tipo de cotización'},
+    {k: 'subtipo', t: 'Subtipo de cotización'},
     {k: 'descripcion', t: 'Descripción'},
     {k: 'fecha_ejecucion', t: 'Fecha de ejecución'},
-    {k: 'periodo', t: 'Período de ejecución'},
-    {k: 'condicion', t: 'Tipo de gasto'},
-    {k: 'lpus', t: 'LPUs Asociadas'},
-    {k: 'facturas_asociadas', t: 'Facturas asociadas'},
-    {k: 'costo_facturas', t: 'Costo facturas', money: true},
-    {k: 'valor_faltante', t: 'Valor faltante', money: true},
-    {k: 'facturas', t: 'Subtotal sin FEE', money: true},
-    {k: 'fee', t: 'Fee', money: true},
-    {k: 'total_fee', t: 'Subtotal + FEE', money: true},
-    {k: 'reporte_fotografico', t: 'Reporte fotográfico'},
+    {k: 'periodo', t: 'Período de ejecución', campo: 'periodo_ejecucion', input: 'month'},
+    {k: 'condicion', t: 'Condición'},
+    {k: 'lpus', t: 'LPU asociado', vacia: true},
+    {k: 'cotizaciones_asociadas', t: 'Cotizaciones asociadas'},
+    {k: 'total_oc', t: 'Total de OC', money: true, detalle: 'oc'},
+    {k: 'caja_chica', t: 'Solicitudes Caja Chica', detalle: 'caja'},
+    {k: 'monto_caja_chica', t: 'Monto solicitado Caja Chica', money: true, detalle: 'caja'},
+    {k: 'valor_faltante', t: 'Diferencia', money: true},
+    {k: 'facturas', t: 'Total de cotización sin FEE', money: true},
+    {k: 'fee', t: 'FEE (%)', porcentaje: true},
+    {k: 'total_fee', t: 'Total con FEE', money: true},
+    {k: 'reporte_fotografico', t: 'Reporte fotográfico', detalle: 'reporte'},
     {k: 'comprobante', t: 'Comprobante'},
     {k: 'cotizacion', t: 'Cotización'},
-    {k: 'correo_ppto', t: 'Correo de validación del cliente'},
+    {k: 'correo_ppto', t: 'Correo de validación de PPTO'},
     {k: 'correo_reporte', t: 'Correo de validación del reporte'},
-    {k: 'documentacion', t: 'Documentación'},
-    {k: 'status', t: 'Estado de liquidación'},
+    {k: 'documentacion', t: 'Documentación', porcentaje: true},
+    {k: 'status', t: 'Estado de liquidación', campo: 'estado_liquidacion'},
     {k: 'cliente', t: 'Proyecto'},
-    {k: 'repositorio', t: 'Repositorio'},
-    {k: 'mes', t: 'Mes de cierre'},
+    {k: 'repositorio', t: 'Repositorio', detalle: 'expediente'},
+    {k: 'mes', t: 'Mes de cierre', campo: 'mes_cierre', input: 'month'},
     {k: 'ultimo_cambio_por', t: 'Último cambio por'},
     {k: 'ultimo_cambio', t: 'Último cambio'},
     {k: 'creado_por', t: 'Creado por'},
     {k: 'fecha_creacion', t: 'Fecha de creación'},
-    {k: 'ticket', t: 'Número de ticket'},
-    {k: 'presupuesto', t: 'N.º de cotización'},
-    {k: 'correo_asunto', t: 'Nombre del correo adjunto'},
+    {k: 'ticket', t: 'N.º de WO', detalle: 'wo'},
+    {k: 'correo_asunto', t: 'Correo o asunto'},
     {k: 'documentador', t: 'Documentador Responsable'},
-    {k: 'observaciones', t: 'Observaciones'},
-    {k: 'estado_correo', t: 'Estado de correo de validación'},
-    {k: 'tipo_atencion', t: 'Tipo de atención'},
-    {k: 'numero_factura', t: 'N.º factura del proveedor'},
+    {k: 'observaciones', t: 'Observaciones', campo: 'observacion', input: 'text'},
+    {k: 'estado_correo', t: 'Estado de correo de validación', campo: 'estado_correo'},
   ];
 
+  const identificadores = ['presupuesto', 'expense', 'anexo'];
   const seleccionadas = new Set(COLUMNAS.map(col => col.k));
-  let registros = [];
+  let registros = [], estadosLiquidacion = [], estadosCorreo = [];
+  const seleccion = new Set();
   const busquedas = new Map();
   const filtros = new Map();
   const filtro = $('lqc-filtro');
@@ -122,11 +123,24 @@
     buscar.focus();
   }
 
+  function fijarIdentificador(celda, columna) {
+    const visibles = identificadores.filter(clave => seleccionadas.has(clave));
+    const posicion = visibles.indexOf(columna.k);
+    if (posicion < 0) return;
+    celda.classList.add('lqc-fija');
+    if (posicion === visibles.length - 1) celda.classList.add('lqc-fija-final');
+    celda.style.setProperty('--lqc-posicion', posicion);
+  }
+
   function pintar() {
     const fila = el('tr');
+    const cabeceraSeleccion = el('th', 'lqc-seleccion', 'ZIP');
+    cabeceraSeleccion.scope = 'col';
+    fila.append(cabeceraSeleccion);
     for (const col of COLUMNAS.filter(col => seleccionadas.has(col.k))) {
       const th = el('th');
       th.scope = 'col';
+      fijarIdentificador(th, col);
       const direccion = orden?.col === col ? orden.direccion : 0;
       th.setAttribute('aria-sort', direccion === 1 ? 'ascending' : direccion === -1 ? 'descending' : 'none');
       const cabecera = el('div', 'cc-th');
@@ -165,6 +179,185 @@
     pintarFilas();
   }
 
+  function tono(valor) {
+    const estado = plano(valor);
+    if (['aprobado', 'completo', 'con po'].includes(estado)) return 'lqc-ok';
+    if (['rechazado', 'observado'].includes(estado)) return 'lqc-alerta';
+    if (['pendiente', 'parcial', 'en revision'].includes(estado)) return 'lqc-pendiente';
+    return '';
+  }
+
+  function enlace(texto, ruta) {
+    const link = el('a', 'lqc-enlace', texto);
+    link.href = ruta;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    return link;
+  }
+
+  async function detalle(caso, tipo, titulo) {
+    const dialogo = $('lqc-detalle');
+    const cuerpo = $('lqc-detalle-contenido');
+    const ruta = '/liquidaciones/api/registros/' + caso.id;
+    $('lqc-detalle-titulo').textContent = titulo + ' · ' + caso.repositorio;
+    cuerpo.replaceChildren();
+    if (!dialogo.open) dialogo.showModal();
+    const lista = el('ul', 'lqc-detalle-lista');
+    const dato = (texto, adjunto) => {
+      const item = el('li', '', texto);
+      if (adjunto) item.append(' ', adjunto);
+      lista.append(item);
+    };
+    if (tipo === 'wo') {
+      for (const wo of caso.detalle_wo) dato(wo.numero + (wo.fm_office ? ' · ' + wo.fm_office : ''));
+    } else if (tipo === 'oc') {
+      for (const oc of caso.detalle_oc) {
+        dato(oc.numero + ' · ' + (oc.monto ? dinero(oc.monto) : 'Importe pendiente en Proveedor'));
+      }
+      for (const [i, url] of caso.archivos_oc.entries()) dato('', enlace('Ver archivo de OC ' + (i + 1), url));
+    } else if (tipo === 'caja') {
+      if (caso.solicitudes_caja_chica.length) {
+        const zip = el('button', 'lqc-boton', 'Descargar expedientes de Caja Chica');
+        zip.type = 'button';
+        zip.addEventListener('click', () => descargarZip(zip, '/liquidaciones/api/v2/caja-chica/expedientes',
+          caso.solicitudes_caja_chica.map(sol => sol.id)));
+        cuerpo.append(zip);
+      }
+      for (const sol of caso.solicitudes_caja_chica) {
+        dato([sol.codigo, sol.tecnico, sol.estado, dinero(sol.monto)].filter(Boolean).join(' · '),
+          sol.foto?.startsWith('/mobile/caja-chica/foto/') ? enlace('Ver depósito', sol.foto) : null);
+      }
+    } else if (tipo === 'asunto') {
+      const aviso = el('p', '', 'Leyendo el asunto del correo…');
+      cuerpo.append(aviso);
+      try {
+        const respuesta = await fetch('/liquidaciones/api/control/registros/' + caso.id + '/asunto');
+        const datos = await respuesta.json();
+        if (!respuesta.ok) throw Error(datos.error || 'No se pudo leer el asunto.');
+        caso.correo_asunto = datos.asunto;
+        caso.correo_leer_asunto = false;
+        aviso.textContent = datos.asunto || 'El correo no tiene asunto.';
+        pintarFilas();
+      } catch (error) {
+        aviso.textContent = error.message;
+      }
+    } else {
+      if (tipo === 'expediente') {
+        dato('', enlace('Descargar expediente (ZIP)', ruta + '/expediente'));
+        if (caso.cotizacion_generada) dato('', enlace('Ver cotización (PDF)', ruta + '/pdf'));
+        if (caso.correo_adjunto) dato('', enlace('Ver correo adjunto', caso.correo_adjunto));
+        for (const [i, archivo] of caso.archivos_factura.entries()) dato('', enlace('Ver factura adjunta ' + (i + 1), archivo));
+        const requisitos = el('details', 'lqc-requisitos');
+        requisitos.append(el('summary', '', 'Documentos que aplican al expediente'));
+        for (const [clave, titulo] of Object.entries({
+          sustento: 'Reporte fotográfico', factura: 'Factura', correo: 'Correo de validación', cotizacion: 'Cotización',
+        })) {
+          const campo = {k: clave, t: titulo, campo: 'no_aplica_' + clave,
+            opciones: [['0', 'Aplica'], ['1', 'No aplica']]};
+          const etiqueta = el('label', 'lqc-oc-manual', titulo);
+          etiqueta.append(editor(campo, {...caso, [clave]: caso.aplicabilidad[clave]}));
+          requisitos.append(etiqueta);
+        }
+        cuerpo.append(requisitos);
+      }
+      if (caso.reporte_fotografico !== 'Pendiente') {
+        dato('', enlace('Descargar reporte fotográfico (ZIP)', ruta + '/expediente?documentos=reporte'));
+      }
+      const fotos = el('div');
+      if (lista.childElementCount) cuerpo.append(lista);
+      cuerpo.append(fotos);
+      try {
+        const respuesta = await fetch(ruta + '/sustento');
+        if (!respuesta.ok) throw Error('No se pudo cargar el detalle del sustento.');
+        const {registro} = await respuesta.json();
+        for (const [fase, archivos] of Object.entries(registro.fotos)) {
+          const comentario = registro.comentarios[fase];
+          if (!archivos.length && !comentario) continue;
+          fotos.append(el('h3', '', fase), el('p', '', comentario));
+          for (const [i, archivo] of archivos.entries()) {
+            if (archivo.startsWith('/api/evidencia/foto/')) fotos.append(enlace('Foto ' + (i + 1), archivo), ' ');
+          }
+        }
+      } catch {
+        fotos.textContent = 'No se pudo cargar el detalle del sustento.';
+      }
+    }
+    if (!lista.childElementCount && ['wo', 'oc', 'caja'].includes(tipo)) dato('Sin registros vinculados.');
+    if (!lista.parentNode && lista.childElementCount && ['wo', 'oc', 'caja'].includes(tipo)) cuerpo.prepend(lista);
+  }
+
+  async function descargarZip(boton, ruta, ids) {
+    boton.disabled = true;
+    try {
+      const respuesta = await fetch(ruta, {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ids}),
+      });
+      if (!respuesta.ok) throw Error((await respuesta.json().catch(() => ({}))).error || 'No se pudo preparar el ZIP.');
+      const url = URL.createObjectURL(await respuesta.blob());
+      const link = el('a');
+      link.href = url;
+      link.download = 'Expedientes.zip';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch (error) {
+      (window.nucleusAlert || alert)(error.message);
+    } finally {
+      boton.disabled = boton.id === 'lqc-zip' && !seleccion.size;
+    }
+  }
+
+  function editor(col, caso) {
+    let anterior = String(caso[col.k] ?? '');
+    const control = el(col.input ? 'input' : 'select', 'lqc-editor' + (col.input ? '' : ' ' + tono(anterior)));
+    if (col.input) {
+      control.type = col.input;
+      if (col.input === 'number') Object.assign(control, {min: '0', step: '0.01', placeholder: 'S/ —'});
+      if (col.input === 'text') Object.assign(control, {maxLength: col.k === 'observaciones' ? 4000 : 200, placeholder: 'Ingresar'});
+    } else {
+      const opciones = col.k === 'estado_correo' ? estadosCorreo : estadosLiquidacion;
+      const pares = col.opciones || [...new Set([...opciones, anterior].filter(Boolean))].map(v => [v, v]);
+      control.append(...pares.map(([valor, texto]) => new Option(texto, valor)));
+    }
+    control.value = anterior;
+    control.setAttribute('aria-label', col.t + ' · ' + caso.repositorio);
+    control.addEventListener('change', async () => {
+      if (!control.reportValidity()) { control.value = anterior; return; }
+      control.disabled = true;
+      try {
+        const respuesta = await fetch('/liquidaciones/api/registros/' + caso.id + '?control=1', {
+          method: 'PATCH', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({[col.campo]: control.value}),
+        });
+        const resultado = await respuesta.json();
+        if (!respuesta.ok) throw Error(resultado.error || 'No se pudo guardar el cambio.');
+        const actual = resultado.registro;
+        const original = registros.find(fila => fila.id === caso.id);
+        if (original?.correo_asunto && actual.correo_adjunto === original.correo_adjunto && !actual.correo_asunto) {
+          actual.correo_asunto = original.correo_asunto;
+          actual.correo_leer_asunto = false;
+        }
+        anterior = control.value;
+        registros = registros.map(fila => fila.id === caso.id ? actual : fila);
+        pintarFilas();
+      } catch (error) {
+        control.value = anterior;
+        (window.nucleusAlert || alert)(error.message);
+      } finally {
+        control.disabled = false;
+      }
+    });
+    return control;
+  }
+
+  function formato(col, valor) {
+    if (col.vacia) return '';
+    if (col.money) return dinero(valor);
+    if (col.porcentaje && valor != null && valor !== '') return Number(valor).toLocaleString('es-PE') + ' %';
+    return crudo(valor);
+  }
+
   function pintarFilas() {
     const filas = visibles();
     const columnas = COLUMNAS.filter(col => seleccionadas.has(col.k));
@@ -172,10 +365,40 @@
     cuerpo.replaceChildren();
     for (const c of filas) {
       const f = el('tr');
+      const elegir = el('input');
+      elegir.type = 'checkbox';
+      elegir.checked = seleccion.has(c.id);
+      elegir.setAttribute('aria-label', 'Seleccionar expediente ' + c.repositorio);
+      elegir.addEventListener('change', () => {
+        if (elegir.checked) seleccion.add(c.id);
+        else seleccion.delete(c.id);
+        $('lqc-zip').disabled = !seleccion.size;
+      });
+      const celdaSeleccion = el('td', 'lqc-seleccion');
+      celdaSeleccion.append(elegir);
+      f.append(celdaSeleccion);
       for (const col of columnas) {
         const valor = c[col.k];
-        const celda = el('td', col.money ? 'num' : '', col.money ? dinero(valor) : crudo(valor));
-        celda.title = celda.textContent;
+        const celda = el('td', col.money || col.porcentaje ? 'num' : '');
+        fijarIdentificador(celda, col);
+        const texto = formato(col, valor);
+        celda.title = texto;
+        if (col.k === 'correo_asunto' && c.correo_leer_asunto) {
+          const boton = el('button', 'lqc-detalle-btn', 'Leer asunto del correo');
+          boton.type = 'button';
+          boton.addEventListener('click', () => detalle(c, 'asunto', col.t));
+          celda.append(boton);
+        } else if (col.campo) celda.append(editor(col, c));
+        else if (col.detalle && (col.detalle === 'oc' ? c.po : col.detalle === 'caja' ? c.caja_chica : valor)) {
+          const etiqueta = col.k === 'total_oc' && !valor ? 'Ver importes de OC' : texto;
+          const boton = el('button', 'lqc-detalle-btn ' + (col.detalle === 'reporte' ? tono(valor) : ''), etiqueta);
+          boton.type = 'button';
+          boton.addEventListener('click', () => detalle(c, col.detalle, col.t));
+          celda.append(boton);
+        } else celda.textContent = col.k === 'po' && !valor ? '' : texto;
+        if (col.k === 'valor_faltante' && valor !== '' && valor != null) {
+          celda.classList.add(Number(valor) === 0 ? 'lqc-ok' : Number(valor) > 0 ? 'lqc-pendiente' : 'lqc-alerta');
+        }
         f.append(celda);
       }
       cuerpo.append(f);
@@ -188,9 +411,12 @@
 
   function exportar() {
     if (typeof XLSX === 'undefined') { (window.nucleusAlert || alert)('Librería de exportación no disponible.'); return; }
-    const filas = visibles().map(c => Object.fromEntries(COLUMNAS.map(col => [col.t, col.money ? (c[col.k] == null || c[col.k] === '' ? null : Number(c[col.k])) : c[col.k]])));
+    const filas = visibles().map(c => Object.fromEntries(COLUMNAS.map(col => {
+      const valor = c[col.k];
+      return [col.t, col.money || col.porcentaje ? (valor == null || valor === '' ? null : Number(valor)) : valor];
+    })));
     const libro = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filas), 'Control');
+    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filas, {header: COLUMNAS.map(col => col.t)}), 'Expenses');
     XLSX.writeFile(libro, 'Control_Refacturables.xlsx');
   }
 
@@ -199,12 +425,18 @@
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { $('lqc-estado').textContent = j.error || 'No se pudo cargar.'; return; }
     registros = j.registros || [];
+    estadosLiquidacion = j.estados || [];
+    estadosCorreo = j.estados_correo || [];
     const clientes = [...new Set(registros.map(c => c.cliente).filter(Boolean))].sort();
     const select = $('lqc-cliente');
+    const proyectoActual = select.value;
     select.replaceChildren(select.options[0], ...clientes.map(v => new Option(v, v)));
-    const estados = [...new Set(registros.map(c => c.status).filter(Boolean))].sort();
+    select.value = clientes.includes(proyectoActual) ? proyectoActual : '';
+    const estados = [...new Set([...estadosLiquidacion, ...registros.map(c => c.status)].filter(Boolean))].sort();
     const estado = $('lqc-liquidacion');
+    const estadoActual = estado.value;
     estado.replaceChildren(estado.options[0], ...estados.map(v => new Option(v, v)));
+    estado.value = estados.includes(estadoActual) ? estadoActual : '';
     pintar();
   }
 
@@ -213,7 +445,7 @@
     const check = el('input');
     check.type = 'checkbox';
     check.checked = seleccionadas.has(col.k);
-    check.disabled = col.k === 'presupuesto';
+    check.disabled = identificadores.includes(col.k);
     check.addEventListener('change', () => {
       if (check.checked) seleccionadas.add(col.k);
       else seleccionadas.delete(col.k);
@@ -233,5 +465,7 @@
   $('lqc-buscar').addEventListener('input', pintarFilas);
   $('lqc-cliente').addEventListener('change', pintarFilas);
   $('lqc-excel').addEventListener('click', exportar);
+  $('lqc-zip').addEventListener('click', evento => descargarZip(evento.currentTarget,
+    '/liquidaciones/api/registros/expedientes?documentos=liquidacion', [...seleccion]));
   cargar().catch(() => { $('lqc-estado').textContent = 'No se pudo cargar el control.'; });
 })();

@@ -60,7 +60,7 @@ def test_fechas_en_sustento_validacion_y_persistencia(app,auth_client,liquidacio
 def test_nombre_liquidaciones_y_compatibilidad(auth_client):
     for ruta in ('/liquidaciones/','/refacturable/'):
         r=auth_client.get(ruta);assert r.status_code==200
-        assert b'Liquidaciones' in r.data and b'liquidaciones.js' in r.data
+        assert b'Liquidaciones' in r.data and b'liquidaciones_control.js' in r.data
     # La vista anterior ya no existe.
     assert auth_client.get('/liquidaciones/clasico').status_code==404
 
@@ -188,6 +188,7 @@ def test_guardar_caso_no_procesa_seguimientos_ajenos(app, auth_client, liquidaci
 
 
 def test_navegador_carga_ligera_sustento_y_recuperacion(app, auth_client, liquidacion):
+    import os
     import threading
     from werkzeug.serving import make_server
     playwright = pytest.importorskip('playwright.sync_api')
@@ -197,39 +198,53 @@ def test_navegador_carga_ligera_sustento_y_recuperacion(app, auth_client, liquid
     hilo.start()
     try:
         with playwright.sync_playwright() as p:
-            navegador = p.chromium.launch(headless=True)
+            navegador = p.chromium.launch(headless=True, channel=os.getenv('NUCLEUS_TEST_BROWSER_CHANNEL') or None)
             try:
                 contexto = navegador.new_context()
                 contexto.add_cookies([{'name': 'session', 'value': auth_client.get_cookie('session').value,
                                        'domain': '127.0.0.1', 'path': '/'}])
                 pagina = contexto.new_page()
                 errores, consultas = [], []
+                pagina.route('**/api/perfil-personal', lambda route: route.fulfill(
+                    json={'perfil': {'fecha_nacimiento': '1980-01-01'}, 'cumpleanos': []}))
                 pagina.on('pageerror', lambda error: errores.append(str(error)))
                 pagina.on('request', lambda req: consultas.append(req.url))
                 pagina.goto(f'http://127.0.0.1:{servidor.server_port}/liquidaciones/',
                              wait_until='networkidle')
-                fila = pagina.locator('#ref-grid .tabulator-row', has_text='LIQ-COT-TEST')
-                playwright.expect(fila).to_be_visible()
-                assert sum('/api/registros?resumen=1' in url for url in consultas) == 1
+                fila = pagina.locator('#lqc-tabla tbody tr', has_text='LIQ-COT-TEST')
+                playwright.expect(fila).to_be_attached()
+                assert sum('/api/control/registros' in url for url in consultas) == 1
                 assert not any('/sustento' in url or '/api/rendiciones' in url for url in consultas)
+                playwright.expect(pagina.get_by_role('columnheader', name='Contrata')).to_have_count(0)
+                fijas = pagina.locator('#lqc-tabla thead .lqc-fija')
+                assert [celda.strip() for celda in fijas.locator('.cc-th-nombre').all_text_contents()] == [
+                    'N.º de cotización', 'N.º Expense', 'Código AJB/EJB']
+                posiciones = fijas.evaluate_all('(celdas) => celdas.map(c => c.getBoundingClientRect().left)')
+                pagina.locator('.lqc-tabla-caja').evaluate('(tabla) => tabla.scrollLeft = 1000')
+                assert fijas.evaluate_all('(celdas) => celdas.map(c => c.getBoundingClientRect().left)') == posiciones
+                playwright.expect(fila.get_by_role('button', name='Agregar OC')).to_have_count(0)
+
+                fila.get_by_role('button', name='LIQ-WO-TEST').click()
+                dialogo = pagina.get_by_role('dialog', name='N.º de WO', exact=False)
+                playwright.expect(dialogo).to_contain_text('LIQ-WO-TEST')
+                dialogo.get_by_role('button', name='Cerrar').click()
 
                 patron = f'**/api/registros/{liquidacion}/sustento'
                 pagina.route(patron, lambda route: route.fulfill(
                     status=503, content_type='application/json', body='{"error":"Sustento temporalmente no disponible"}'))
-                fila.get_by_role('button', name='Ver sustento').click()
-                playwright.expect(pagina.locator('#liq-sustento-body')).to_have_text('Sustento temporalmente no disponible')
-                pagina.locator('#liq-sustento-close').click()
+                fila.get_by_role('button', name='Parcial', exact=True).click()
+                detalle = pagina.locator('#lqc-detalle-contenido')
+                playwright.expect(detalle).to_contain_text('No se pudo cargar el detalle del sustento.')
+                pagina.locator('#lqc-detalle').get_by_role('button', name='Cerrar').click()
                 pagina.unroute(patron)
-                fila.get_by_role('button', name='Ver sustento').click()
-                playwright.expect(pagina.locator('#liq-sustento-body')).to_contain_text('Trabajo iniciado')
-                playwright.expect(pagina.locator('#liq-sustento-body img')).to_have_attribute('src', '/static/inicio.jpg')
-                pagina.locator('#liq-sustento-close').click()
+                fila.get_by_role('button', name='Parcial', exact=True).click()
+                playwright.expect(detalle).to_contain_text('Trabajo iniciado')
+                pagina.locator('#lqc-detalle').get_by_role('button', name='Cerrar').click()
 
-                fila.get_by_role('link', name='Datos manuales de la cotización LIQ-COT-TEST').click()
-                pagina.locator('[name="observacion"]').fill('Edición desde carga ligera')
-                pagina.locator('#ref-save').click()
-                playwright.expect(pagina.locator('#ref-editor')).not_to_be_visible()
-                playwright.expect(fila).to_contain_text('Edición desde carga ligera')
+                desplegable = fila.get_by_role('combobox', name='Estado de liquidación', exact=False)
+                with pagina.expect_response(lambda respuesta: '?control=1' in respuesta.url and respuesta.ok):
+                    desplegable.select_option('En revisión')
+                playwright.expect(desplegable).to_have_value('En revisión')
                 assert errores == []
             finally:
                 navegador.close()
@@ -247,5 +262,72 @@ def test_control_de_refacturables(auth_client, liquidacion):
     assert respuesta.status_code == 200
     fila = next(r for r in respuesta.json['registros'] if r['id'] == liquidacion)
     assert fila['cliente'] == 'FLM - CLARO'
-    assert fila['estado_correo'] == 'Validaci\u00f3n cliente'
-    assert fila['facturas_asociadas'] == 1
+    assert fila['estado_correo'] in ('Pendiente', 'Aprobado', 'Observado')
+    assert 'cooperador' not in fila
+    assert fila['condicion'] == 'Factura'
+    assert fila['cotizaciones_asociadas'] == 0
+    assert fila['lpus'] == ''
+    assert fila['po'] == '' and fila['detalle_oc'] == []
+    assert fila['total_oc'] == ''
+    assert fila['valor_faltante'] == ''
+    assert 'En revisión' in respuesta.json['estados']
+
+
+def test_control_suma_oc_y_conserva_estados_editados(app, auth_client, liquidacion):
+    from models import CajaChicaSolicitud
+
+    with app.app_context():
+        fila = db.session.get(NucleusData, liquidacion)
+        datos = json.loads(fila.data_json)
+        datos.update({'ITEMS_JSON': json.dumps([{'valor_final': '200'}]),
+                      'NUMERO OC PROVEEDOR': 'OC-ANTIGUA',
+                      '_PROVEEDOR_REGISTROS': [{'oc': 'OC-1'}, {'oc': 'OC-2'}, {'oc': 'OC-1'}]})
+        fila.data_json = json.dumps(datos)
+        solicitud = CajaChicaSolicitud(codigo='COB-LIQ-TEST', documento='00000000', tecnico='Prueba',
+                                       proyecto='CLARO', motivo='Prueba', banco='BCP', cuenta='0000',
+                                       total=45, historial=json.dumps([{'revision': {'cotizacion': 'LIQ-COT-TEST'}}]))
+        db.session.add(solicitud)
+        db.session.commit()
+        sid = solicitud.id
+
+    def control():
+        datos = auth_client.get('/liquidaciones/api/control/registros').json
+        return next(fila for fila in datos['registros'] if fila['id'] == liquidacion)
+
+    ruta = f'/liquidaciones/api/registros/{liquidacion}'
+    try:
+        assert auth_client.patch(ruta, json={'estado_correo': 'Observado', 'periodo_ejecucion': '2026-11',
+                                              'numero_po': 'PO-MANUAL',
+                                              'monto_por_oc': {'numero': 'OC-1', 'monto': '100'}}).status_code == 200
+        assert control()['total_oc'] == ''
+        assert auth_client.patch(ruta, json={'monto_por_oc': {'numero': 'OC-2', 'monto': '80'}}).status_code == 200
+        assert auth_client.patch(ruta, json={'monto_por_oc': {'numero': 'OC-3', 'monto': '90'}}).status_code == 400
+        fila = control()
+        assert fila['po'] == 'OC-1, OC-2' and len(fila['detalle_oc']) == 2
+        assert fila['total_oc'] == '180.00' and fila['valor_faltante'] == '20.00'
+        assert fila['fee'] == '5.00' and fila['total_fee'] == '210.00'
+        assert fila['estado_correo'] == 'Observado' and fila['periodo'] == '2026-11'
+        assert fila['caja_chica'] == 1 and fila['monto_caja_chica'] == '45.00'
+        assert fila['solicitudes_caja_chica'][0]['codigo'] == 'COB-LIQ-TEST'
+        assert fila['reporte_fotografico'] == 'Parcial'
+    finally:
+        with app.app_context():
+            db.session.delete(db.session.get(CajaChicaSolicitud, sid))
+            db.session.commit()
+
+
+def test_asunto_control_lee_el_encabezado_del_correo(auth_client, liquidacion, app, monkeypatch):
+    from io import BytesIO
+    from blueprints import refacturable
+
+    with app.app_context():
+        fila = db.session.get(NucleusData, liquidacion)
+        datos = json.loads(fila.data_json)
+        datos['ADJUNTO CORREO CLIENTE'] = '/api/cotizacion/correo/1/test/otro-nombre.eml'
+        fila.data_json = json.dumps(datos)
+        db.session.commit()
+    monkeypatch.setattr(refacturable, '_expediente_fuente', lambda *args: BytesIO(
+        b'Subject: =?utf-8?q?Validaci=C3=B3n_del_presupuesto?=\r\n\r\nContenido'))
+    respuesta = auth_client.get(f'/liquidaciones/api/control/registros/{liquidacion}/asunto')
+    assert respuesta.status_code == 200
+    assert respuesta.json['asunto'] == 'Validación del presupuesto'

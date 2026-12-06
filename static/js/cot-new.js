@@ -1155,6 +1155,22 @@
     const t = el('h4', 'cc-ficha-titulo'); t.append(icono('fa-file-invoice'), el('span', null, 'Facturas del proveedor')); caja.append(t);
     const lista = el('div', 'cn-facturas');
     const total = el('strong');
+    const importesOc = new Map(Object.entries(c._PROVEEDOR_MONTOS_OC || {}));
+    const camposOc = el('div', 'cn-facturas');
+    const actualizarOrdenes = () => {
+      const ordenes = [...new Set([...lista.children].map(f => f.oc.value.trim()).filter(Boolean))];
+      const actuales = new Map([...camposOc.querySelectorAll('input')].map(input => [input.dataset.oc, input.closest('label')]));
+      for (const [oc, etiqueta] of actuales) {
+        if (!ordenes.includes(oc)) etiqueta.remove();
+      }
+      for (const oc of ordenes) {
+        if (actuales.has(oc)) continue;
+        const input = Object.assign(el('input'), {type: 'text', inputMode: 'decimal', placeholder: '0.00', value: importesOc.get(oc) ?? ''});
+        input.dataset.oc = oc;
+        input.addEventListener('input', () => importesOc.set(oc, input.value));
+        campo(camposOc, 'Importe OC ' + oc + ' sin IGV (S/)', input);
+      }
+    };
     const recalcular = () => {
       total.textContent = dinero([...lista.children].reduce((s, f) => s + num(f.subtotal.value), 0));
       [...lista.children].forEach((f, n) => { f.numero.textContent = 'Factura ' + (n + 1); });
@@ -1163,12 +1179,13 @@
       const f = el('div', 'cn-factura');
       const cabeza = el('div', 'cn-factura-cabeza'); f.numero = el('strong');
       const quitar = el('button', 'cn-factura-quitar'); quitar.type = 'button'; quitar.title = 'Quitar factura'; quitar.setAttribute('aria-label', 'Quitar factura'); quitar.append(icono('fa-trash-can'));
-      quitar.addEventListener('click', () => { f.remove(); recalcular(); });
+      quitar.addEventListener('click', () => { f.remove(); recalcular(); actualizarOrdenes(); });
       cabeza.append(f.numero, quitar);
       const datos = el('div', 'cn-factura-datos');
       const entrada = (v, modo, ph) => Object.assign(el('input'), {type: 'text', value: v ?? '', inputMode: modo || 'text', placeholder: ph || ''});
       f.factura = campo(datos, 'N.º factura', entrada(r.factura, 'text', 'F001-000123'));
       f.oc = campo(datos, 'N.º OC', entrada(r.oc, 'text', 'OC-0001'));
+      f.oc.addEventListener('input', actualizarOrdenes);
       f.subtotal = campo(datos, 'Subtotal (S/)', entrada(r.subtotal, 'decimal', '0.00'));
       f.subtotal.addEventListener('input', recalcular);
       // Adjuntar: botón claro con el nombre del archivo elegido o enlace a la factura ya cargada.
@@ -1188,14 +1205,14 @@
       if (f.url) { const ver = el('a', 'cn-factura-ver'); ver.href = f.url; ver.target = '_blank'; ver.rel = 'noopener'; ver.title = 'Ver factura'; ver.append(icono('fa-eye')); pie.append(ver); }
       pintar();
       f.append(cabeza, datos, pie);
-      lista.append(f); recalcular();
+      lista.append(f); recalcular(); actualizarOrdenes();
     };
     (Array.isArray(c._PROVEEDOR_REGISTROS) && c._PROVEEDOR_REGISTROS.length ? c._PROVEEDOR_REGISTROS : [{}]).forEach(fila);
     const agregar = el('button', 'cc-btn cn-agregar-item'); agregar.type = 'button'; agregar.append(icono('fa-plus'), el('span', null, ' Agregar factura'));
     agregar.addEventListener('click', () => fila());
     const pieTotal = el('div', 'cn-total'); pieTotal.append(el('span', null, 'Total facturado'), total);
     const error = errorCaja();
-    caja.append(lista, agregar, pieTotal);
+    caja.append(lista, agregar, pieTotal, camposOc);
     if (c.PROVISION) { const prov = el('div', 'cn-total cn-provision'); prov.append(el('span', null, 'Provisión de Tránsito (20 %)'), el('strong', null, dinero(c.PROVISION))); caja.append(prov); }
     caja.append(error);
     { const sla = slaProveedor(c); if (sla) { const f = el('div', 'cn-total cn-sla-fila'); f.append(el('span', null, 'SLA proveedor (desde la aprobación del cliente)'), chipSla(c)); caja.querySelector('.cc-ficha-titulo').after(f); } }
@@ -1207,7 +1224,9 @@
         if (f.archivo.files.length) url = (await subir('/api/cotizacion/subir_factura_proveedor', c.key, f.archivo.files[0])).url;
         registros.push({factura: f.factura.value.trim(), oc: f.oc.value.trim(), subtotal: f.subtotal.value.trim(), url});
       }
-      const r = await fetch('/api/cotizacion/proveedor', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key, registros})});
+      const montos_oc = Object.fromEntries([...camposOc.querySelectorAll('input')].map(input => [input.dataset.oc, input.value.trim()]));
+      const r = await fetch('/api/cotizacion/proveedor', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({key: c.key, registros, montos_oc})});
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.error) throw Error(j.error || 'No se pudieron guardar las facturas.');
       dialogo.close(); await cargar();
