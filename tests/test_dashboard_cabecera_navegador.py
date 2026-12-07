@@ -1,3 +1,5 @@
+import os
+
 import pytest
 playwright_api=pytest.importorskip('playwright.sync_api')
 from test_e2e_navegador import servidor
@@ -6,14 +8,16 @@ from test_e2e_navegador import servidor
 def test_cabeceras_comparten_orden_y_posicion(app,auth_client,servidor):
     cookie=auth_client.get_cookie('session')
     with playwright_api.sync_playwright() as p:
-        browser=p.chromium.launch()
+        browser=p.chromium.launch(channel=os.getenv('NUCLEUS_TEST_BROWSER_CHANNEL') or None)
         try:
             context=browser.new_context(viewport={'width':1352,'height':900})
             context.add_cookies([{'name':'session','value':cookie.value,'domain':'127.0.0.1','path':'/'}])
             page=context.new_page();errors=[];positions=[]
+            page.route('**/api/perfil-personal', lambda route: route.fulfill(
+                json={'perfil': {'fecha_nacimiento': '1980-01-01'}, 'cumpleanos': []}))
             page.on('pageerror',lambda e:errors.append(str(e)))
             for path in ['/analytics/entel','/analytics/claro','/analytics/integratel','/analytics/pext',
-                         '/analytics/cotizaciones','/analytics/rendicion','/analytics/gerencial']:
+                         '/analytics/liquidaciones']:
                 page.goto(servidor+path,wait_until='networkidle')
                 assert page.locator('.dashboard-header').count()==1
                 assert page.locator('.dashboard-switch-bar > .dash-switch').count()==1
@@ -22,8 +26,10 @@ def test_cabeceras_comparten_orden_y_posicion(app,auth_client,servidor):
                 assert page.locator('.dash-switch [aria-current="page"]').get_attribute('href')==path
                 assert page.evaluate("""() => getComputedStyle(document.querySelector('.dash-switch .is-active')).backgroundColor
                     === getComputedStyle(document.querySelector('.sidebar-link[data-nav="/analytics"]')).backgroundColor""")
-                assert page.locator('.dash-switch a').count()==7
-                assert page.locator('.dash-switch a[href="/analytics/cobranza"]').count()==0
+                assert page.locator('.dash-switch a').count()==5
+                finanzas = page.get_by_role('group', name='Finanzas')
+                assert finanzas.get_by_role('link').all_text_contents()[0].strip() == 'Liquidaciones'
+                assert finanzas.get_by_role('link').count() == 1
                 assert page.locator('.dash-switch-label').count()==0
                 if path in ('/analytics/entel','/analytics/integratel','/analytics/pext'):
                     assert page.locator('.di-story').count()==0

@@ -1,6 +1,5 @@
-def test_analytics_abre_gerencial(auth_client):
-    # Desde el 27/11/2026 /analytics abre el dashboard de Cotizaciones; Gerencial sigue en su ruta.
-    assert auth_client.get('/analytics', follow_redirects=True).request.path == '/analytics/cotizaciones'
+def test_analytics_abre_liquidaciones(auth_client):
+    assert auth_client.get('/analytics', follow_redirects=True).request.path == '/analytics/liquidaciones'
     response = auth_client.get('/analytics/gerencial')
     # Solo queda la vista nueva: la versión anterior ya no existe.
     assert 'Alertas para gestionar hoy' in response.text and 'vista=clasica' not in response.text

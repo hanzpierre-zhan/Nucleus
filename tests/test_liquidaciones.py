@@ -213,6 +213,7 @@ def test_navegador_carga_ligera_sustento_y_recuperacion(app, auth_client, liquid
                              wait_until='networkidle')
                 fila = pagina.locator('#lqc-tabla tbody tr', has_text='LIQ-COT-TEST')
                 playwright.expect(fila).to_be_attached()
+                playwright.expect(pagina.get_by_role('heading', name='Control de refacturables')).to_have_count(0)
                 assert sum('/api/control/registros' in url for url in consultas) == 1
                 assert not any('/sustento' in url or '/api/rendiciones' in url for url in consultas)
                 playwright.expect(pagina.get_by_role('columnheader', name='Contrata')).to_have_count(0)
@@ -252,7 +253,8 @@ def test_navegador_carga_ligera_sustento_y_recuperacion(app, auth_client, liquid
                 datos = auth_client.get('/liquidaciones/api/control/registros').json
                 modelo = next(r for r in datos['registros'] if r['id'] == liquidacion)
                 datos['registros'] = [
-                    {**modelo, 'id': n, 'presupuesto': f'CASO-CARGA-{n:04}'}
+                    {**modelo, 'id': n, 'presupuesto': f'CASO-CARGA-{n:04}',
+                     'periodo': '2026-11' if n <= 1199 else '2026-12'}
                     for n in range(1, 1201)
                 ]
                 pagina.route('**/api/control/registros', lambda route: route.fulfill(json=datos))
@@ -265,6 +267,13 @@ def test_navegador_carga_ligera_sustento_y_recuperacion(app, auth_client, liquid
                 pagina.get_by_role('searchbox', name='Buscar', exact=True).fill('CASO-CARGA-1200')
                 playwright.expect(filas).to_have_count(1)
                 playwright.expect(filas.first).to_contain_text('CASO-CARGA-1200')
+                pagina.get_by_role('searchbox', name='Buscar', exact=True).fill('')
+                produccion = pagina.get_by_role('combobox', name='Mes y año de producción')
+                produccion.select_option('2026-12')
+                playwright.expect(filas).to_have_count(1)
+                playwright.expect(filas.first).to_contain_text('CASO-CARGA-1200')
+                produccion.select_option('2026-11')
+                playwright.expect(pagina.locator('#lqc-pagina')).to_have_text('1–50 de 1199')
                 assert errores == []
             finally:
                 navegador.close()

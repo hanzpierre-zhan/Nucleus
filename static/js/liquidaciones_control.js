@@ -76,11 +76,13 @@
     const q = plano($('lqc-buscar').value.trim());
     const cliente = $('lqc-cliente').value;
     const estado = $('lqc-liquidacion').value;
+    const periodo = $('lqc-produccion').value;
     const activas = COLUMNAS.filter(col => seleccionadas.has(col.k)).map(col => ({
       col, consulta: plano((busquedas.get(col.k) || '').trim()),
       valores: col.k === omitirFiltro ? null : filtros.get(col.k),
     })).filter(({consulta, valores}) => consulta || valores);
     const filas = registros.filter(c => (!cliente || c.cliente === cliente) && (!estado || c.status === estado)
+      && (!periodo || (periodo === 'sin-periodo' ? !c.periodo : c.periodo === periodo))
       && (!q || texto(c).includes(q))
       && activas.every(({col, consulta, valores}) => {
         const mostrado = mostrar(col, c);
@@ -357,6 +359,7 @@
         }
         anterior = control.value;
         registros = registros.map(fila => fila.id === caso.id ? actual : fila);
+        if (actual.periodo !== original?.periodo) actualizarPeriodos();
         pintarFilas();
       } catch (error) {
         control.value = anterior;
@@ -468,6 +471,19 @@
     XLSX.writeFile(libro, 'Control_Refacturables.xlsx');
   }
 
+  const formatoPeriodo = new Intl.DateTimeFormat('es-PE', {month: 'long', year: 'numeric', timeZone: 'UTC'});
+  function actualizarPeriodos() {
+    const select = $('lqc-produccion');
+    const actual = select.value;
+    const periodos = new Set(registros.map(fila => fila.periodo || 'sin-periodo'));
+    if (actual) periodos.add(actual);
+    const opciones = [...periodos].filter(periodo => /^\d{4}-(0[1-9]|1[0-2])$/.test(periodo))
+      .sort().reverse().map(periodo => new Option(formatoPeriodo.format(new Date(periodo + '-01T00:00:00Z')), periodo));
+    if (periodos.has('sin-periodo')) opciones.push(new Option('Sin período de producción', 'sin-periodo'));
+    select.replaceChildren(select.options[0], ...opciones);
+    select.value = actual;
+  }
+
   async function cargar() {
     const r = await fetch('/liquidaciones/api/control/registros');
     const j = await r.json().catch(() => ({}));
@@ -485,6 +501,12 @@
     const estadoActual = estado.value;
     estado.replaceChildren(estado.options[0], ...estados.map(v => new Option(v, v)));
     estado.value = estados.includes(estadoActual) ? estadoActual : '';
+    actualizarPeriodos();
+    const periodoSolicitado = new URLSearchParams(location.search).get('periodo');
+    const periodoControl = $('lqc-produccion');
+    if (periodoSolicitado && [...periodoControl.options].some(opcion => opcion.value === periodoSolicitado)) {
+      periodoControl.value = periodoSolicitado;
+    }
     pintar();
   }
 
@@ -512,6 +534,7 @@
   $('lqc-liquidacion').addEventListener('change', cambiarFiltro);
   $('lqc-buscar').addEventListener('input', programarBusqueda);
   $('lqc-cliente').addEventListener('change', cambiarFiltro);
+  $('lqc-produccion').addEventListener('change', cambiarFiltro);
   for (const [id, paso] of [['lqc-anterior', -1], ['lqc-siguiente', 1]]) {
     $(id).addEventListener('click', () => {
       pagina += paso;

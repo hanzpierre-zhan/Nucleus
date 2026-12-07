@@ -1,0 +1,98 @@
+{% extends 'base.html' %}
+{% block title %}Liquidaciones · Dashboard{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/analytics-comun.css', v=10) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard-liquidaciones.css', v=1) }}">
+{% from '_dashboard_header.html' import dashboard_header with context %}
+{% set d = dashboard %}
+{% macro soles(monto) -%}S/ {{ '{:,.2f}'.format(monto) }}{%- endmacro %}
+<section class="di-page dl-page" aria-label="Dashboard de Liquidaciones">
+  {% call dashboard_header('Liquidaciones', '', '', 3) %}
+    <form class="di-filters dl-filtros" method="get">
+      <label>Mes de producción
+        <select name="mes">
+          {% for valor, rotulo in d.meses %}
+          <option value="{{ valor }}"{% if valor == d.mes %} selected{% endif %}>{{ rotulo }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Proyecto
+        <select name="proyecto">
+          <option value="">Todos los proyectos</option>
+          {% for proyecto in d.proyectos %}
+          <option value="{{ proyecto }}"{% if proyecto == d.proyecto %} selected{% endif %}>{{ proyecto }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="dl-accion">Aplicar</button>
+    </form>
+  {% endcall %}
+
+  <div class="dl-indicadores">
+    {% for clave, etiqueta in d.etapas.items() %}
+    {% set valor = d.totales[clave] %}
+    <a class="dl-indicador dl-{{ clave }}" href="{{ url_for('pages.analytics_liquidaciones', mes=d.mes, proyecto=d.proyecto, etapa=clave) }}#dl-casos"
+       {% if d.etapa == clave %}aria-current="true"{% endif %}>
+      <span>{{ etiqueta }}</span>
+      <strong>{{ soles(valor.monto) }}</strong>
+      <small>{{ valor.n }} {{ 'caso' if valor.n == 1 else 'casos' }}</small>
+    </a>
+    {% endfor %}
+  </div>
+  <p class="dl-nota">En trámite requiere N.º Expense y estado En revisión, Aprobado o Con PO. Los importes corresponden al monto de cobro registrado o al total de la cotización.{% if d.sin_monto %} {{ d.sin_monto }} {{ 'caso sin monto' if d.sin_monto == 1 else 'casos sin monto' }}.{% endif %}</p>
+
+  <section class="dl-panel" aria-labelledby="dl-faltantes">
+    <h2 id="dl-faltantes">Qué falta para cobrar</h2>
+    {% if d.motivos %}
+    {% set mayor = d.motivos[0][1] %}
+    <ul class="dl-motivos">
+      {% for nombre, cantidad in d.motivos %}
+      <li>
+        <span>{{ nombre }}</span>
+        <meter min="0" max="{{ mayor }}" value="{{ cantidad }}" aria-label="{{ nombre }}"></meter>
+        <strong>{{ cantidad }}</strong>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="dl-vacio">{% if d.totales.tramite.n or d.totales.listo.n %}Los casos del período no tienen bloqueos de preparación.{% else %}No hay liquidaciones en este período y proyecto.{% endif %}</p>
+    {% endif %}
+  </section>
+
+  <section id="dl-casos" class="dl-panel" aria-labelledby="dl-casos-titulo">
+    <header class="dl-detalle-barra">
+      <h2 id="dl-casos-titulo">{{ d.etapas.get(d.etapa, 'Liquidaciones del período') }} · {{ d.cantidad }}</h2>
+      <div>
+        {% if d.etapa %}
+        <a href="{{ url_for('pages.analytics_liquidaciones', mes=d.mes, proyecto=d.proyecto) }}#dl-casos">Ver todas</a>
+        {% endif %}
+        <a class="dl-accion" href="{{ url_for('liquidaciones.index', periodo=d.mes) }}">Abrir Liquidaciones</a>
+      </div>
+    </header>
+    {% if d.detalle %}
+    <div class="dl-tabla" tabindex="0" role="region" aria-label="Detalle de cobro">
+      <table>
+        <thead><tr><th scope="col">N.º cotización</th><th scope="col">Proyecto</th><th scope="col">N.º Expense</th><th scope="col">Estado</th><th scope="col">Importe</th><th scope="col">Siguiente paso</th></tr></thead>
+        <tbody>
+          {% for fila in d.detalle %}
+          <tr>
+            <td>{{ fila.cotizacion }}</td><td>{{ fila.proyecto }}</td><td>{{ fila.expense or '—' }}</td>
+            <td><span class="dl-estado dl-{{ fila.etapa }}">{{ fila.estado }}</span></td>
+            <td class="dl-monto">{{ soles(fila.monto) if fila.monto is not none else '—' }}</td>
+            <td>{{ fila.siguiente }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p class="dl-vacio">No hay casos para esta selección.</p>{% endif %}
+    {% if d.paginas > 1 %}
+    <nav class="dl-paginacion" aria-label="Páginas del detalle">
+      {% if d.pagina > 1 %}<a href="{{ url_for('pages.analytics_liquidaciones', mes=d.mes, proyecto=d.proyecto, etapa=d.etapa, pagina=d.pagina-1) }}#dl-casos">Anterior</a>{% endif %}
+      <span>{{ d.pagina }} de {{ d.paginas }}</span>
+      {% if d.pagina < d.paginas %}<a href="{{ url_for('pages.analytics_liquidaciones', mes=d.mes, proyecto=d.proyecto, etapa=d.etapa, pagina=d.pagina+1) }}#dl-casos">Siguiente</a>{% endif %}
+    </nav>
+    {% endif %}
+  </section>
+</section>
+{% endblock %}

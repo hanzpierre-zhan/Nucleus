@@ -222,6 +222,7 @@ def _registros(origen_ids=None, resumen=False, fuentes_control=None):
             'id': registro.id,
             'cotizacion': datos.get('N° COTIZACION') or registro.key_value,
             'estado_cotizacion': datos.get('ESTADO COTIZACION') or '',
+            'aprobada_cliente': _aprobada(datos),
             'tipo_gasto': datos.get('TIPO GASTO APROBACION') or '',
             'gestor': datos.get('SOLICITADO POR') or datos.get('GESTOR') or '',
             'correlativo': numeros[registro.id],
@@ -310,13 +311,6 @@ def _site_id(datos):
     return site.split('_', 1)[0] if site else ''
 
 
-def _periodo(fecha):
-    texto = str(fecha or '').strip()
-    if len(texto) >= 7 and texto[4:5] == '-':
-        return texto[:4] + texto[5:7] + 'M'
-    return ''
-
-
 def _fm_offices(casos):
     """FM Office de cada caso: se busca su CM en el proyecto FLM que corresponde."""
     from models import NucleusData, Proyecto
@@ -383,6 +377,7 @@ def _control_registros(origen_ids=None):
     """Casos de Liquidaciones con los campos y nombres del Excel de control."""
     from services.rendicion_presupuesto_cotizacion import proyecto as familia_cot
     from services.cotizacion_conceptos import clasificar
+    from services.dashboard_liquidaciones import periodo_produccion
     from blueprints.cot_new import _depositos_caja_chica
 
     fuentes = {}
@@ -451,7 +446,7 @@ def _control_registros(origen_ids=None):
             'subtipo': subtipo,
             'descripcion': str(datos.get('MOTIVO') or datos.get('OBJETIVO') or r.get('objetivo') or '').strip(),
             'fecha_ejecucion': fecha_ejecucion,
-            'periodo': r.get('periodo_ejecucion') or (fecha_ejecucion[:7] if _periodo(fecha_ejecucion) else ''),
+            'periodo': periodo_produccion(r),
             'condicion': 'Factura',
             'lpus': '',
             'cotizaciones_asociadas': 0,

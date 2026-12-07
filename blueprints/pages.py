@@ -605,7 +605,32 @@ def analytics_operativo():
 @bp.route('/analytics')
 @login_required
 def analytics():
-    return redirect(url_for('pages.analytics_cotizaciones'))
+    user_id, user_rol, _ = get_session_info()
+    if puede_cotizaciones(user_id, user_rol, session.get('current_proyecto_nombre')):
+        return redirect(url_for('pages.analytics_liquidaciones'))
+    proyectos = {p.nombre.strip().upper() for p in get_menu_proyectos(user_id, user_rol)}
+    if user_rol not in ('contrata', 'gestor'):
+        for nombre, endpoint in (('FLM - ENTEL', 'analytics_entel'), ('FLM - CLARO', 'analytics_claro'),
+                                 ('FLM - INTEGRATEL', 'analytics_integratel'), ('FLM - PEXT', 'analytics_pext'),
+                                 ('PEXT', 'analytics_pext')):
+            if nombre in proyectos:
+                return redirect(url_for('pages.' + endpoint))
+    return redirect(url_for('pages.index'))
+
+
+@bp.route('/analytics/liquidaciones')
+@login_required
+def analytics_liquidaciones():
+    user_id, user_rol, _ = get_session_info()
+    if not puede_cotizaciones(user_id, user_rol, session.get('current_proyecto_nombre')):
+        abort(403)
+    from blueprints.refacturable import _registros
+    from services.dashboard_liquidaciones import indicadores
+    dashboard = indicadores(_registros(resumen=True), mes=request.args.get('mes'),
+                            proyecto=request.args.get('proyecto', ''), etapa=request.args.get('etapa', ''),
+                            pagina=request.args.get('pagina', 1, type=int))
+    return render_template('dashboard_liquidaciones.html', dashboard=dashboard,
+                           proyectos_list=get_menu_proyectos(user_id, user_rol))
 
 
 @bp.route('/analytics/gerencial')

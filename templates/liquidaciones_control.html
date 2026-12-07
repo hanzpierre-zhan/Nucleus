@@ -2,15 +2,15 @@
 {% block title %}Liquidaciones · Vista Control{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/caja-chica.css') }}">
-<link rel="stylesheet" href="/static/css/liquidaciones_control.css?v=8">
+<link rel="stylesheet" href="/static/css/liquidaciones_control.css?v=9">
 <section class="lqc cc-gestion" aria-label="Control de refacturables">
   <header class="lqc-barra">
-    <div class="lqc-titulo">
-      <h1>Control de refacturables</h1>
-    </div>
     <input type="search" id="lqc-buscar" class="lqc-buscar" placeholder="Buscar en todas las columnas…" aria-label="Buscar">
     <select id="lqc-cliente" class="lqc-select" aria-label="Proyecto"><option value="">Todos los proyectos</option></select>
     <select id="lqc-liquidacion" class="lqc-select" aria-label="Estado de liquidación"><option value="">Todos los estados</option></select>
+    <select id="lqc-produccion" class="lqc-select" aria-label="Mes y año de producción">
+      <option value="">Mes y año de producción</option>
+    </select>
     <details class="lqc-columnas">
       <summary class="lqc-select"><i class="fa-solid fa-table-columns" aria-hidden="true"></i> Columnas</summary>
       <div id="lqc-columnas" class="lqc-columnas-panel"></div>
@@ -44,5 +44,5 @@
   <div id="lqc-filtro" class="cc-filtro" role="dialog" aria-label="Filtrar columna" hidden></div>
   <p id="lqc-estado" class="lqc-estado" role="status">Cargando…</p>
 </section>
-<script src="/static/js/liquidaciones_control.js?v=12" defer></script>
+<script src="/static/js/liquidaciones_control.js?v=14" defer></script>
 {% endblock %}

@@ -3,9 +3,6 @@
 .lqc-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .lqc-volver { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ios-secondary); text-decoration: none; }
 .lqc-volver:hover { color: #1d4ed8; }
-.lqc-titulo { display: flex; flex-direction: column; line-height: 1.15; margin-right: 4px; }
-.lqc-titulo h1 { margin: 0; font-size: 17px; color: var(--ios-label); }
-.lqc-titulo small { font-size: 11.5px; color: var(--ios-secondary); }
 .lqc-buscar { flex: 1 1 260px; min-width: 180px; min-height: 30px; padding: 6px 10px; border: 1px solid var(--ios-hairline); border-radius: 8px; background: var(--ios-card-bg, #fff); color: var(--ios-label); }
 .lqc-select { min-height: 30px; padding: 6px 10px; border: 1px solid var(--ios-hairline); border-radius: 8px; background: var(--ios-card-bg, #fff); color: var(--ios-label); }
 .lqc-boton { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 6px 12px; border: 0; border-radius: 8px; background: #16a34a; color: #fff; font-weight: 600; font-size: 13px; cursor: pointer; }
