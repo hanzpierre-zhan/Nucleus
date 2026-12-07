@@ -973,6 +973,7 @@
   async function subir(ruta, key, archivo) {
     const datos = new FormData(); datos.append('key', key); datos.append('adjunto', archivo);
     const seSubeCorreo = ruta === '/api/cotizacion/subir_correo';
+    if (seSubeCorreo) datos.append('para_aprobacion', '1');
     let r;
     try {
       r = await fetch(ruta, {method: 'POST', body: datos});
@@ -981,6 +982,7 @@
         : 'No se recibió respuesta al subir el archivo.');
     }
     const j = await r.json().catch(() => ({}));
+    if (r.status === 413) throw Error('El archivo supera el tamaño máximo permitido.');
     if (!r.ok || !j.url) {
       const detalle = j.error && j.error !== 'Error interno del servidor' ? j.error : 'HTTP ' + r.status;
       throw Error(seSubeCorreo ? 'No se pudo confirmar la carga del correo. ' + detalle : 'No se pudo subir el archivo. ' + detalle);
@@ -1165,7 +1167,7 @@
       const subido = await subir('/api/cotizacion/subir_correo', c.key, correo.input.files[0]);
       const hoy = new Date(); hoy.setMinutes(hoy.getMinutes() - hoy.getTimezoneOffset());
       const extra = {tipo_gasto_aprobacion: tipo.value, fecha_aprobacion: hoy.toISOString().slice(0, 19).replace('T', ' '), comentario: comentario.value.trim(),
-                     adjunto_correo: subido.url, nombre_correo: subido.nombre, monto_transito: tipo.value === 'Tránsito' ? montoTransito.value : ''};
+                     adjunto_correo: subido.url, nombre_correo: subido.nombre, recibo_correo: subido.recibo, monto_transito: tipo.value === 'Tránsito' ? montoTransito.value : ''};
       await accion(c, 'conformar_aprobacion', extra);
       dialogo.close();
     })]]);

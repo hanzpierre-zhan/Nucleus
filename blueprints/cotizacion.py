@@ -11,6 +11,7 @@ from werkzeug.utils import secure_filename
 from werkzeug.http import dump_options_header
 from sqlalchemy import func
 from sqlalchemy.exc import SQLAlchemyError
+from itsdangerous import BadSignature, URLSafeTimedSerializer
 from perezoso import pd
 from PIL import Image, ImageOps
 try:
@@ -1083,10 +1084,21 @@ def api_cotizacion_accion():
                 return jsonify({'error': 'El adjunto del proveedor no corresponde a esta cotización.'}), 400
             row['ADJUNTO COTIZACION PROVEEDOR'] = proveedor_adjunto
         adj = str(data.get('adjunto_correo') or '').strip()
+        recibo = data.get('recibo_correo')
+        if recibo:
+            if not isinstance(recibo, str):
+                return jsonify(error='La confirmación del adjunto no es válida.'), 400
+            try:
+                correo = _firma_correo().loads(recibo, max_age=3600)
+            except (BadSignature, TypeError):
+                return jsonify(error='La confirmación del adjunto venció o no es válida. Vuelve a cargar el correo.'), 400
+            if correo['id'] != fila.id or correo['url'] != adj:
+                return jsonify(error='El correo adjunto no corresponde a esta cotización.'), 400
+            _guardar_metadato_adjunto(row, '_ADJUNTOS_NOMBRES', correo['archivo'], correo['nombre'])
+            if correo['asunto'] is not None:
+                _guardar_metadato_adjunto(row, '_ADJUNTOS_ASUNTOS', correo['archivo'], correo['asunto'])
         if adj:
             row['ADJUNTO CORREO CLIENTE'] = adj
-            # Nombre original del archivo (el enlace guarda un nombre técnico).
-            # Los adjuntos antiguos no lo tienen; Liquidaciones cae al nombre del enlace.
             nombre_adj = _nombre_adjunto_original(row, adj) or _limpiar_nombre_adjunto(data.get('nombre_correo'))
             if nombre_adj:
                 row['NOMBRE CORREO CLIENTE'] = nombre_adj
@@ -1373,6 +1385,18 @@ def _limpiar_nombre_adjunto(valor):
     return ''.join(c for c in nombre if ord(c) >= 32 and ord(c) != 127).strip()[:255]
 
 
+def _firma_correo():
+    return URLSafeTimedSerializer(current_app.secret_key, salt='cotizacion-correo-aprobacion')
+
+
+def _guardar_metadato_adjunto(datos, campo, archivo, valor):
+    actual = datos.get(campo)
+    if not isinstance(actual, dict):
+        actual = {}
+        datos[campo] = actual
+    actual[archivo] = valor
+
+
 def _nombre_adjunto_original(datos, url):
     nombre = str(url or '').split('?', 1)[0].rsplit('/', 1)[-1]
     nombres = datos.get('_ADJUNTOS_NOMBRES')
@@ -1403,6 +1427,7 @@ def api_cotizacion_subir_correo():
     key = (request.form.get('key') or '').strip()
     file = request.files.get('adjunto')
     es_adicional = request.path.endswith('/subir_evidencia_liquidacion')
+    es_correo_aprobacion = request.path.endswith('/subir_correo') and request.form.get('para_aprobacion') == '1'
     if not key and not es_adicional:
         return jsonify({'error': 'Falta la clave del registro.'}), 400
     if file is None or not file.filename:
@@ -1434,10 +1459,11 @@ def api_cotizacion_subir_correo():
     key = secure_filename(fila.key_value)
     import uuid
     nombre = '%s_%s%s' % ('evidencia_liquidacion' if es_adicional else 'pago' if es_pago else 'factura_proveedor' if es_factura else 'oc_proveedor' if es_oc else 'cotizacion_proveedor' if es_proveedor else 'correo_aprob', uuid.uuid4().hex, ext)
-    fd, ruta_tmp = tempfile.mkstemp(suffix=ext)
-    os.close(fd)
+    ruta_tmp = None
     try:
         try:
+            fd, ruta_tmp = tempfile.mkstemp(suffix=ext)
+            os.close(fd)
             file.save(ruta_tmp)
             if evidencia_usa_b2():
                 b2_cliente().upload_file(ruta_tmp, current_app.config['B2_BUCKET'],
@@ -1454,21 +1480,25 @@ def api_cotizacion_subir_correo():
         url = '/api/cotizacion/correo/%d/%s/%s?v=%d' % (
             proy.id, key, nombre, int(time.time()))
         original = _limpiar_nombre_adjunto(file.filename)
-        # Guardar el nombre al recibir el archivo, aunque después se cierre el
-        # modal. La aprobación enlaza el adjunto sin depender del dato del navegador.
-        fila=NucleusData.query.filter_by(id=fila.id).populate_existing().with_for_update().one()
-        datos = json.loads(fila.data_json or '{}')
-        nombres = datos.get('_ADJUNTOS_NOMBRES')
-        datos['_ADJUNTOS_NOMBRES'] = {**(nombres if isinstance(nombres, dict) else {}), nombre: original}
+        asunto = None
         if not (es_adicional or es_proveedor or es_pago) and ext in ('.msg', '.eml'):
-            from services.correo_asunto import leer_asunto
             try:
+                from services.correo_asunto import leer_asunto
                 with open(ruta_tmp, 'rb') as mensaje:
                     asunto = leer_asunto(mensaje, ext)
-                asuntos = datos.get('_ADJUNTOS_ASUNTOS')
-                datos['_ADJUNTOS_ASUNTOS'] = {**(asuntos if isinstance(asuntos, dict) else {}), nombre: asunto}
             except Exception:
                 current_app.logger.warning('No se pudo leer el asunto del correo de cotización %s', fila.id, exc_info=True)
+        if es_correo_aprobacion:
+            recibo = _firma_correo().dumps({'id': fila.id, 'url': url, 'archivo': nombre,
+                                           'nombre': original, 'asunto': asunto})
+            return jsonify(success=True, url=url, nombre=original, recibo=recibo)
+        fila = NucleusData.query.filter_by(id=fila.id).populate_existing().with_for_update().one_or_none()
+        if fila is None:
+            return jsonify(error='La cotización ya no está disponible.'), 404
+        datos = json.loads(fila.data_json or '{}')
+        _guardar_metadato_adjunto(datos, '_ADJUNTOS_NOMBRES', nombre, original)
+        if asunto is not None:
+            _guardar_metadato_adjunto(datos, '_ADJUNTOS_ASUNTOS', nombre, asunto)
         if es_adicional:
             datos.setdefault('_EVIDENCIAS_LIQUIDACION', []).append({'url': url, 'nombre': original})
             db.session.add(NucleusHistory(proyecto_id=proy.id, key_value=fila.key_value, data_json=fila.data_json))
@@ -1484,8 +1514,12 @@ def api_cotizacion_subir_correo():
         if es_adicional:
             return jsonify(success=True, url=url, nombre=original)
         return jsonify({'success': True, 'url': url, 'nombre': original, 'newData': datos})
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception('No se pudo registrar el adjunto de la cotización %s', key)
+        return jsonify(error='El archivo se guardó, pero no se pudo vincular a la cotización.'), 503
     finally:
-        if os.path.exists(ruta_tmp):
+        if ruta_tmp and os.path.exists(ruta_tmp):
             try:
                 os.remove(ruta_tmp)
             except Exception:

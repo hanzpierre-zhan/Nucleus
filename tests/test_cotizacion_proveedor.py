@@ -137,6 +137,32 @@ def test_aprobacion_proveedor_no_falla_por_una_rendicion_incompleta(app, auth_cl
             db.session.commit()
 
 
+def test_cargar_correo_de_aprobacion_no_escribe_cotizacion_hasta_aprobar(app, auth_client, cotizacion):
+    pid, key = cotizacion
+    with app.app_context():
+        original = NucleusData.query.filter_by(proyecto_id=pid, key_value=key).one().data_json
+    subida = auth_client.post('/api/cotizacion/subir_correo', data={
+        'key': key, 'para_aprobacion': '1',
+        'adjunto': (io.BytesIO(b'Subject: Conformidad cliente\r\n\r\nAprobado'), 'Correo cliente.eml'),
+    })
+    assert subida.status_code == 200, subida.json
+    assert subida.json['recibo']
+    with app.app_context():
+        assert NucleusData.query.filter_by(proyecto_id=pid, key_value=key).one().data_json == original
+
+    datos = {'key': key, 'accion': 'conformar_aprobacion', 'tipo_gasto_aprobacion': 'Caja Chica',
+             'adjunto_correo': subida.json['url'], 'recibo_correo': subida.json['recibo']}
+    invalida = auth_client.post('/api/cotizacion/accion', json={**datos, 'adjunto_correo': '/otro-correo'})
+    assert invalida.status_code == 400
+    respuesta = auth_client.post('/api/cotizacion/accion', json=datos)
+    assert respuesta.status_code == 200, respuesta.json
+    guardada = respuesta.json['newData']
+    assert guardada['ESTADO COTIZACION'] == 'Aprobado'
+    assert guardada['NOMBRE CORREO CLIENTE'] == 'Correo cliente.eml'
+    assert list(guardada['_ADJUNTOS_ASUNTOS'].values()) == ['Conformidad cliente']
+    assert auth_client.get(subida.json['url']).status_code == 200
+
+
 def test_rechaza_archivo_ejecutable(auth_client, cotizacion):
     _, key = cotizacion
     respuesta = auth_client.post('/api/cotizacion/subir_cotizacion_proveedor', data={
