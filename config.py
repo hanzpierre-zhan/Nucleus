@@ -39,6 +39,8 @@ class Config:
     TESTING = False
     FORM_PRUEBAS_ENABLED = os.environ.get('FORM_PRUEBAS_ENABLED', '1') == '1'
     ABASTECIMIENTO_MOBILE_ENABLED = os.environ.get('ABASTECIMIENTO_MOBILE_ENABLED', '0') == '1'
+    ABASTECIMIENTO_GENERADORES_EXCEL = os.environ.get('ABASTECIMIENTO_GENERADORES_EXCEL', '')
+    ABASTECIMIENTO_GENERADORES_ONEDRIVE_PATH = os.environ.get('ABASTECIMIENTO_GENERADORES_ONEDRIVE_PATH', '')
     FORM_PRUEBAS_DIR = os.environ.get('FORM_PRUEBAS_DIR', '')
     DEBUG = False
     # Piloto independiente; requiere asignaciones expresas antes de habilitarlo.

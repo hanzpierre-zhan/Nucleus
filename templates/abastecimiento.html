@@ -5,13 +5,13 @@
 {% block content %}
 <link rel="stylesheet" href="/static/css/caja-chica.css?v=115">
 <link rel="stylesheet" href="/static/css/cot-new.css?v=45">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/abastecimiento.css', v=32) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/abastecimiento.css', v=37) }}">
 <section class="cc-gestion cn-gestion" aria-label="Abastecimiento">
   <div class="cc-barra">
     <nav class="cc-tabs" aria-label="Secciones de Abastecimiento">
       {% for clave, etiqueta in pestañas.items() %}
       <a href="{{ url_for('vistas_nuevas.abastecimiento', estado=clave) }}" class="cc-tab ab-tab-{{ clave }} {{ 'activa' if clave == estado }}"{% if clave == estado %} aria-current="page"{% endif %}>
-        <span class="cc-tab-fila">{{ etiqueta }} <span class="cc-cuenta">{{ conteos.get(clave, 0) }}</span></span>
+        <span class="cc-tab-fila">{{ etiqueta }}{% if clave != 'consolidado' %} <span class="cc-cuenta">{{ conteos.get(clave, 0) }}</span>{% endif %}</span>
       </a>
       {% endfor %}
     </nav>
@@ -22,7 +22,23 @@
     <a href="{{ url_for('vistas_nuevas.abastecimiento', estado='generadores', nuevo=1, _anchor='ab-form-generador') }}" class="cn-redondo cn-verde cc-nuevo" aria-label="Registrar generador"><i class="fa-solid fa-plus" aria-hidden="true"></i> Nuevo generador</a>
     {% endif %}
   </div>
-  {% if estado == 'generadores' %}
+  {% if estado == 'consolidado' %}
+  <section id="ab-excel-portatiles" class="ab-excel-panel" aria-label="Bitácora de generadores portátiles" data-excel="{{ url_for('abastecimiento.excel_generadores_portatiles') }}">
+      <div class="ab-excel-herramientas">
+        <input type="search" placeholder="Buscar en el Excel…" aria-label="Buscar en Generadores portátiles" data-excel-buscar>
+        <button type="button" class="ab-excel-accion" data-excel-actualizar>Actualizar</button>
+        <span data-excel-estado role="status"></span>
+      </div>
+      <div class="ab-excel-tabla" tabindex="0" role="region" aria-label="Excel de Generadores portátiles">
+        <table class="ab-tabla"><thead></thead><tbody></tbody></table>
+      </div>
+      <div class="ab-excel-herramientas" data-excel-paginas hidden>
+        <button type="button" class="ab-excel-accion" data-excel-anterior>Anterior</button>
+        <span data-excel-rango></span>
+        <button type="button" class="ab-excel-accion" data-excel-siguiente>Siguiente</button>
+      </div>
+  </section>
+  {% elif estado == 'generadores' %}
   {% include '_abastecimiento_generadores.html' %}
   {% else %}
   <div class="ab-tabla-wrap cc-tabla" tabindex="0" role="region" aria-label="Tabla de pedidos de abastecimiento">
@@ -192,6 +208,10 @@
 </dialog>
 {% endif %}
 <script src="{{ url_for('static', filename='js/abastecimiento.js', v=17) }}" defer></script>
-  <div class="cc-filtro" id="ab-filtro-tabla" role="dialog" aria-label="Filtrar columna" hidden></div>
-  <script src="{{ url_for('static', filename='js/abastecimiento-tabla.js', v=1) }}" defer></script>
+{% if estado == 'consolidado' %}
+<script src="{{ url_for('static', filename='js/abastecimiento-portatiles.js', v=2) }}" defer></script>
+{% else %}
+<div class="cc-filtro" id="ab-filtro-tabla" role="dialog" aria-label="Filtrar columna" hidden></div>
+<script src="{{ url_for('static', filename='js/abastecimiento-tabla.js', v=1) }}" defer></script>
+{% endif %}
 {% endblock %}

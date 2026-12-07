@@ -130,6 +130,8 @@ def gestion():
     pestañas = {k: v for k, v in ESTADOS.items() if k != 'cerrado'
                 and (k != 'gestora' or rol != 'supervisor') and (k != 'parque' or rol != 'gestor')}
     pestañas['generadores'] = 'Generadores'
+    if rol in ADMIN or 'CLARO' in proyectos:
+        pestañas['consolidado'] = 'Bitácora de generadores'
     estado = request.args.get('estado', next(iter(pestañas)))
     if estado == 'cerrado':
         return redirect(url_for('vistas_nuevas.abastecimiento', estado='recarga'))
@@ -143,6 +145,9 @@ def gestion():
     conteos['recarga'] = conteos.get('recarga', 0) + conteos.get('cerrado', 0)
     generadores = generadores_visibles(rol, proyectos)
     conteos['generadores'] = len(generadores)
+    if estado == 'consolidado':
+        return render_template('abastecimiento.html', proyectos_list=menu, estado=estado,
+                               pestañas=pestañas, conteos=conteos)
     if estado == 'generadores':
         editar = request.args.get('editar', type=int)
         ficha = generadores.get(editar)
@@ -159,6 +164,30 @@ def gestion():
     return render_template('abastecimiento.html', proyectos_list=menu, filas=filas, estado=estado,
                            pestañas=pestañas, conteos=conteos, fotos=FOTOS, fotos_registradas=fotos_registradas, csrf=csrf(), puede_probar=rol in ADMIN,
                            zonas=DEPARTAMENTOS, combustibles_pedido=COMBUSTIBLES_PEDIDO, grifos=GRIFOS_PEDIDO)
+
+
+@bp.get('/abastecimiento/generadores-portatiles/excel')
+@login_required
+def excel_generadores_portatiles():
+    from services.abastecimiento_portatiles import excel_vigente
+
+    _, rol, proyectos = alcance()
+    if rol not in ADMIN and 'CLARO' not in proyectos:
+        abort(403)
+    try:
+        etiqueta, datos = excel_vigente(request.if_none_match)
+    except FileNotFoundError:
+        return jsonify(error='El Excel de Generadores portátiles no está disponible para este servidor.'), 503
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 422
+    except OSError:
+        current_app.logger.warning('No se pudo consultar el Excel de Generadores portátiles', exc_info=True)
+        return jsonify(error='No se pudo leer el Excel de Generadores portátiles. Se volverá a consultar.'), 503
+    respuesta = jsonify(datos) if datos is not None else current_app.response_class(status=304)
+    respuesta.set_etag(etiqueta)
+    respuesta.cache_control.private = True
+    respuesta.cache_control.no_cache = True
+    return respuesta
 
 
 def bloquear_cambios():

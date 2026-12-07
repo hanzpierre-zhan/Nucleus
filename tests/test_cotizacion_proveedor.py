@@ -106,6 +106,37 @@ def test_aprobacion_guarda_el_nombre_original_del_correo(app, auth_client, cotiz
         assert datos['NOMBRE CORREO CLIENTE'] == 'RE Aprobacion cotizacion.msg'
 
 
+def test_aprobacion_proveedor_no_falla_por_una_rendicion_incompleta(app, auth_client, cotizacion):
+    pid, key = cotizacion
+    with app.app_context():
+        proyecto = Proyecto.query.filter_by(nombre='Rendicion').one()
+        anterior = NucleusData(proyecto_id=proyecto.id, key_value='TRANSITO-INCOMPLETO-TEST',
+                               data_json=json.dumps({'ESTADO': 'TRANSITO', '_COTIZACION_ORIGEN': {'id': 1}}))
+        db.session.add(anterior)
+        db.session.commit()
+        anterior_id = anterior.id
+    try:
+        subida = auth_client.post('/api/cotizacion/subir_correo', data={
+            'key': key, 'adjunto': (io.BytesIO(b'correo outlook'), 'RE Aprobacion.msg'),
+        })
+        assert subida.status_code == 200, subida.json
+        respuesta = auth_client.post('/api/cotizacion/accion', json={
+            'key': key, 'accion': 'conformar_aprobacion', 'tipo_gasto_aprobacion': 'Proveedor',
+            'adjunto_correo': subida.json['url'],
+        })
+        assert respuesta.status_code == 200, respuesta.json
+        assert respuesta.json['estado'] == 'Aprobado'
+        assert auth_client.get('/api/cot-new/lista').status_code == 200
+        with app.app_context():
+            datos = json.loads(NucleusData.query.filter_by(proyecto_id=pid, key_value=key).one().data_json)
+            assert datos['ADJUNTO CORREO CLIENTE'] == subida.json['url']
+    finally:
+        with app.app_context():
+            fila = db.session.get(NucleusData, anterior_id)
+            db.session.delete(fila)
+            db.session.commit()
+
+
 def test_rechaza_archivo_ejecutable(auth_client, cotizacion):
     _, key = cotizacion
     respuesta = auth_client.post('/api/cotizacion/subir_cotizacion_proveedor', data={

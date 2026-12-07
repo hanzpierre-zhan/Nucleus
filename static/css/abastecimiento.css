@@ -334,3 +334,23 @@ html:has(.ab-camara[open]) { overflow: hidden; }
 .ab-pedido-resumen .amount { font-size: clamp(14px, 4vw, 20px); }
 .ab-pedido-flecha { font-size: 20px; color: var(--muted); }
 .ab-mobile-ficha > h2 { margin: 0 0 4px; overflow-wrap: anywhere; }
+
+.ab-tab-consolidado { --cc-color: #217346; }
+.ab-excel-accion {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px;
+  padding: 5px 10px; border: 1px solid var(--ios-hairline); border-radius: 8px;
+  background: var(--ios-card-bg, #fff); color: var(--ios-label, #17243a);
+  font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; white-space: nowrap;
+}
+.ab-excel-accion:disabled { opacity: .5; cursor: default; }
+.ab-excel-panel {
+  flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px;
+  border: 1px solid var(--ios-hairline); border-radius: 12px;
+  background: var(--ios-card-bg, #fff);
+}
+.ab-excel-herramientas { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-block: 4px; font-size: .8rem; }
+.ab-excel-herramientas[hidden] { display: none; }
+.ab-excel-herramientas input { min-width: 160px; flex: 1; padding: 6px 9px; }
+.ab-excel-tabla { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
+.ab-excel-tabla th { position: sticky; top: 0; background: var(--ios-card-bg, #fff); z-index: 1; }
+.ab-excel-tabla th, .ab-excel-tabla td { white-space: nowrap; }

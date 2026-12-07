@@ -250,3 +250,91 @@ def test_abastecimiento_qr_fotos_y_descuento_de_saldo(app, auth_client, monkeypa
     assert auth_client.post(f'/abastecimiento/prueba/{piloto}/recarga', headers=headers,
                             data={'consumido': '7', 'antes_recarga': foto(), 'despues_recarga': foto()}).status_code == 200
     assert gestora.get('/abastecimiento/prueba/').status_code == 403
+
+
+def test_excel_portatiles_lee_la_version_vigente(app, auth_client, monkeypatch, tmp_path):
+    from openpyxl import Workbook
+
+    archivo = tmp_path / 'Generadores Portatiles.xlsx'
+
+    def guardar(generador):
+        libro = Workbook()
+        libro.active.append(['Generador', 'Site', 'Consumo (Glns)'])
+        libro.active.append([generador, '0012', 12])
+        libro.save(archivo)
+
+    guardar('GEP-UNO')
+    monkeypatch.setitem(app.config, 'ABASTECIMIENTO_GENERADORES_EXCEL', str(archivo))
+    pagina = auth_client.get('/abastecimiento/')
+    assert b'estado=consolidado' in pagina.data
+    assert b'id="ab-excel-portatiles"' not in pagina.data
+    consolidado = auth_client.get('/abastecimiento/?estado=consolidado')
+    assert consolidado.status_code == 200 and b'id="ab-excel-portatiles"' in consolidado.data
+    assert b'GEP-UNO' not in consolidado.data
+
+    ruta = '/abastecimiento/generadores-portatiles/excel'
+    primero = auth_client.get(ruta)
+    assert primero.status_code == 200
+    assert primero.json['filas'] == [['GEP-UNO', '0012', '12']]
+    headers = {'If-None-Match': primero.headers['ETag']}
+    assert auth_client.get(ruta, headers=headers).status_code == 304
+
+    guardar('GEP-NUEVO')
+    actualizado = auth_client.get(ruta, headers=headers)
+    assert actualizado.status_code == 200
+    assert actualizado.json['filas'] == [['GEP-NUEVO', '0012', '12']]
+    assert actualizado.headers['ETag'] != headers['If-None-Match']
+
+    archivo.unlink()
+    assert auth_client.get(ruta).status_code == 503
+
+
+def test_consolidado_portatiles_se_actualiza_abierto(app, auth_client, monkeypatch, tmp_path):
+    import os
+    from threading import Thread
+
+    import pytest
+    from openpyxl import Workbook
+    from werkzeug.serving import make_server
+
+    pw = pytest.importorskip('playwright.sync_api')
+    archivo = tmp_path / 'Generadores Portatiles.xlsx'
+
+    def guardar(valor):
+        wb = Workbook()
+        wb.active.append(['Generador', 'Site'])
+        wb.active.append([valor, 'SITE-01'])
+        wb.save(archivo)
+
+    guardar('EQUIPO-A')
+    monkeypatch.setitem(app.config, 'ABASTECIMIENTO_GENERADORES_EXCEL', str(archivo))
+    servidor = make_server('127.0.0.1', 0, app, threaded=True)
+    hilo = Thread(target=servidor.serve_forever, daemon=True)
+    hilo.start()
+    try:
+        with pw.sync_playwright() as motor:
+            navegador = motor.chromium.launch(channel=os.environ.get('NUCLEUS_TEST_BROWSER_CHANNEL') or None)
+            try:
+                contexto = navegador.new_context()
+                contexto.add_cookies([{'name': 'session', 'value': auth_client.get_cookie('session').value,
+                                       'domain': '127.0.0.1', 'path': '/'}])
+                pagina = contexto.new_page()
+                pagina.clock.install()
+                pagina.route('**/api/perfil-personal', lambda route: route.fulfill(
+                    json={'perfil': {'fecha_nacimiento': '1980-01-01'}, 'cumpleanos': []}))
+                pagina.goto(f'http://127.0.0.1:{servidor.server_port}/abastecimiento/')
+                panel = pagina.locator('#ab-excel-portatiles')
+                pw.expect(panel).to_have_count(0)
+                pagina.get_by_role('link', name='Bitácora de generadores').click()
+                pw.expect(pagina.get_by_role('link', name='Bitácora de generadores')).to_have_attribute('aria-current', 'page')
+                pw.expect(panel.get_by_text('EQUIPO-A')).to_be_visible()
+                assert panel.evaluate('(el) => el.parentElement.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom') < 45
+                guardar('EQUIPO-NUEVO')
+                pagina.clock.fast_forward(16000)
+                pw.expect(panel.get_by_text('EQUIPO-NUEVO')).to_be_visible()
+                pw.expect(panel.get_by_text('EQUIPO-A')).to_have_count(0)
+            finally:
+                navegador.close()
+    finally:
+        servidor.shutdown()
+        hilo.join(timeout=5)

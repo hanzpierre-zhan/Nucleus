@@ -10,11 +10,20 @@ def indice_transito():
     resultado = {}
     if destino:
         for fila in NucleusData.query.filter_by(proyecto_id=destino.id).yield_per(500):
-            datos = json.loads(fila.data_json or '{}')
-            origen = datos.get('_COTIZACION_ORIGEN') or {}
-            if str(datos.get('ESTADO', '')).strip().upper() == 'TRANSITO' and origen.get('id'):
-                resultado[origen['key']] = {'key': fila.key_value, 'fecha': datos.get('FECHA ENVIO TRANSITO', ''),
-                                           'usuario': datos.get('ENVIADO A TRANSITO POR', '')}
+            try:
+                datos = json.loads(fila.data_json or '{}')
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(datos, dict) or str(datos.get('ESTADO') or '').strip().upper() != 'TRANSITO':
+                continue
+            origen = datos.get('_COTIZACION_ORIGEN')
+            if not isinstance(origen, dict) or not origen.get('id'):
+                continue
+            clave = origen.get('key')
+            if not isinstance(clave, str) or not clave.strip():
+                continue
+            resultado[clave] = {'key': fila.key_value, 'fecha': datos.get('FECHA ENVIO TRANSITO', ''),
+                                'usuario': datos.get('ENVIADO A TRANSITO POR', '')}
     return resultado
 
 

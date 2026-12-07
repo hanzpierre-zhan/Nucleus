@@ -10,6 +10,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 from werkzeug.http import dump_options_header
 from sqlalchemy import func
+from sqlalchemy.exc import SQLAlchemyError
 from perezoso import pd
 from PIL import Image, ImageOps
 try:
@@ -1093,7 +1094,12 @@ def api_cotizacion_accion():
         # Se conserva para seguir el caso aunque después se revierta o cancele.
         row.setdefault('_LIQUIDACION_INGRESO', ahora)
         from services.liquidacion_numero import numero_liquidacion
-        numero_liquidacion(fila.id)
+        try:
+            numero_liquidacion(fila.id)
+        except SQLAlchemyError:
+            current_app.logger.exception('No se pudo asignar número de Liquidaciones para la cotización %s', key)
+            db.session.rollback()
+            return jsonify(error='No se pudo asignar el número de Liquidaciones. La aprobación no se guardó.'), 503
         from models import RefacturableDetalle
         detalle = db.session.get(RefacturableDetalle, fila.id)
         if detalle is None:
@@ -1206,10 +1212,20 @@ def api_cotizacion_accion():
             row['_TIPO_GASTO_MODIFICADO'] = {'anterior': anterior, 'nuevo': tipo_gasto, 'por': usuario, 'fecha': ahora}
 
     fila.data_json = safe_json_dumps(row)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        current_app.logger.exception('No se pudo guardar la acción %s de la cotización %s', accion, key)
+        db.session.rollback()
+        return jsonify(error='No se pudo confirmar el guardado en la base de datos. Revisa el estado de la cotización antes de reintentar.'), 503
     _avisar_cambio_estado(proy.id, key, estado_anterior, row, usuario)
     from services.cotizacion_transito import indice_transito
-    row['_COTIZACION_TRANSITO'] = indice_transito().get(key)
+    try:
+        row['_COTIZACION_TRANSITO'] = indice_transito().get(key)
+    except SQLAlchemyError:
+        # La acción se confirmó antes de consultar esta información auxiliar.
+        db.session.rollback()
+        current_app.logger.exception('No se pudo consultar Tránsito tras guardar la cotización %s', key)
     return jsonify({'success': True,
                     'estado': row.get('ESTADO COTIZACION'),
                     'pestania': _cot_pestania(row),
@@ -1359,7 +1375,8 @@ def _limpiar_nombre_adjunto(valor):
 
 def _nombre_adjunto_original(datos, url):
     nombre = str(url or '').split('?', 1)[0].rsplit('/', 1)[-1]
-    original = (datos.get('_ADJUNTOS_NOMBRES') or {}).get(nombre)
+    nombres = datos.get('_ADJUNTOS_NOMBRES')
+    original = nombres.get(nombre) if isinstance(nombres, dict) else ''
     if not original and nombre == str(datos.get('ADJUNTO CORREO CLIENTE') or '').split('?', 1)[0].rsplit('/', 1)[-1]:
         original = datos.get('NOMBRE CORREO CLIENTE')
     return _limpiar_nombre_adjunto(original)
@@ -1431,9 +1448,9 @@ def api_cotizacion_subir_correo():
                 with open(os.path.join(folder, nombre), 'wb') as fh, \
                      open(ruta_tmp, 'rb') as src:
                     fh.write(src.read())
-        except Exception as e:
-            current_app.logger.exception('subir_correo: fallo al guardar el adjunto')
-            return jsonify({'error': 'No se pudo subir el archivo: %s' % e}), 500
+        except Exception:
+            current_app.logger.exception('No se pudo guardar un adjunto de la cotización %s', key)
+            return jsonify(error='El servidor no pudo guardar el archivo adjunto.'), 503
         url = '/api/cotizacion/correo/%d/%s/%s?v=%d' % (
             proy.id, key, nombre, int(time.time()))
         original = _limpiar_nombre_adjunto(file.filename)
@@ -1441,13 +1458,15 @@ def api_cotizacion_subir_correo():
         # modal. La aprobación enlaza el adjunto sin depender del dato del navegador.
         fila=NucleusData.query.filter_by(id=fila.id).populate_existing().with_for_update().one()
         datos = json.loads(fila.data_json or '{}')
-        datos.setdefault('_ADJUNTOS_NOMBRES', {})[nombre] = original
+        nombres = datos.get('_ADJUNTOS_NOMBRES')
+        datos['_ADJUNTOS_NOMBRES'] = {**(nombres if isinstance(nombres, dict) else {}), nombre: original}
         if not (es_adicional or es_proveedor or es_pago) and ext in ('.msg', '.eml'):
             from services.correo_asunto import leer_asunto
             try:
                 with open(ruta_tmp, 'rb') as mensaje:
                     asunto = leer_asunto(mensaje, ext)
-                datos.setdefault('_ADJUNTOS_ASUNTOS', {})[nombre] = asunto
+                asuntos = datos.get('_ADJUNTOS_ASUNTOS')
+                datos['_ADJUNTOS_ASUNTOS'] = {**(asuntos if isinstance(asuntos, dict) else {}), nombre: asunto}
             except Exception:
                 current_app.logger.warning('No se pudo leer el asunto del correo de cotización %s', fila.id, exc_info=True)
         if es_adicional:

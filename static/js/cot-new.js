@@ -318,11 +318,25 @@
 
   // ── Acciones (botones redondos) ──
   async function accion(c, nombre, extra = {}) {
-    const r = await fetch('/api/cotizacion/accion', {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({key: c.key, accion: nombre, ...extra})});
+    const aprobacion = nombre === 'conformar_aprobacion';
+    let r;
+    try {
+      r = await fetch('/api/cotizacion/accion', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({key: c.key, accion: nombre, ...extra})});
+    } catch {
+      throw Error(aprobacion ? 'No se recibió confirmación de la aprobación. Revisa el estado antes de reenviar.'
+        : 'No se recibió confirmación del servidor. Revisa el estado antes de reenviar.');
+    }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || j.success === false) throw Error(j.error || 'No se pudo completar la acción.');
-    await cargar();
+    if (!r.ok || j.success !== true) {
+      const detalle = j.error && j.error !== 'Error interno del servidor' ? j.error : '';
+      throw Error(detalle || (aprobacion
+        ? 'No se pudo confirmar la aprobación (HTTP ' + r.status + '). Revisa el estado antes de reenviar.'
+        : 'No se pudo confirmar el cambio (HTTP ' + r.status + ').'));
+    }
+    const actualizado = await cargar().catch(() => false);
+    if (!actualizado) avisar(aprobacion ? 'La aprobación se guardó. Actualiza la lista para ver el estado.'
+      : 'El cambio se guardó. Actualiza la lista para verlo.');
   }
   function pedirMotivo(titulo, subtitulo, okText, iconoNombre) {
     return new Promise(resolve => {
@@ -958,9 +972,19 @@
   // ── Flujo dentro de Cot_New: aprobar, proveedor, sustento y atención (mismos servicios de Cotizaciones) ──
   async function subir(ruta, key, archivo) {
     const datos = new FormData(); datos.append('key', key); datos.append('adjunto', archivo);
-    const r = await fetch(ruta, {method: 'POST', body: datos});
+    const seSubeCorreo = ruta === '/api/cotizacion/subir_correo';
+    let r;
+    try {
+      r = await fetch(ruta, {method: 'POST', body: datos});
+    } catch {
+      throw Error(seSubeCorreo ? 'No se recibió respuesta al subir el correo. La aprobación aún no se envió.'
+        : 'No se recibió respuesta al subir el archivo.');
+    }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.url) throw Error(j.error || 'No se pudo subir el archivo.');
+    if (!r.ok || !j.url) {
+      const detalle = j.error && j.error !== 'Error interno del servidor' ? j.error : 'HTTP ' + r.status;
+      throw Error(seSubeCorreo ? 'No se pudo confirmar la carga del correo. ' + detalle : 'No se pudo subir el archivo. ' + detalle);
+    }
     return j;
   }
   function ventana(titulo, izquierda, derecha, botones) {
@@ -1846,8 +1870,12 @@
 
   async function cargar() {
     const r = await fetch('/api/cot-new/lista'); const j = await r.json().catch(() => ({}));
-    if (!r.ok) { $('cn-lista').replaceChildren(el('p', 'cc-alerta', j.error || 'No se pudieron cargar las cotizaciones.')); return; }
+    if (!r.ok || !Array.isArray(j.cotizaciones)) {
+      $('cn-lista').replaceChildren(el('p', 'cc-alerta', j.error || 'No se pudieron cargar las cotizaciones.'));
+      return false;
+    }
     cotizaciones = j.cotizaciones; usuarios = j.usuarios || {}; pintar();
+    return true;
   }
   pintarEncabezado();
   cargar();
