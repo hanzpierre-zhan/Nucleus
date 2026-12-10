@@ -79,3 +79,7 @@
   border-radius: 50%; border: 1px solid #e2e8f0; background: #fff; color: #b91c1c; cursor: pointer;
 }
 .mat-movil-quitar[hidden] { display: none; }
+
+.mat-movil-agregar-pie {
+  width: 100%; justify-content: center; margin: 2px 0 10px; padding: 12px;
+}
