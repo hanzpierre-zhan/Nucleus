@@ -31,7 +31,7 @@
     <script src="/static/js/column-layout.js?v=2"></script>
     <script src="/static/js/rendicion-estados-labels.js?v=1"></script>
     <link rel="stylesheet" href="/static/css/toast.css?v=1">
-    <link rel="stylesheet" href="/static/css/sidebar.css?v=7">
+    <link rel="stylesheet" href="/static/css/sidebar.css?v=8">
     <link rel="stylesheet" href="/static/css/flm-tabla.css?v=30">
     {% block pulido %}<link rel="stylesheet" href="/static/css/pulido.css?v=2"><script src="/static/js/pulido.js?v=1"></script>{% endblock %}
     {# Estándar visual común (barras y acciones por fila); va al final para ordenar todos los módulos. #}
@@ -144,7 +144,6 @@
                 <div class="sidebar-section-label">Logística</div>
                 {% if _material_id %}
                 <a href="/material/" class="sidebar-link {% if request.path.startswith('/material/') or request.path.startswith('/vista/material/') or (request.path == '/' and _material_id|int == session.get('current_proyecto_id')) %}active{% endif %}" data-nav="/material/" title="Material"><i class="fa-solid fa-boxes-stacked"></i><span class="sidebar-link-text">Material</span></a>
-                <a href="{{ url_for('material.vista_movil') }}" class="sidebar-link {% if request.path.startswith('/mobile-preview/') %}active{% endif %}" data-nav="{{ url_for('material.vista_movil') }}" title="Vista Mobile"><i class="fa-solid fa-mobile-screen"></i><span class="sidebar-link-text">Vista Mobile</span></a>
                 {% endif %}
                 {% if 'Abastecimiento' in _nombres %}
                 <a href="{{ url_for('vistas_nuevas.abastecimiento') }}" class="sidebar-link {% if request.endpoint == 'vistas_nuevas.abastecimiento' %}active{% endif %}" title="Abastecimiento"><i class="fa-solid fa-truck-ramp-box"></i><span class="sidebar-link-text">Abastecimiento</span></a>
@@ -162,7 +161,19 @@
                 <a href="/vista/usuarios/" class="sidebar-link {% if request.path.startswith('/vista/usuarios') or request.path == '/usuarios' or (request.path == '/espacios' and request.args.get('administrar') == '1') %}active{% endif %}" data-nav="/vista/usuarios/" title="Usuarios">
                     <i class="fa-solid fa-users-gear"></i> <span class="sidebar-link-text">Usuarios</span>
                 </a>
-                <a href="{{ url_for('form_pruebas.administrar') }}" class="sidebar-link {% if request.path.startswith('/mobile') %}active{% endif %}" title="Mobile"><i class="fa-solid fa-mobile-screen-button"></i><span class="sidebar-link-text">Mobile</span></a>
+                <a href="{{ url_for('form_pruebas.administrar') }}" class="sidebar-link {% if request.path.startswith('/mobile') and not request.path.startswith('/mobile-preview') %}active{% endif %}" title="Mobile"><i class="fa-solid fa-mobile-screen-button"></i><span class="sidebar-link-text">Mobile</span></a>
+                {% set _pantalla_movil = request.args.get('pantalla', 'inicio') if request.path.startswith('/mobile-preview') else '' %}
+                {% for clave, nombre, icono in [
+                    ('inicio', 'Vista Mobile', 'fa-house'),
+                    ('material', 'Material móvil', 'fa-boxes-stacked'),
+                    ('caja', 'Caja Chica móvil', 'fa-cash-register'),
+                    ('asistencia', 'Asistencia móvil', 'fa-user-check'),
+                    ('abastecimiento', 'Abastecimiento móvil', 'fa-gas-pump'),
+                    ('acceso', 'Acceso móvil', 'fa-right-to-bracket')] %}
+                <a href="{{ url_for('material.vista_movil', pantalla=clave) }}" class="sidebar-link sidebar-sublink {% if request.path.startswith('/mobile-preview') and _pantalla_movil == clave %}active{% endif %}" title="{{ nombre }}">
+                    <i class="fa-solid {{ icono }}"></i> <span class="sidebar-link-text">{{ nombre }}</span>
+                </a>
+                {% endfor %}
                 <a href="/salud" class="sidebar-link {% if request.path == '/salud' %}active{% endif %}" data-nav="/salud" title="Resources">
                     <i class="fa-solid fa-heart-pulse"></i> <span class="sidebar-link-text">Resources</span>
                 </a>
@@ -471,3 +482,4 @@
     {% endif %}
 </body>
 </html>
+

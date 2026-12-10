@@ -138,3 +138,7 @@ body.sidebar-collapsed .sb .sidebar-link.sb-sub { padding-left: 12px !important;
 /* Menú contraído (solo íconos): se ven todas las opciones; las secciones no se pliegan. */
 body.sidebar-collapsed .sb .sb-seccion-items.sb-seccion-cerrada { display: block; }
 body.sidebar-collapsed .sb .sb-seccion-flecha { display: none; }
+
+/* Submenú de Mobile en la barra lateral. */
+.sidebar-link.sidebar-sublink { padding-left: 36px; font-size: 13px; }
+.sidebar-link.sidebar-sublink i { width: 16px; font-size: 12px; opacity: .85; }
