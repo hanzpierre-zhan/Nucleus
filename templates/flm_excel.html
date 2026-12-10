@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}FLM · {{ proyecto.nombre.replace('FLM - ', '') }}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/caja-chica.css?v=115">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/abastecimiento.css', v=37) }}">
+<section id="flm-excel" class="cc-gestion" data-url="{{ url_for('vistas_nuevas.flm_excel_datos', operador=operador) }}">
+  <section class="ab-excel-panel" aria-label="{{ archivo }}">
+    <div class="ab-excel-herramientas">
+      <strong>{{ archivo }}</strong>
+      <input type="search" placeholder="Buscar en el Excel…" aria-label="Buscar en el Excel" data-buscar>
+      <button class="ab-excel-accion" type="button" data-actualizar>Actualizar</button>
+      <span data-estado role="status"></span>
+    </div>
+    <div class="ab-excel-tabla" role="region" aria-label="Datos del Excel" tabindex="0">
+      <table class="ab-tabla"><thead></thead><tbody></tbody></table>
+    </div>
+    <nav class="ab-excel-herramientas" aria-label="Páginas del Excel">
+      <button type="button" class="ab-excel-accion" data-anterior disabled>Anterior</button>
+      <span data-rango></span>
+      <button type="button" class="ab-excel-accion" data-siguiente disabled>Siguiente</button>
+    </nav>
+  </section>
+</section>
+<script defer src="{{ url_for('static', filename='js/flm-excel.js', v=2) }}"></script>
+{% endblock %}

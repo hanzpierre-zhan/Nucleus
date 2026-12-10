@@ -1,0 +1,114 @@
+from openpyxl import Workbook
+
+from services.flm_excel import pagina_excel
+
+
+def test_flm_excel_lee_cambios_pagina_y_busca_sin_importar(app, auth_client, monkeypatch, tmp_path):
+    archivo = tmp_path / 'WOs All Claro.xlsx'
+
+    def guardar(ultimo):
+        libro = Workbook()
+        hoja = libro.active
+        hoja.append(['Ticket Id', 'Site Name'])
+        for n in range(50):
+            hoja.append([f'CM-{n:03}', 'Site'])
+        hoja.append([ultimo, 'Estación'])
+        libro.save(archivo)
+
+    guardar('CM-ANTES')
+    monkeypatch.setitem(app.config, 'FLM_EXCEL_DIR', str(tmp_path))
+    pagina = auth_client.get('/flm-excel/claro/')
+    assert pagina.status_code == 200
+    assert b'WOs All Claro.xlsx' in pagina.data and b'/flm-excel/entel/' in pagina.data
+
+    ruta = '/flm-excel/claro/datos'
+    primero = auth_client.get(ruta)
+    assert primero.status_code == 200
+    assert primero.json['total'] == 51 and len(primero.json['filas']) == 50
+    assert auth_client.get(ruta + '?pagina=2').json['filas'] == [['CM-ANTES', 'Estación']]
+    assert auth_client.get(ruta + '?q=estacion').json['total'] == 1
+    etag = primero.headers['ETag']
+    assert auth_client.get(ruta, headers={'If-None-Match': etag}).status_code == 304
+
+    guardar('CM-DESPUES-123')
+    nuevo = auth_client.get(ruta, headers={'If-None-Match': etag})
+    assert nuevo.status_code == 200 and nuevo.headers['ETag'] != etag
+    assert auth_client.get(ruta + '?pagina=2').json['filas'][0][0] == 'CM-DESPUES-123'
+    assert auth_client.get('/flm-excel/otro/datos').status_code == 404
+
+
+def test_flm_excel_respeta_restricciones_antes_de_buscar():
+    datos = (['Ticket Id', 'FM Office'], [('CM-A', 'Lima'), ('CM-B', 'Cusco')])
+    assert pagina_excel(datos, {'FM Office': ['LIMA']}, '', 1)['filas'] == [('CM-A', 'Lima')]
+    assert pagina_excel(datos, {'FM Office': ['LIMA']}, 'CM-B', 1)['total'] == 0
+
+
+def test_flm_usa_una_carpeta_compartida_para_los_cuatro_excel(app, auth_client, monkeypatch):
+    from io import BytesIO
+    from services import flm_excel
+
+    libro = Workbook()
+    libro.active.append(['Ticket Id', 'Site Name'])
+    libro.active.append(['CM-COMPARTIDO', 'Estación'])
+    archivo = BytesIO()
+    libro.save(archivo)
+    llamadas = []
+
+    def graph(ruta):
+        llamadas.append(ruta)
+        if ruta.startswith('/shares/u!'):
+            return {'folder': {}, 'id': 'carpeta', 'parentReference': {'driveId': 'unidad'}}
+        return {'eTag': 'v1', '@microsoft.graph.downloadUrl': 'https://archivos.example/temporal'}
+
+    monkeypatch.setitem(app.config, 'FLM_EXCEL_DIR', '')
+    monkeypatch.setitem(app.config, 'FLM_EXCEL_ONEDRIVE_LINK', 'https://empresa.sharepoint.com/:f:/g/carpeta')
+    monkeypatch.setattr(flm_excel, 'consultar_onedrive', graph)
+    monkeypatch.setattr(flm_excel, 'urlopen', lambda *args, **kwargs: BytesIO(archivo.getvalue()))
+
+    for operador in ('claro', 'entel', 'integratel', 'pext'):
+        respuesta = auth_client.get(f'/flm-excel/{operador}/datos')
+        assert respuesta.status_code == 200
+        assert respuesta.json['filas'][0][0] == 'CM-COMPARTIDO'
+    assert sum(ruta.startswith('/shares/u!') for ruta in llamadas) == 1
+    assert all(f'/drives/unidad/items/carpeta:/WOs%20All%20{operador}.xlsx' in ruta
+               for operador, ruta in zip(('Claro', 'Entel', 'Integratel', 'Pext'), llamadas[1:]))
+
+
+def test_navegador_flm_retira_datos_si_se_revoca_acceso(app, auth_client, monkeypatch, tmp_path):
+    import os
+    from threading import Thread
+
+    import pytest
+    from werkzeug.serving import make_server
+
+    pw = pytest.importorskip('playwright.sync_api')
+    libro = Workbook()
+    libro.active.append(['Ticket Id', 'Site Name'])
+    libro.active.append(['CM-VISIBLE', 'Estación'])
+    libro.save(tmp_path / 'WOs All Claro.xlsx')
+    monkeypatch.setitem(app.config, 'FLM_EXCEL_DIR', str(tmp_path))
+    servidor = make_server('127.0.0.1', 0, app, threaded=True)
+    hilo = Thread(target=servidor.serve_forever, daemon=True)
+    hilo.start()
+    try:
+        with pw.sync_playwright() as motor:
+            navegador = motor.chromium.launch(channel=os.environ.get('NUCLEUS_TEST_BROWSER_CHANNEL') or None)
+            try:
+                contexto = navegador.new_context()
+                contexto.add_cookies([{'name': 'session', 'value': auth_client.get_cookie('session').value,
+                                       'domain': '127.0.0.1', 'path': '/'}])
+                pagina = contexto.new_page()
+                pagina.route('**/api/perfil-personal', lambda route: route.fulfill(
+                    json={'perfil': {'fecha_nacimiento': '1980-01-01'}, 'cumpleanos': []}))
+                pagina.goto(f'http://127.0.0.1:{servidor.server_port}/flm-excel/claro/')
+                pw.expect(pagina.get_by_text('CM-VISIBLE')).to_be_visible()
+                pagina.route('**/flm-excel/claro/datos?*', lambda route: route.fulfill(
+                    status=403, json={'error': 'Acceso revocado'}))
+                pagina.get_by_role('button', name='Actualizar').click()
+                pw.expect(pagina.get_by_text('CM-VISIBLE')).to_have_count(0)
+                pw.expect(pagina.get_by_role('status').filter(has_text='ya no tienes acceso')).to_be_visible()
+            finally:
+                navegador.close()
+    finally:
+        servidor.shutdown()
+        hilo.join(timeout=5)

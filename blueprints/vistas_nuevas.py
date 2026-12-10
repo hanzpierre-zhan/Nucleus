@@ -5,9 +5,10 @@ por eso al abrir la vista se fija el módulo en la sesión, igual que /switch_pr
 """
 import io
 import json
+from hashlib import sha256
 from decimal import Decimal, InvalidOperation
 
-from flask import Blueprint, Response, abort, jsonify, render_template, request, send_file, session, url_for
+from flask import Blueprint, Response, abort, current_app, jsonify, render_template, request, send_file, session, url_for
 
 from models import AccesoProyecto, AppConfig, NucleusData, Proyecto
 from services import get_menu_proyectos, login_required
@@ -38,6 +39,70 @@ def _rol():
 def abastecimiento():
     from blueprints.abastecimiento import gestion
     return gestion()
+
+
+def _acceso_flm_excel(operador):
+    from services.flm_excel import ARCHIVOS
+
+    if operador not in ARCHIVOS:
+        abort(404)
+    menu = get_menu_proyectos(session['user_id'], session['rol'])
+    proyecto = next((p for p in menu if p.nombre == 'FLM - ' + operador.upper()), None)
+    if proyecto is None:
+        abort(403)
+    if _rol() == 'zeno':
+        return menu, proyecto, {}
+    acceso = AccesoProyecto.query.filter_by(usuario_id=session['user_id'], proyecto_id=proyecto.id).first()
+    if not acceso:
+        abort(403)
+    try:
+        restricciones = json.loads(acceso.restricciones or '{}')
+    except (ValueError, TypeError):
+        abort(403)
+    if not isinstance(restricciones, dict):
+        abort(403)
+    return menu, proyecto, restricciones
+
+
+@bp.get('/flm-excel/<operador>/')
+@login_required
+def flm_excel(operador):
+    from services.flm_excel import ARCHIVOS
+
+    menu, proyecto, _ = _acceso_flm_excel(operador)
+    return render_template('flm_excel.html', proyectos_list=menu, proyecto=proyecto,
+                           operador=operador, archivo=ARCHIVOS[operador])
+
+
+@bp.get('/flm-excel/<operador>/datos')
+@login_required
+def flm_excel_datos(operador):
+    from services.flm_excel import RestriccionExcelIncompatible, fuente_vigente, pagina_excel
+
+    _, _, restricciones = _acceso_flm_excel(operador)
+    q = request.args.get('q', '').strip()[:150]
+    pagina = request.args.get('pagina', 1, type=int)
+    try:
+        version, actualizado, leer = fuente_vigente(operador)
+        etiqueta = sha256(json.dumps([operador, version, restricciones, q, pagina], sort_keys=True).encode()).hexdigest()
+        if request.if_none_match.contains(etiqueta):
+            respuesta = Response(status=304)
+        else:
+            datos = pagina_excel(leer(), restricciones, q, pagina)
+            respuesta = jsonify(**datos, actualizado=actualizado)
+    except RestriccionExcelIncompatible:
+        return jsonify(error='El Excel no contiene una columna requerida por tus permisos.'), 403
+    except FileNotFoundError:
+        return jsonify(error='El servidor todavía no tiene acceso al Excel de este proyecto.'), 503
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 422
+    except OSError:
+        current_app.logger.warning('No se pudo leer el Excel FLM de %s', operador, exc_info=True)
+        return jsonify(error='No se pudo leer el Excel. Se volverá a consultar.'), 503
+    respuesta.set_etag(etiqueta)
+    respuesta.cache_control.private = True
+    respuesta.cache_control.no_cache = True
+    return respuesta
 
 
 def _modulo(slug):
@@ -84,7 +149,10 @@ def _listas(slug):
     """Campos que se eligen de una lista en la ventana de edición."""
     if slug == 'material':
         from services.personal import proyectos_permitidos
-        return {'PROYECTO': proyectos_permitidos(), 'UM': ['UN', 'MT'], 'TIPO': ['SAP', 'BUCLE']}
+        from migrations.material_catalogo import CATALOGO
+        unidades = sorted({unidad for _, _, _, unidad in CATALOGO}, key=str.casefold)
+        tipos = sorted({tipo for _, _, tipo, _ in CATALOGO})
+        return {'PROYECTO': proyectos_permitidos(), 'UM': unidades, 'TIPO': tipos}
     if slug != 'dataper':
         return {}
     from services.personal import CARGOS_DATAPER, DEPARTAMENTOS, proyectos_permitidos
