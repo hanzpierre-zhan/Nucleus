@@ -6,7 +6,13 @@ import re
 from collections import defaultdict
 from decimal import Decimal
 
-from botocore.exceptions import BotoCoreError, ClientError
+try:
+    from botocore.exceptions import BotoCoreError, ClientError
+except ImportError:
+    class _BotocoreNoDisponible(Exception):
+        pass
+
+    BotoCoreError = ClientError = _BotocoreNoDisponible
 from flask import (Blueprint, Response, abort, current_app, g, jsonify, redirect, render_template,
                    request, send_file, session, url_for)
 from sqlalchemy.orm import selectinload
