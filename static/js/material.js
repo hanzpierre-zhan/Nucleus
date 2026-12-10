@@ -17,22 +17,30 @@
     boton.addEventListener('click', () => abrirDialogo(document.getElementById('mat-declarar-dialogo'))));
   document.querySelectorAll('[data-mat-nuevo]').forEach((boton) =>
     boton.addEventListener('click', () => abrirDialogo(document.getElementById('mat-movimiento-dialogo'))));
+  const vistaTecnico = document.getElementById('mat-vista-tecnico');
+  const panelTabla = document.querySelector('.mat-panel');
+  const mostrarPantalla = (nombre) => {
+    vistaTecnico?.querySelectorAll('[data-mat-pantalla]').forEach((pantalla) => {
+      pantalla.hidden = pantalla.dataset.matPantalla !== nombre;
+    });
+    vistaTecnico?.querySelector('.mat-phone-pantalla')?.scrollTo({top: 0});
+  };
   document.querySelectorAll('[data-mat-preview]').forEach((boton) =>
     boton.addEventListener('click', () => {
-      const vista = document.getElementById('mat-vista-tecnico');
-      if (!vista) return;
-      vista.hidden = false;
-      const panel = document.querySelector('.mat-panel');
-      if (panel) panel.hidden = true;
-      vista.querySelector('.mat-phone-pantalla')?.scrollTo({top: 0});
+      if (!vistaTecnico) return;
+      vistaTecnico.hidden = false;
+      if (panelTabla) panelTabla.hidden = true;
+      mostrarPantalla('inicio');
     }));
   document.querySelectorAll('[data-mat-preview-cerrar]').forEach((boton) =>
     boton.addEventListener('click', () => {
-      const vista = document.getElementById('mat-vista-tecnico');
-      if (vista) vista.hidden = true;
-      const panel = document.querySelector('.mat-panel');
-      if (panel) panel.hidden = false;
+      if (vistaTecnico) vistaTecnico.hidden = true;
+      if (panelTabla) panelTabla.hidden = false;
     }));
+  document.querySelectorAll('[data-mat-ir-material]').forEach((boton) =>
+    boton.addEventListener('click', () => mostrarPantalla('material')));
+  document.querySelectorAll('[data-mat-ir-inicio]').forEach((boton) =>
+    boton.addEventListener('click', () => mostrarPantalla('inicio')));
 
   // ── Tabla: filtros por columna y ordenamiento ──
   let refrescarSeleccion = () => {};
