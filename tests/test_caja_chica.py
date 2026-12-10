@@ -1085,3 +1085,31 @@ def test_rendir_puede_gastar_mas_de_lo_depositado():
     comps = [{'ruc': '20123456789', 'comprobante': 'B001-1', 'monto': '130'}]
     # Se acepta: la responsable de Caja Chica lo aprueba o rechaza al revisar.
     assert cc.preparar_rendicion(sol, item, '111', comps, lambda v: Decimal(str(v)))[0]['monto'] == Decimal('130')
+
+def test_caso_devuelto_sin_evidencia_no_es_sustentable():
+    from types import SimpleNamespace
+    from services import caja_chica as cc
+
+    sol = SimpleNamespace(items=[], devolucion_foto=None, devolucion_aceptada=False)
+    sol.items = [SimpleNamespace(estado='DEVUELTO', fotos='[]', evidencias='[]', evidencia=None)]
+    assert cc.sustentable(sol) is False
+    sol.devolucion_foto, sol.devolucion_aceptada = 'devolucion.jpg', True
+    assert cc.sustentable(sol) is True
+
+    aprobado = SimpleNamespace(estado='APROBADO', fotos='[]', evidencias='[]', evidencia=None)
+    sol.items = [aprobado]
+    assert cc.sustentable(sol) is False
+    aprobado.evidencias = json.dumps(['evidencia.jpg'])
+    assert cc.sustentable(sol) is True
+
+
+def test_corte_fiscal_bloquea_rendir_casos_anteriores():
+    from datetime import datetime, timedelta
+    from types import SimpleNamespace
+    from services import caja_chica as cc
+
+    viejo = SimpleNamespace(creado=cc.CORTE_FISCAL_2026 - timedelta(days=1))
+    nuevo = SimpleNamespace(creado=cc.CORTE_FISCAL_2026 + timedelta(days=1))
+    assert cc.rendicion_cerrada(viejo) is True
+    assert cc.rendicion_cerrada(nuevo) is False
+    assert cc.rendicion_cerrada(SimpleNamespace(creado=None)) is False

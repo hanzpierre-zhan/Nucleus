@@ -918,13 +918,20 @@
       ['Monto corregido', item.correccion, 'cc-rev-sobrante']]).querySelector('dl'));
     const evidencias = item.evidencias?.length ? item.evidencias : [item.evidencia].filter(Boolean);
     if (!item.fotos.length && !evidencias.length) {
-      // Solicitud migrada desde Rendición: las fotos quedaron en el registro original.
-      const origen = el('div', 'cc-rev-origen');
-      origen.append(el('p', 'cc-nota', 'Buscando fotos en Rendición…'));
-      cuerpo.append(origen);
-      fotosOrigen(sol).then(fotos => {
-        origen.replaceChildren();
-        if (!fotos.length) { origen.append(fotoRevision(sol, '', 'Sin fotos en el registro de Rendición')); return; }
+      const sinGasto = item.estado === 'DEVUELTO' || !Number(item.monto_gastado || 0);
+      if (sinGasto) {
+        // Sin gasto no hay boleta ni evidencia: no se muestra el recuadro vacío.
+        cuerpo.append(el('p', 'cc-nota', item.estado === 'DEVUELTO'
+          ? 'Ítem devuelto: no se gastó el dinero, por eso no tiene comprobante ni foto de evidencia.'
+          : 'Este ítem no tiene gasto registrado, por eso no tiene comprobante ni foto de evidencia.'));
+      } else {
+        // Solicitud migrada desde Rendición: las fotos quedaron en el registro original.
+        const origen = el('div', 'cc-rev-origen');
+        origen.append(el('p', 'cc-nota', 'Buscando fotos en Rendición…'));
+        cuerpo.append(origen);
+        fotosOrigen(sol).then(fotos => {
+          origen.replaceChildren();
+          if (!fotos.length) { origen.append(fotoRevision(sol, '', 'Sin fotos guardadas para este caso')); return; }
         for (const f of fotos) {
           const figura = el('figure', 'cc-rev-foto'), enlace = el('a');
           const id = driveId(f.url);
@@ -941,7 +948,8 @@
           });
           enlace.append(img); figura.append(enlace, el('figcaption', null, f.etiqueta)); origen.append(figura);
         }
-      });
+        });
+      }
     } else cuerpo.append(galeriaRevision(sol, item.fotos, 'Boleta / factura'), galeriaRevision(sol, evidencias, 'Evidencia del gasto'));
     caja.append(cuerpo);
     if (item.estado === 'RECHAZADO') {

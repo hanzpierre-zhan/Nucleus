@@ -61,6 +61,18 @@ def instalar():
         if nombre not in columnas:
             db.session.execute(db.text('ALTER TABLE caja_chica_items ADD COLUMN %s %s' % (nombre, tipo)))
             db.session.commit()
+    # Nada sustentado sin evidencia: los casos sin fotos vuelven a la bandeja del técnico.
+    try:
+        for sol in CajaChicaSolicitud.query.filter_by(estado='SUSTENTO').all():
+            if sustentable(sol):
+                continue
+            sol.estado = ('POR_DEVOLVER'
+                          if diferencia(sol) > 0 or any(i.estado == 'DEVUELTO' for i in sol.items)
+                          else 'DEPOSITADO')
+            _historial(sol, 'revisión de arranque: falta evidencia, vuelve a por rendir', 'sistema')
+            db.session.commit()
+    except Exception:
+        db.session.rollback()
 
 
 # Usuarios administrativos que, desde el celular, entran directo a depositar Caja Chica.
@@ -352,6 +364,7 @@ def saldo_para_ampliar(sol, item):
 def preparar_rendicion(sol, item, documento, comprobantes, importe):
     """Valida los comprobantes antes de guardar fotos. Cada uno: {ruc, razon_social, comprobante, monto}."""
     _exigir(sol.documento == documento, 'Esta solicitud no es tuya.')
+    _exigir(not rendicion_cerrada(sol), MENSAJE_CORTE)
     saldo = saldo_para_ampliar(sol, item)
     if not saldo:
         _exigir(sol.estado == 'DEPOSITADO', 'Solo se rinde una solicitud depositada con saldo disponible.')
@@ -416,6 +429,7 @@ def rendir_item(sol, item, documento, comprobantes, evidencias, importe=None):
 def devolver_item(sol, item, documento):
     """El técnico no usó (o no puede sustentar) un ítem: todo su monto pasa a la devolución."""
     _exigir(sol.documento == documento, 'Esta solicitud no es tuya.')
+    _exigir(not rendicion_cerrada(sol), MENSAJE_CORTE)
     _exigir(sol.estado == 'DEPOSITADO' and item.estado in ('POR_RENDIR', 'RECHAZADO'),
             'Solo se devuelve un ítem por rendir o rechazado.')
     item.estado, item.monto_gastado = 'DEVUELTO', Decimal('0')
@@ -736,8 +750,62 @@ def confirmar_devolucion(sol, usuario, aceptar, motivo=''):
 
 
 def diferencia(sol):
+    entregado = sol.deposito_monto
+    if entregado is None and any(i.estado == 'DEVUELTO' for i in sol.items):
+        # Caso migrado sin monto de depósito: lo entregado fue el total solicitado.
+        entregado = sol.total
     gastado = sum((i.monto_gastado or Decimal('0') for i in sol.items), Decimal('0'))
-    return (sol.deposito_monto or Decimal('0')) - gastado
+    return (entregado or Decimal('0')) - gastado
+
+
+def _fotos_item(item):
+    try:
+        return [n for n in json.loads(item.fotos or '[]') if n]
+    except (TypeError, ValueError):
+        return []
+
+
+def evidencias_item(item):
+    """Nombres de las fotos de evidencia del ítem (evidencia + evidencias)."""
+    try:
+        lista = json.loads(item.evidencias or '[]')
+    except (TypeError, ValueError):
+        lista = []
+    nombres = [n for n in (lista or []) if n]
+    if item.evidencia and item.evidencia not in nombres:
+        nombres.append(item.evidencia)
+    return nombres
+
+
+def item_con_evidencia(item):
+    return bool(_fotos_item(item) or evidencias_item(item))
+
+
+def sustentable(sol):
+    """Nada pasa a Sustentado sin evidencia.
+
+    Un ítem aprobado debe tener boleta o evidencia; un ítem devuelto se sustenta
+    con la captura de la devolución aceptada.
+    """
+    for item in sol.items:
+        if item.estado == 'APROBADO' and not item_con_evidencia(item):
+            return False
+        if item.estado == 'DEVUELTO' and not (sol.devolucion_foto and sol.devolucion_aceptada):
+            return False
+    return True
+
+
+def rendicion_cerrada(sol):
+    """Después del corte fiscal no se rinden casos anteriores; solo los nuevos."""
+    creado = getattr(sol, 'creado', None)
+    if not creado:
+        return False
+    creado = creado if creado.tzinfo else creado.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) > CORTE_FISCAL_2026 and creado < CORTE_FISCAL_2026
+
+
+MENSAJE_CORTE = ('El plazo para rendir cerró el 5 de diciembre a las 13:00 (hora de Perú). '
+                 'Solo se pueden rendir los casos nuevos.')
 
 
 def _cerrar_o_pedir_devolucion(sol, usuario):
@@ -756,12 +824,17 @@ def _cerrar_o_pedir_devolucion(sol, usuario):
     else:
         sol.estado = 'SUSTENTO'
         _historial(sol, 'ítems resueltos: sustento', usuario)
+    if sol.estado == 'SUSTENTO' and not sustentable(sol):
+        # Sin evidencia no hay sustento: vuelve a la bandeja del técnico.
+        sol.estado = 'POR_DEVOLVER' if (diferencia(sol) > 0 or any(i.estado == 'DEVUELTO' for i in sol.items)) else 'DEPOSITADO'
+        _historial(sol, 'falta evidencia: no pasa a sustento', usuario)
 
 
 def archivar(sol, usuario):
     # También se archiva lo aprobado que espera la devolución u otros ítems (lo demás queda cerrado).
     pendiente = sol.estado in ('POR_DEVOLVER', 'DEPOSITADO') and any(i.estado == 'APROBADO' for i in sol.items)
-    _exigir(sol.estado == 'SUSTENTO' or pendiente, 'Solo se archiva una solicitud sustentada.')
+    _exigir((sol.estado == 'SUSTENTO' or pendiente) and sustentable(sol),
+            'Falta la evidencia de uno o más ítems: no se puede archivar sin sustento.')
     nota = ''
     if sol.estado == 'POR_DEVOLVER' and diferencia(sol) > 0:
         nota = 'Sin la devolución de S/ %s.' % dinero(diferencia(sol))
@@ -825,6 +898,12 @@ def montos_etapa(sol):
     if sol.estado == 'POR_DEVOLVER':
         vista = 'revision' if sol.devolucion_foto else 'por_rendir'
         montos[vista] = montos.get(vista, Decimal('0')) + max(Decimal('0'), diferencia(sol))
+    if sol.estado == 'SUSTENTO' and not sustentable(sol):
+        # Sin evidencia no es sustento: vuelve a la bandeja del técnico.
+        vista = 'revision' if (sol.devolucion_foto and not sol.devolucion_aceptada) else 'por_rendir'
+        montos[vista] = montos.get(vista, Decimal('0')) + max(Decimal('0'), diferencia(sol))
+        montos.pop('sustento', None)
+        return montos
     if sol.estado == 'ARCHIVADO':
         montos.setdefault('archivado', Decimal('0'))
     if sol.estado == 'SUSTENTO':
@@ -940,6 +1019,7 @@ def a_dict(sol, gestion=False):
         'historico_entel': es_historico_entel(sol),
         'lote_entel_2026': any(e.get('accion') == 'lote_entel_2026' for e in historial),
         'estado': sol.estado, 'etapas': sorted(montos), 'total': dinero(sol.total),
+        'rendicion_cerrada': rendicion_cerrada(sol),
         'montos_etapa': {vista: dinero(monto) for vista, monto in montos.items()},
         'creado': sol.creado.isoformat(timespec='minutes'), 'anio_fiscal': anio_fiscal(sol.creado),
         'motivo_rechazo': sol.motivo_rechazo or '',
@@ -1000,6 +1080,9 @@ def pestana_item(sol, item):
         return PESTANAS['deposito']
     if sol.estado == 'ANULADO':
         return PESTANAS['anuladas']
+    if sol.estado == 'SUSTENTO' and not sustentable(sol):
+        # Sin evidencia no puede estar sustentado.
+        return PESTANAS['revision' if (sol.devolucion_foto and not sol.devolucion_aceptada) else 'por_rendir']
     if item.estado in ('POR_RENDIR', 'RECHAZADO'):
         return PESTANAS['por_rendir']
     if item.estado == 'EN_REVISION':

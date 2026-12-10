@@ -459,7 +459,13 @@
           fila.append(nota, error);
         } else fila.append(nota);
       }
-      const rindiendo = sol.estado === 'DEPOSITADO' && ['POR_RENDIR', 'RECHAZADO'].includes(item.estado);
+      const rindiendo = sol.estado === 'DEPOSITADO' && !sol.rendicion_cerrada
+        && ['POR_RENDIR', 'RECHAZADO'].includes(item.estado);
+      if (sol.estado === 'DEPOSITADO' && sol.rendicion_cerrada
+          && ['POR_RENDIR', 'RECHAZADO'].includes(item.estado)) {
+        fila.append(el('p', 'cc-item-saldo',
+          'El plazo para rendir cerró el 5 de diciembre a las 13:00. Este caso ya no se puede rendir.'));
+      }
       if (rindiendo) {
         fila.classList.add('cc-rindiendo');
         Object.assign(fila.dataset, {id: String(item.id), monto: item.monto, tipo: item.tipo_gasto});
