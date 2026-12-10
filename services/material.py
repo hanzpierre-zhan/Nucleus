@@ -341,7 +341,7 @@ def declarar(datos):
     tipo = str(datos.get('tipo') or '').strip()[:40]
     if not tipo:
         raise ValueError('Selecciona el tipo de material.')
-    familia = str(datos.get('proyecto') or '').strip()
+    familia = str(datos.get('proyecto') or '').strip() or 'TODOS'
     datos_fila = {'COD_MATERIAL': codigo, 'DESCRIPCION_MATERIAL': descripcion,
                   'PROYECTO': familia, 'UM': unidad, 'TIPO': tipo}
     db.session.add(NucleusData(proyecto_id=proyecto.id, key_value=codigo,

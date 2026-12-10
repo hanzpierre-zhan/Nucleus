@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Material · Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=16) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=17) }}">
 <section class="mat-page" aria-label="Material" data-pestana="{{ pestana }}">
   {% if aviso %}<p class="mat-aviso ok" role="status">{{ aviso }}</p>{% endif %}
   {% if error %}<p class="mat-aviso error" role="alert">{{ error }}</p>{% endif %}
@@ -265,14 +265,7 @@
         </select>
       </label>
     </div>
-    <label>Proyecto
-      <select name="proyecto">
-        <option>FLM - ENTEL</option>
-        <option>FLM - CLARO</option>
-        <option>FLM - INTEGRATEL</option>
-        <option>FLM - PEXT</option>
-      </select>
-    </label>
+    <p class="mat-nota">El catálogo es único para todos los proyectos.</p>
     <footer>
       <button type="button" class="mat-btn-secundario" data-mat-cerrar>Cancelar</button>
       <button type="submit" class="mat-btn-primario"><i class="fa-solid fa-plus" aria-hidden="true"></i> Declarar</button>
@@ -283,6 +276,7 @@
 
 <script src="{{ url_for('static', filename='js/material.js', v=10) }}" defer></script>
 {% endblock %}
+
 
 
 
