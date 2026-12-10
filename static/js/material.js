@@ -6,7 +6,7 @@
   };
 
   document.querySelectorAll('dialog').forEach((dialogo) => {
-    dialogo.querySelectorAll('[data-mat-cerrar], [data-mat-preview-cerrar]').forEach((boton) =>
+    dialogo.querySelectorAll('[data-mat-cerrar]').forEach((boton) =>
       boton.addEventListener('click', () => dialogo.close()));
     dialogo.addEventListener('click', (evento) => {
       if (evento.target === dialogo) dialogo.close();
@@ -18,7 +18,21 @@
   document.querySelectorAll('[data-mat-nuevo]').forEach((boton) =>
     boton.addEventListener('click', () => abrirDialogo(document.getElementById('mat-movimiento-dialogo'))));
   document.querySelectorAll('[data-mat-preview]').forEach((boton) =>
-    boton.addEventListener('click', () => abrirDialogo(document.getElementById('mat-movil-preview'))));
+    boton.addEventListener('click', () => {
+      const vista = document.getElementById('mat-vista-tecnico');
+      if (!vista) return;
+      vista.hidden = false;
+      const panel = document.querySelector('.mat-panel');
+      if (panel) panel.hidden = true;
+      vista.querySelector('.mat-phone-pantalla')?.scrollTo({top: 0});
+    }));
+  document.querySelectorAll('[data-mat-preview-cerrar]').forEach((boton) =>
+    boton.addEventListener('click', () => {
+      const vista = document.getElementById('mat-vista-tecnico');
+      if (vista) vista.hidden = true;
+      const panel = document.querySelector('.mat-panel');
+      if (panel) panel.hidden = false;
+    }));
 
   // ── Tabla: filtros por columna y ordenamiento ──
   let refrescarSeleccion = () => {};
