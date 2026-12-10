@@ -144,6 +144,7 @@
                 <div class="sidebar-section-label">Logística</div>
                 {% if _material_id %}
                 <a href="/material/" class="sidebar-link {% if request.path.startswith('/material/') or request.path.startswith('/vista/material/') or (request.path == '/' and _material_id|int == session.get('current_proyecto_id')) %}active{% endif %}" data-nav="/material/" title="Material"><i class="fa-solid fa-boxes-stacked"></i><span class="sidebar-link-text">Material</span></a>
+                <a href="{{ url_for('material.vista_movil') }}" class="sidebar-link {% if request.path.startswith('/mobile-preview/') %}active{% endif %}" data-nav="{{ url_for('material.vista_movil') }}" title="Vista Mobile"><i class="fa-solid fa-mobile-screen"></i><span class="sidebar-link-text">Vista Mobile</span></a>
                 {% endif %}
                 {% if 'Abastecimiento' in _nombres %}
                 <a href="{{ url_for('vistas_nuevas.abastecimiento') }}" class="sidebar-link {% if request.endpoint == 'vistas_nuevas.abastecimiento' %}active{% endif %}" title="Abastecimiento"><i class="fa-solid fa-truck-ramp-box"></i><span class="sidebar-link-text">Abastecimiento</span></a>
