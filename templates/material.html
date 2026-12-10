@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Material · Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=17) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=18) }}">
 <section class="mat-page" aria-label="Material" data-pestana="{{ pestana }}">
   {% if aviso %}<p class="mat-aviso ok" role="status">{{ aviso }}</p>{% endif %}
   {% if error %}<p class="mat-aviso error" role="alert">{{ error }}</p>{% endif %}
@@ -40,10 +40,6 @@
           <summary title="Opciones" aria-label="Opciones"><i class="fa-solid fa-gear" aria-hidden="true"></i></summary>
           <div class="mat-menu-panel">
             {% if puede_gestionar %}<button type="button" data-mat-declarar><i class="fa-solid fa-box-open" aria-hidden="true"></i> Declarar material</button>{% endif %}
-            <button type="button" data-mat-nuevo><i class="fa-solid fa-plus" aria-hidden="true"></i> Registrar movimiento</button>
-            <a href="/vista/material/"><i class="fa-solid fa-table-list" aria-hidden="true"></i> Catálogo completo</a>
-            <a href="{{ url_for('material.vista_movil') }}"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i> Vista Mobile</a>
-            <a href="{{ url_for('material.pagina', tab=pestana) }}"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Actualizar</a>
           </div>
         </details>
         {% if puede_gestionar and pestana in ('requerimiento', 'ingreso') %}
@@ -276,6 +272,7 @@
 
 <script src="{{ url_for('static', filename='js/material.js', v=10) }}" defer></script>
 {% endblock %}
+
 
 
 
