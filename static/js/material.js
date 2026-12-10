@@ -17,8 +17,7 @@
     boton.addEventListener('click', () => abrirDialogo(document.getElementById('mat-declarar-dialogo'))));
   document.querySelectorAll('[data-mat-nuevo]').forEach((boton) =>
     boton.addEventListener('click', () => abrirDialogo(document.getElementById('mat-movimiento-dialogo'))));
-  const vistaTecnico = document.getElementById('mat-vista-tecnico');
-  const panelTabla = document.querySelector('.mat-panel');
+  const vistaTecnico = document.getElementById('mat-movil-preview');
   const mostrarPantalla = (nombre) => {
     vistaTecnico?.querySelectorAll('[data-mat-pantalla]').forEach((pantalla) => {
       pantalla.hidden = pantalla.dataset.matPantalla !== nombre;
@@ -28,19 +27,18 @@
   document.querySelectorAll('[data-mat-preview]').forEach((boton) =>
     boton.addEventListener('click', () => {
       if (!vistaTecnico) return;
-      vistaTecnico.hidden = false;
-      if (panelTabla) panelTabla.hidden = true;
       mostrarPantalla('inicio');
+      if (!vistaTecnico.open) vistaTecnico.showModal();
     }));
   document.querySelectorAll('[data-mat-preview-cerrar]').forEach((boton) =>
-    boton.addEventListener('click', () => {
-      if (vistaTecnico) vistaTecnico.hidden = true;
-      if (panelTabla) panelTabla.hidden = false;
-    }));
+    boton.addEventListener('click', () => vistaTecnico?.close()));
   document.querySelectorAll('[data-mat-ir-material]').forEach((boton) =>
     boton.addEventListener('click', () => mostrarPantalla('material')));
   document.querySelectorAll('[data-mat-ir-inicio]').forEach((boton) =>
     boton.addEventListener('click', () => mostrarPantalla('inicio')));
+  vistaTecnico?.addEventListener('click', (evento) => {
+    if (evento.target === vistaTecnico) vistaTecnico.close();
+  });
 
   // ── Tabla: filtros por columna y ordenamiento ──
   let refrescarSeleccion = () => {};

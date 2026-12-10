@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Material · Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=13) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=14) }}">
 <section class="mat-page" aria-label="Material" data-pestana="{{ pestana }}">
   {% if aviso %}<p class="mat-aviso ok" role="status">{{ aviso }}</p>{% endif %}
   {% if error %}<p class="mat-aviso error" role="alert">{{ error }}</p>{% endif %}
@@ -139,14 +139,14 @@
     <p class="mat-conteo" data-mat-conteo aria-live="polite">{{ movimientos|length }} registro(s)</p>
   </div>
 
-<section class="mat-vista-tecnico" id="mat-vista-tecnico" hidden aria-labelledby="mat-vista-titulo">
-  <header class="mat-vista-cabecera">
+<dialog id="mat-movil-preview" class="mat-preview-dialogo" aria-labelledby="mat-vista-titulo">
+  <header class="mat-preview-cabecera">
     <div>
       <h2 id="mat-vista-titulo">Así lo ve el técnico en Nucleus Mobile</h2>
       <p>El técnico registra la liquidación desde su celular.</p>
     </div>
-    <button type="button" class="mat-vista-cerrar" data-mat-preview-cerrar>
-      <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Volver a la tabla
+    <button type="button" class="mat-preview-cerrar" data-mat-preview-cerrar aria-label="Cerrar">
+      <i class="fa-solid fa-xmark" aria-hidden="true"></i>
     </button>
   </header>
   <div class="mat-vista-cuerpo">
@@ -206,7 +206,7 @@
       </div>
     </div>
   </div>
-</section>
+</dialog>
 
   <datalist id="mat-sites"></datalist>
   <datalist id="mat-tecnicos">
@@ -348,8 +348,9 @@
 </dialog>
 {% endif %}
 
-<script src="{{ url_for('static', filename='js/material.js', v=8) }}" defer></script>
+<script src="{{ url_for('static', filename='js/material.js', v=9) }}" defer></script>
 {% endblock %}
+
 
 
 
