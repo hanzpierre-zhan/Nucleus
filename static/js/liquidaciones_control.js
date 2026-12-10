@@ -536,7 +536,8 @@
     $('lqc-anterior').disabled = pagina === 0;
     $('lqc-siguiente').disabled = pagina >= paginas - 1;
     const suma = filas.reduce((s, c) => s + (Number(c.total_fee) || 0), 0);
-    $('lqc-cuenta').textContent = filas.length + ' caso(s) · S/ ' + formatoMoneda.format(suma);
+    const cuenta = $('lqc-cuenta');
+    if (cuenta) cuenta.textContent = filas.length + ' caso(s) · S/ ' + formatoMoneda.format(suma);
     $('lqc-estado').textContent = filas.length ? '' : 'No hay casos con estos filtros.';
     $('lqc-estado').style.display = filas.length ? 'none' : '';
     pintarResumen();

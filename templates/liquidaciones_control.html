@@ -2,7 +2,7 @@
 {% block title %}Liquidaciones · Vista Control{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/caja-chica.css') }}">
-<link rel="stylesheet" href="/static/css/liquidaciones_control.css?v=13">
+<link rel="stylesheet" href="/static/css/liquidaciones_control.css?v=14">
 <section class="lqc cc-gestion" aria-label="Control de refacturables">
   <header class="lqc-barra">
     <input type="search" id="lqc-buscar" class="lqc-buscar" placeholder="Buscar en todas las columnas…" aria-label="Buscar">
@@ -21,23 +21,19 @@
     <button type="button" id="lqc-excel" class="lqc-boton" title="Exportar a Excel">
       <i class="fa-solid fa-file-excel" aria-hidden="true"></i><span>Excel</span>
     </button>
-    <span id="lqc-cuenta" class="lqc-cuenta">…</span>
   </header>
   <section class="lqc-resumen" aria-label="Totales del filtro actual">
-    <article class="lqc-kpi lqc-kpi-diferencia">
-      <span>Diferencia</span>
-      <strong id="lqc-kpi-diferencia">S/ 0.00</strong>
-      <small>Cotización sin FEE menos OC</small>
+    <article class="lqc-kpi">
+      <span class="lqc-kpi-icono lqc-kpi-icono-dif"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i></span>
+      <div class="lqc-kpi-texto"><span>Diferencia</span><strong id="lqc-kpi-diferencia">S/ 0.00</strong></div>
     </article>
-    <article class="lqc-kpi lqc-kpi-sin">
-      <span>Total cotización sin FEE</span>
-      <strong id="lqc-kpi-sin-fee">S/ 0.00</strong>
-      <small>Facturado antes del FEE</small>
+    <article class="lqc-kpi">
+      <span class="lqc-kpi-icono lqc-kpi-icono-sin"><i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i></span>
+      <div class="lqc-kpi-texto"><span>Total cotización sin FEE</span><strong id="lqc-kpi-sin-fee">S/ 0.00</strong></div>
     </article>
-    <article class="lqc-kpi lqc-kpi-con">
-      <span>Total con FEE</span>
-      <strong id="lqc-kpi-con-fee">S/ 0.00</strong>
-      <small>Total facturado</small>
+    <article class="lqc-kpi">
+      <span class="lqc-kpi-icono lqc-kpi-icono-con"><i class="fa-solid fa-sack-dollar" aria-hidden="true"></i></span>
+      <div class="lqc-kpi-texto"><span>Total con FEE</span><strong id="lqc-kpi-con-fee">S/ 0.00</strong></div>
     </article>
   </section>
   <nav class="lqc-estados" id="lqc-estados" role="tablist" aria-label="Filtrar por estado de liquidación"></nav>
@@ -62,8 +58,9 @@
   <div id="lqc-filtro" class="cc-filtro" role="dialog" aria-label="Filtrar columna" hidden></div>
   <p id="lqc-estado" class="lqc-estado" role="status">Cargando…</p>
 </section>
-<script src="/static/js/liquidaciones_control.js?v=18" defer></script>
+<script src="/static/js/liquidaciones_control.js?v=19" defer></script>
 {% endblock %}
+
 
 
 
