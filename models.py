@@ -448,3 +448,28 @@ class UbicacionMovil(db.Model):
     precision_m = db.Column(db.Float, nullable=True)
     evento = db.Column(db.String(60), nullable=False)
     dispositivo = db.Column(db.String(64), nullable=False, default='')
+
+
+class MaterialMovimiento(db.Model):
+    """Material liquidado por un técnico o ingresado por almacén (un material por fila)."""
+    __tablename__ = 'material_movimientos'
+    id = db.Column(db.Integer, primary_key=True)
+    tipo = db.Column(db.String(12), nullable=False, index=True)  # LIQUIDACION | INGRESO
+    fecha = db.Column(db.Date, nullable=False, index=True)
+    proyecto = db.Column(db.String(40), nullable=False, default='', index=True)
+    tipo_mtto = db.Column(db.String(4), nullable=False, default='')  # CM | PM
+    site = db.Column(db.String(200), nullable=False, default='')
+    guia = db.Column(db.String(40), nullable=False, default='')
+    oc = db.Column(db.String(40), nullable=False, default='')
+    tecnico_documento = db.Column(db.String(30), nullable=False, default='', index=True)
+    tecnico_nombre = db.Column(db.String(200), nullable=False, default='')
+    material_codigo = db.Column(db.String(40), nullable=False, default='')
+    material_descripcion = db.Column(db.String(300), nullable=False, default='')
+    unidad = db.Column(db.String(40), nullable=False, default='')
+    cantidad = db.Column(db.Float, nullable=False, default=1)
+    foto = db.Column(db.String(200), nullable=False, default='')
+    estado = db.Column(db.String(20), nullable=False, default='BANDEJA', index=True)
+    validado_por = db.Column(db.String(100), nullable=False, default='')
+    validado_en = db.Column(db.DateTime, nullable=True)
+    creado_por = db.Column(db.String(100), nullable=False, default='')
+    creado_en = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)

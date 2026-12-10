@@ -161,6 +161,14 @@ def create_app(config_object=None):
     startup_stage('Ejecutando migraciones de base de datos')
     run_migrations(app, database_url)
     with app.app_context():
+        from migrations.material_catalogo import instalar as instalar_material_catalogo
+
+        try:
+            agregados = instalar_material_catalogo()
+            if agregados:
+                app.logger.warning('[startup] Catálogo Material: %s materiales agregados', agregados)
+        except Exception:
+            app.logger.exception('[startup] No se pudo preparar el catálogo de Material')
         from services.columnas_fuente import instalar as instalar_columnas_fuente
 
         startup_stage('Configurando columnas de proyectos')

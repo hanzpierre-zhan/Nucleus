@@ -1,0 +1,332 @@
+"""Material: catálogo MP y movimientos de liquidación / ingreso."""
+import io
+import json
+import os
+import re
+import uuid
+
+from flask import current_app
+from PIL import Image, ImageOps
+
+from db import db
+from models import MaterialMovimiento, NucleusData, Proyecto
+from services.formularios_prueba import valor
+from services.utilidades import ahora_peru
+
+
+def _proyecto():
+    return Proyecto.query.filter_by(nombre='Material').first()
+
+
+def catalogo():
+    """Materiales declarados en el módulo Material, ordenados por descripción."""
+    proyecto = _proyecto()
+    if not proyecto:
+        return []
+    resultado = []
+    for fila in NucleusData.query.filter_by(proyecto_id=proyecto.id):
+        try:
+            datos = json.loads(fila.data_json or '{}')
+        except ValueError:
+            continue
+        codigo = str(datos.get('COD_MATERIAL') or fila.key_value or '').strip()
+        descripcion = str(datos.get('DESCRIPCION_MATERIAL') or '').strip()
+        if not codigo or not descripcion:
+            continue
+        resultado.append({
+            'id': fila.id,
+            'codigo': codigo,
+            'descripcion': descripcion,
+            'tipo': str(datos.get('TIPO') or '').strip(),
+            'unidad': str(datos.get('UM') or '').strip() or 'UND',
+            'proyecto': str(datos.get('PROYECTO') or '').strip(),
+        })
+    resultado.sort(key=lambda m: (m['descripcion'].casefold(), m['codigo']))
+    return resultado
+
+
+def material_por_codigo(codigo):
+    buscado = str(codigo or '').strip().upper()
+    return next((m for m in catalogo() if m['codigo'].upper() == buscado), None)
+
+
+def siguiente_codigo():
+    numeros = []
+    proyecto = _proyecto()
+    if not proyecto:
+        return 'MAT001'
+    for fila in NucleusData.query.filter_by(proyecto_id=proyecto.id).with_entities(NucleusData.key_value):
+        coincidencia = re.fullmatch(r'MAT(\d+)', str(fila.key_value or '').strip().upper())
+        if coincidencia:
+            numeros.append(int(coincidencia.group(1)))
+    return 'MAT%03d' % ((max(numeros) + 1) if numeros else 1)
+
+
+def tecnicos():
+    """Personal ACTIVO de Dataper para elegir en los formularios de gestión."""
+    proyecto = Proyecto.query.filter_by(nombre='Dataper').first()
+    if not proyecto:
+        return []
+    lista = []
+    for fila in NucleusData.query.filter_by(proyecto_id=proyecto.id):
+        try:
+            datos = json.loads(fila.data_json or '{}')
+        except ValueError:
+            continue
+        if str(valor(datos, 'ESTADO') or '').strip().upper() != 'ACTIVO':
+            continue
+        nombre = str(valor(datos, 'TECNICO') or '').strip()
+        documento = str(valor(datos, 'DOCUMENTO') or fila.key_value or '').strip()
+        if not nombre:
+            continue
+        lista.append({'documento': documento, 'nombre': nombre,
+                      'proyecto': str(valor(datos, 'PROYECTO') or '').strip()})
+    lista.sort(key=lambda t: t['nombre'].casefold())
+    return lista
+
+
+def sugerencias_tecnicos():
+    """Nombres para el ingreso de almacén: técnicos de Dataper y usuarios del sistema."""
+    nombres, vistos = [], set()
+    for tecnico in tecnicos():
+        clave = tecnico['nombre'].casefold()
+        if clave not in vistos:
+            vistos.add(clave)
+            nombres.append(tecnico['nombre'])
+    from models import Usuario
+    for usuario in Usuario.query.order_by(Usuario.username).all():
+        nombre = str(usuario.nombre or usuario.username or '').strip()
+        if nombre and nombre.casefold() not in vistos:
+            vistos.add(nombre.casefold())
+            nombres.append(nombre)
+    nombres.sort(key=str.casefold)
+    return nombres
+
+
+def _cantidad(valor_cantidad):
+    texto = str(valor_cantidad or '').strip().replace(',', '.')
+    try:
+        cantidad = float(texto)
+    except ValueError:
+        raise ValueError('Escribe una cantidad válida.') from None
+    if not (0 < cantidad <= 100000):
+        raise ValueError('La cantidad debe ser mayor que cero.')
+    return round(cantidad, 3)
+
+
+def _fecha(valor_fecha, por_defecto=None):
+    texto = str(valor_fecha or '').strip()
+    if not texto:
+        if por_defecto:
+            return por_defecto
+        raise ValueError('Selecciona la fecha.')
+    from datetime import datetime
+    try:
+        return datetime.strptime(texto, '%Y-%m-%d').date()
+    except ValueError:
+        raise ValueError('La fecha no es válida.') from None
+
+
+def _foto(archivo):
+    if archivo is None or not archivo.filename:
+        raise ValueError('Adjunta la foto del material.')
+    contenido = archivo.read(20 * 1024 * 1024 + 1)
+    if not contenido:
+        raise ValueError('Adjunta la foto del material.')
+    if len(contenido) > 20 * 1024 * 1024:
+        raise ValueError('La foto debe pesar como máximo 20 MB.')
+    try:
+        with Image.open(io.BytesIO(contenido)) as imagen:
+            imagen = ImageOps.exif_transpose(imagen).convert('RGB')
+            imagen.thumbnail((1600, 1600))
+    except Exception:
+        raise ValueError('La foto no se pudo abrir. Vuelve a tomarla.') from None
+    salida = io.BytesIO()
+    imagen.save(salida, 'JPEG', quality=84, optimize=True)
+    salida.seek(0)
+    nombre = '%s/%s.jpg' % (ahora_peru().strftime('%Y-%m'), uuid.uuid4().hex)
+    _guardar(nombre, salida)
+    return nombre
+
+
+def _guardar(nombre, salida):
+    from services.apoyo import b2_cliente, disco_efimero_sin_b2, evidencia_usa_b2
+    if disco_efimero_sin_b2():
+        raise ValueError('El almacenamiento de fotos no está configurado. Avisa al administrador.')
+    if evidencia_usa_b2():
+        b2_cliente().upload_fileobj(salida, current_app.config['B2_BUCKET'], 'material/' + nombre)
+        return
+    ruta = os.path.join(current_app.config['EVIDENCIA_DIR'], 'material', nombre)
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    with open(ruta, 'wb') as destino:
+        destino.write(salida.getvalue())
+
+
+def leer_foto(nombre):
+    if not re.fullmatch(r'\d{4}-\d{2}/[a-f0-9]{32}\.jpg', str(nombre or '')):
+        raise FileNotFoundError(nombre)
+    from services.apoyo import b2_cliente, evidencia_usa_b2
+    if evidencia_usa_b2():
+        return b2_cliente().get_object(Bucket=current_app.config['B2_BUCKET'],
+                                       Key='material/' + nombre)['Body'].read()
+    with open(os.path.join(current_app.config['EVIDENCIA_DIR'], 'material', nombre), 'rb') as origen:
+        return origen.read()
+
+
+def registrar(tipo, tecnico, datos, archivo=None, creado_por=''):
+    """Guarda una fila de material (un material por registro).
+
+    Liquidación → Bandeja; Requerimiento → Pendiente; Ingreso → Registrado.
+    """
+    tipo = str(tipo or '').strip().upper()
+    if tipo not in ('LIQUIDACION', 'INGRESO', 'REQUERIMIENTO'):
+        raise ValueError('El tipo de movimiento no es válido.')
+    material = material_por_codigo(datos.get('material'))
+    if not material:
+        raise ValueError('Selecciona un material de la lista.')
+    cantidad = _cantidad(datos.get('cantidad'))
+    fecha = _fecha(datos.get('fecha'), ahora_peru().date())
+    nombre_tecnico = str((tecnico or {}).get('nombre') or '').strip()
+    documento = str((tecnico or {}).get('documento') or '').strip()
+    if not nombre_tecnico:
+        raise ValueError('Selecciona al técnico.')
+    estado_por_defecto = {'LIQUIDACION': 'BANDEJA', 'REQUERIMIENTO': 'PENDIENTE',
+                          'INGRESO': 'REGISTRADO'}[tipo]
+    if tipo in ('LIQUIDACION', 'REQUERIMIENTO'):
+        tipo_mtto = str(datos.get('tipo_mtto') or '').strip().upper()
+        if tipo_mtto not in ('CM', 'PM'):
+            raise ValueError('Indica si el trabajo es CM o PM.')
+        site = str(datos.get('site') or '').strip()[:200]
+        if not site:
+            raise ValueError('Escribe el site.')
+        foto = _foto(archivo) if tipo == 'LIQUIDACION' else ''
+    else:
+        tipo_mtto = ''
+        site = ''
+        foto = ''
+        if not str(datos.get('guia') or '').strip():
+            raise ValueError('Escribe la guía.')
+        if not str(datos.get('oc') or '').strip():
+            raise ValueError('Escribe la OC.')
+    fila = MaterialMovimiento(
+        tipo=tipo, fecha=fecha, proyecto=str((tecnico or {}).get('proyecto') or '').strip()[:40],
+        tipo_mtto=tipo_mtto, site=site,
+        guia=str(datos.get('guia') or '').strip()[:40], oc=str(datos.get('oc') or '').strip()[:40],
+        tecnico_documento=documento[:30], tecnico_nombre=nombre_tecnico[:200],
+        material_codigo=material['codigo'][:40], material_descripcion=material['descripcion'][:300],
+        unidad=material['unidad'][:40], cantidad=cantidad, foto=foto,
+        estado=str(datos.get('estado') or estado_por_defecto)[:20],
+        creado_por=str(creado_por or '')[:100], creado_en=ahora_peru().replace(tzinfo=None),
+    )
+    db.session.add(fila)
+    db.session.commit()
+    return fila
+
+
+def validar(ids, usuario=''):
+    """Pasa registros de la Bandeja a Liquidado. Devuelve cuántos cambió."""
+    ids = [int(i) for i in ids if str(i).isdigit()]
+    if not ids:
+        raise ValueError('Selecciona al menos un registro de la bandeja.')
+    filas = MaterialMovimiento.query.filter(
+        MaterialMovimiento.id.in_(ids),
+        MaterialMovimiento.tipo == 'LIQUIDACION',
+        MaterialMovimiento.estado == 'BANDEJA',
+    ).all()
+    if not filas:
+        raise ValueError('Los registros seleccionados ya no están en la bandeja.')
+    for fila in filas:
+        fila.estado = 'LIQUIDADO'
+        fila.validado_por = str(usuario or '')[:100]
+        fila.validado_en = ahora_peru().replace(tzinfo=None)
+    db.session.commit()
+    return len(filas)
+
+
+def devolver(ids, usuario=''):
+    """Devuelve registros de Liquidado a la Bandeja para corregir."""
+    ids = [int(i) for i in ids if str(i).isdigit()]
+    if not ids:
+        raise ValueError('Selecciona al menos un registro liquidado.')
+    filas = MaterialMovimiento.query.filter(
+        MaterialMovimiento.id.in_(ids),
+        MaterialMovimiento.tipo == 'LIQUIDACION',
+        MaterialMovimiento.estado == 'LIQUIDADO',
+    ).all()
+    if not filas:
+        raise ValueError('Los registros seleccionados ya no están liquidados.')
+    for fila in filas:
+        fila.estado = 'BANDEJA'
+        fila.validado_por = ''
+        fila.validado_en = None
+    db.session.commit()
+    return len(filas)
+
+
+def atender(ids, usuario=''):
+    """Marca requerimientos como atendidos. Devuelve cuántos cambió."""
+    ids = [int(i) for i in ids if str(i).isdigit()]
+    if not ids:
+        raise ValueError('Selecciona al menos un requerimiento.')
+    filas = MaterialMovimiento.query.filter(
+        MaterialMovimiento.id.in_(ids),
+        MaterialMovimiento.tipo == 'REQUERIMIENTO',
+        MaterialMovimiento.estado == 'PENDIENTE',
+    ).all()
+    if not filas:
+        raise ValueError('Los requerimientos seleccionados ya fueron atendidos.')
+    for fila in filas:
+        fila.estado = 'ATENDIDO'
+        fila.validado_por = str(usuario or '')[:100]
+        fila.validado_en = ahora_peru().replace(tzinfo=None)
+    db.session.commit()
+    return len(filas)
+
+
+def declarar(datos):
+    """Agrega un material al catálogo del módulo Material."""
+    proyecto = _proyecto()
+    if not proyecto:
+        raise ValueError('El módulo Material no está configurado.')
+    codigo = str(datos.get('codigo') or '').strip().upper()
+    if not codigo:
+        codigo = siguiente_codigo()
+    if not re.fullmatch(r'[A-Z0-9._-]{2,40}', codigo):
+        raise ValueError('El código debe tener entre 2 y 40 caracteres (letras, números, punto, guion).')
+    if NucleusData.query.filter_by(proyecto_id=proyecto.id, key_value=codigo).first():
+        raise ValueError('Ya existe un material con ese código.')
+    descripcion = str(datos.get('descripcion') or '').strip()
+    if not 0 < len(descripcion) <= 300:
+        raise ValueError('Escribe la descripción del material (hasta 300 caracteres).')
+    unidad = str(datos.get('unidad') or '').strip()[:40]
+    if not unidad:
+        raise ValueError('Selecciona la unidad de medida.')
+    tipo = str(datos.get('tipo') or '').strip()[:40]
+    if not tipo:
+        raise ValueError('Selecciona el tipo de material.')
+    familia = str(datos.get('proyecto') or '').strip()
+    datos_fila = {'COD_MATERIAL': codigo, 'DESCRIPCION_MATERIAL': descripcion,
+                  'PROYECTO': familia, 'UM': unidad, 'TIPO': tipo}
+    db.session.add(NucleusData(proyecto_id=proyecto.id, key_value=codigo,
+                               data_json=json.dumps(datos_fila, ensure_ascii=False)))
+    db.session.commit()
+    return datos_fila
+
+
+def a_dict(fila, con_foto=True):
+    resultado = {
+        'id': fila.id, 'tipo': fila.tipo, 'fecha': fila.fecha.isoformat(),
+        'proyecto': fila.proyecto, 'tipo_mtto': fila.tipo_mtto, 'site': fila.site,
+        'guia': fila.guia, 'oc': fila.oc, 'tecnico': fila.tecnico_nombre,
+        'documento': fila.tecnico_documento, 'codigo': fila.material_codigo,
+        'descripcion': fila.material_descripcion, 'unidad': fila.unidad,
+        'cantidad': fila.cantidad, 'cantidad_texto': ('%g' % (fila.cantidad or 0)),
+        'fecha_texto': fila.fecha.strftime('%d/%m/%Y'),
+        'estado': fila.estado, 'validado_por': fila.validado_por,
+        'validado_en': fila.validado_en.strftime('%d/%m/%Y %H:%M') if fila.validado_en else '',
+        'creado_por': fila.creado_por,
+        'creado_en': fila.creado_en.strftime('%d/%m/%Y %H:%M') if fila.creado_en else '',
+    }
+    if con_foto:
+        resultado['foto'] = bool(fila.foto)
+    return resultado

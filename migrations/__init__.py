@@ -525,13 +525,16 @@ def _configurar_proyectos_apoyo(db, app, Proyecto, AppConfig, NucleusData, Tabla
     # ── Material ───────────────────────────────────────────────────────────
     material_proy = Proyecto.query.filter_by(nombre='Material').first()
     if material_proy:
+        from migrations.material_catalogo import CATALOGO
+        unidades_material = sorted({unidad for _, _, _, unidad in CATALOGO}, key=str.casefold)
+        tipos_material = sorted({tipo for _, _, tipo, _ in CATALOGO})
         material_proy.icono = 'fa-boxes-stacked'
         material_cols = [
             {'nombre': 'COD_MATERIAL', 'tipo': 'texto', 'opciones': []},
             {'nombre': 'DESCRIPCION_MATERIAL', 'tipo': 'texto', 'opciones': []},
             {'nombre': 'PROYECTO', 'tipo': 'lista', 'opciones': ['FLM - ENTEL', 'PEXT', 'CLARO', 'INTEGRATEL']},
-            {'nombre': 'UM', 'tipo': 'lista', 'opciones': ['UN', 'MT']},
-            {'nombre': 'TIPO', 'tipo': 'lista', 'opciones': ['SAP', 'BUCLE']},
+            {'nombre': 'UM', 'tipo': 'lista', 'opciones': unidades_material},
+            {'nombre': 'TIPO', 'tipo': 'lista', 'opciones': tipos_material},
         ]
         mc = AppConfig.query.filter_by(proyecto_id=material_proy.id, clave='manual_columns').first()
         if mc:

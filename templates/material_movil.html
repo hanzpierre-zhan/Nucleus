@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f7fa"><title>Material · Nucleus Mobile</title><link rel="icon" type="image/svg+xml" href="/static/img/brand-symbol.svg?v=5"><script src="{{ url_for('static', filename='js/form-pruebas-theme.js') }}"></script><link rel="stylesheet" href="{{ url_for('static', filename='css/form-pruebas.css', v=20) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/material-movil.css', v=1) }}"></head>
+<body>
+<header class="top"><a href="{{ url_for('form_pruebas.inicio') }}" class="brand"><img src="{{ url_for('static', filename='img/brand-symbol.svg', v=5) }}" alt="" width="28" height="28">Nucleus<span>Mobile</span></a><span class="badge">Material</span><button class="theme-toggle" id="form-theme-toggle" type="button" aria-label="Cambiar tema" title="Cambiar tema"></button></header>
+<main class="shell">
+  <section class="view">
+    <a class="back" href="{{ url_for('form_pruebas.inicio') }}"><span class="back-icon" aria-hidden="true">←</span>Volver</a>
+    <div class="eyebrow">04 / MATERIAL</div>
+    <h1>Liquida tus materiales<span class="dot">.</span></h1>
+    <p>Registra cada material que usaste en el site. Puedes agregarlos uno por uno.</p>
+
+    <div class="card mat-movil-identidad">
+      <strong>{{ tecnico.nombre }}</strong>
+      <span>{{ tecnico.documento }}{% if tecnico.proyecto %} · {{ tecnico.proyecto }}{% endif %}</span>
+    </div>
+
+    <form id="mat-movil-form" class="card" action="{{ url_for('material.guardar_movil') }}" method="post" enctype="multipart/form-data" data-proyecto="{{ tecnico.proyecto }}" novalidate>
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label for="mat-movil-fecha">Fecha de liquidación</label>
+      <input id="mat-movil-fecha" name="fecha" type="date" value="{{ hoy }}" required>
+
+      <fieldset class="asis-opciones mat-movil-mtto">
+        <legend>¿El trabajo es CM o PM?</legend>
+        <label><input type="radio" name="tipo_mtto" value="CM" required><span>CM</span></label>
+        <label><input type="radio" name="tipo_mtto" value="PM"><span>PM</span></label>
+      </fieldset>
+
+      <label for="mat-movil-site">Site</label>
+      <input id="mat-movil-site" name="site" list="mat-sites-movil" maxlength="200" autocomplete="off" placeholder="Escribe el nombre del site" required>
+      <datalist id="mat-sites-movil"></datalist>
+
+      <label for="mat-movil-material">Material</label>
+      <input id="mat-movil-buscar" type="search" placeholder="Filtrar materiales…" autocomplete="off" aria-label="Filtrar materiales">
+      <select id="mat-movil-material" name="material" required>
+        <option value="">Selecciona el material</option>
+        {% for item in catalogo %}
+        <option value="{{ item.codigo }}" data-texto="{{ (item.codigo ~ ' ' ~ item.descripcion ~ ' ' ~ item.tipo ~ ' ' ~ item.unidad)|lower }}">{{ item.codigo }} · {{ item.descripcion }} ({{ item.unidad }})</option>
+        {% endfor %}
+      </select>
+
+      <label for="mat-movil-cantidad">Cantidad</label>
+      <input id="mat-movil-cantidad" name="cantidad" inputmode="decimal" placeholder="0" required>
+
+      <label for="mat-movil-foto">Foto del material <small>del material usado en el site</small></label>
+      <label class="mat-movil-foto" for="mat-movil-foto">
+        <span id="mat-movil-foto-texto">📷 Tomar o elegir foto</span>
+        <input id="mat-movil-foto" name="foto" type="file" accept="image/*" capture="environment" required>
+      </label>
+      <img id="mat-movil-previa" class="mat-movil-previa" alt="Vista previa de la foto" hidden>
+
+      <div id="mat-movil-mensaje" class="mat-movil-mensaje" role="status" hidden></div>
+      <button class="primary wide" type="submit">Agregar material <span aria-hidden="true">→</span></button>
+    </form>
+
+    <section class="mat-movil-lista" aria-labelledby="mat-movil-lista-titulo">
+      <h2 id="mat-movil-lista-titulo">Tus últimos registros</h2>
+      <div id="mat-movil-registros">
+        {% for fila in registrados %}
+        <article class="card mat-movil-registro">
+          <div>
+            <strong>{{ fila.descripcion }}</strong>
+            <span>{{ fila.cantidad_texto }} {{ fila.unidad }} · {{ fila.tipo_mtto }} · {{ fila.fecha[8:10] }}/{{ fila.fecha[5:7] }}/{{ fila.fecha[0:4] }}</span>
+            <small>{{ fila.site }}</small>
+          </div>
+          {% if fila.foto %}<a href="{{ url_for('material.foto_movil', rid=fila.id) }}" target="_blank" rel="noopener">Ver foto</a>{% endif %}
+        </article>
+        {% else %}
+        <p class="hint" id="mat-movil-vacio">Todavía no registraste materiales.</p>
+        {% endfor %}
+      </div>
+    </section>
+  </section>
+</main>
+<input id="csrf" type="hidden" value="{{ csrf }}">
+<script src="{{ url_for('static', filename='js/ubicacion-movil.js', v=3) }}" defer></script>
+<script src="{{ url_for('static', filename='js/material-movil.js', v=1) }}" defer></script>
+</body></html>

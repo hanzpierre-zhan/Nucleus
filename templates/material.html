@@ -1,0 +1,279 @@
+{% extends 'base.html' %}
+{% block title %}Material · Nucleus{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=9) }}">
+<section class="mat-page" aria-label="Material" data-pestana="{{ pestana }}">
+  {% if aviso %}<p class="mat-aviso ok" role="status">{{ aviso }}</p>{% endif %}
+  {% if error %}<p class="mat-aviso error" role="alert">{{ error }}</p>{% endif %}
+
+  <div class="mat-gestion">
+    <div class="mat-barra">
+      <form method="get" class="mat-buscador" role="search">
+        <input type="hidden" name="tab" value="{{ pestana }}">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <input type="search" name="q" value="{{ consulta }}" placeholder="Buscar código, técnico o documento" aria-label="Buscar movimientos">
+      </form>
+      <div class="mat-barra-acciones">
+        {% if puede_gestionar and pestana in ('bandeja', 'liquidado', 'requerimiento') %}
+        <form method="post" id="mat-acciones" hidden
+              action="{{ url_for('material.validar' if pestana == 'bandeja' else ('material.devolver' if pestana == 'liquidado' else 'material.atender')) }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+        </form>
+        {% if pestana == 'bandeja' %}
+        <button type="submit" form="mat-acciones" class="mat-btn-primario" data-mat-accion hidden>
+          <i class="fa-solid fa-check" aria-hidden="true"></i> Pasar a Liquidado
+        </button>
+        {% elif pestana == 'liquidado' %}
+        <button type="submit" form="mat-acciones" class="mat-btn-secundario" data-mat-accion hidden>
+          <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Devolver a Bandeja
+        </button>
+        {% else %}
+        <button type="submit" form="mat-acciones" class="mat-btn-primario" data-mat-accion hidden>
+          <i class="fa-solid fa-check" aria-hidden="true"></i> Marcar atendido
+        </button>
+        {% endif %}
+        {% endif %}
+        <a class="mat-boton-icono" href="{{ url_for('material.exportar', tab=pestana, q=consulta) }}" title="Exportar a Excel" aria-label="Exportar a Excel">
+          <i class="fa-solid fa-file-excel" aria-hidden="true"></i><span>Excel</span>
+        </a>
+        <details class="mat-menu">
+          <summary title="Opciones" aria-label="Opciones"><i class="fa-solid fa-gear" aria-hidden="true"></i></summary>
+          <div class="mat-menu-panel">
+            {% if puede_gestionar %}<button type="button" data-mat-declarar><i class="fa-solid fa-box-open" aria-hidden="true"></i> Declarar material</button>{% endif %}
+            <button type="button" data-mat-nuevo><i class="fa-solid fa-plus" aria-hidden="true"></i> Registrar movimiento</button>
+            <a href="/vista/material/"><i class="fa-solid fa-table-list" aria-hidden="true"></i> Catálogo completo</a>
+            <a href="{{ url_for('material.pagina', tab=pestana) }}"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Actualizar</a>
+          </div>
+        </details>
+        {% if puede_gestionar %}
+        <button type="button" class="mat-btn-primario" data-mat-nuevo>
+          <i class="fa-solid fa-plus" aria-hidden="true"></i>
+          {% if pestana == 'requerimiento' %}Nuevo requerimiento{% elif pestana == 'ingreso' %}Nuevo ingreso{% else %}Nueva liquidación{% endif %}
+        </button>
+        {% endif %}
+      </div>
+    </div>
+
+    <nav class="mat-tabs" role="tablist" aria-label="Secciones de Material">
+      {% for clave, nombre, icono in pestanas %}
+      <a href="{{ url_for('material.pagina', tab=clave) }}" role="tab"
+         class="mat-tab-{{ clave }}{{ ' activo' if pestana == clave }}" {% if pestana == clave %}aria-current="page"{% endif %}>
+        <span class="mat-tab-fila">
+          <i class="fa-solid {{ icono }}" aria-hidden="true"></i>
+          <span class="mat-tab-nombre">{{ nombre }}</span>
+          <span class="mat-tab-cuenta">{{ cuentas[clave] }}</span>
+        </span>
+        <span class="mat-tab-detalle">{{ '%g'|format(totales[clave]) }} ítems</span>
+      </a>
+      {% endfor %}
+    </nav>
+  </div>
+
+  <div class="mat-panel">
+    <div class="mat-tabla-caja">
+      <table class="mat-tabla" data-mat-tabla>
+        <thead>
+          <tr class="mat-tabla-titulos">
+            {% if puede_gestionar and pestana != 'ingreso' %}<th class="mat-col-check">Acciones</th>{% endif %}
+            {% for clave, titulo, tipo in columnas %}
+            <th data-col="{{ loop.index0 }}" data-tipo="{{ tipo }}">
+              <span class="mat-th-texto">{{ titulo }}</span>
+              <span class="mat-th-iconos" aria-hidden="true"><i class="fa-solid fa-sort"></i><i class="fa-solid fa-filter"></i></span>
+            </th>
+            {% endfor %}
+          </tr>
+          <tr class="mat-tabla-filtros">
+            {% if puede_gestionar and pestana != 'ingreso' %}
+            <th class="mat-col-check"><input type="checkbox" data-mat-todos aria-label="Seleccionar todo"></th>
+            {% endif %}
+            {% for clave, titulo, tipo in columnas %}
+            <th><input type="search" data-mat-filtro="{{ loop.index0 }}" placeholder="Buscar..." aria-label="Filtrar {{ titulo }}"></th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody data-mat-cuerpo>
+          {% for fila in movimientos %}
+          <tr>
+            {% if puede_gestionar and pestana != 'ingreso' %}
+            <td class="mat-col-check"><input type="checkbox" name="ids" value="{{ fila.id }}" form="mat-acciones" data-mat-fila aria-label="Seleccionar {{ fila.material_codigo }}"></td>
+            {% endif %}
+            {% for clave, titulo, tipo in columnas %}
+            <td data-col="{{ loop.index0 }}" data-valor="{% if clave == 'fecha' %}{{ fila.fecha.isoformat() }}{% elif clave == 'cantidad' %}{{ fila.cantidad }}{% elif clave == 'tecnico' %}{{ fila.tecnico_nombre }}{% elif clave == 'codigo' %}{{ fila.material_codigo }}{% elif clave == 'descripcion' %}{{ fila.material_descripcion }}{% elif clave == 'tipo_mtto' %}{{ fila.tipo_mtto }}{% elif clave == 'site' %}{{ fila.site }}{% elif clave == 'guia' %}{{ fila.guia }}{% elif clave == 'oc' %}{{ fila.oc }}{% elif clave == 'foto' %}{{ 'sí' if fila.foto else 'no' }}{% elif clave == 'validado' %}{{ fila.validado_por }}{% elif clave == 'estado' %}{{ fila.estado }}{% endif %}">
+              {% if clave == 'fecha' %}{{ fila.fecha.strftime('%d/%m/%Y') }}
+              {% elif clave == 'tipo_mtto' %}<span class="mat-pill {{ fila.tipo_mtto|lower }}">{{ fila.tipo_mtto }}</span>
+              {% elif clave == 'site' %}{{ fila.site }}
+              {% elif clave == 'tecnico' %}{{ fila.tecnico_nombre }}{% if fila.tecnico_documento %}<small>{{ fila.tecnico_documento }}</small>{% endif %}
+              {% elif clave == 'codigo' %}<strong>{{ fila.material_codigo }}</strong>
+              {% elif clave == 'descripcion' %}{{ fila.material_descripcion }}
+              {% elif clave == 'cantidad' %}{{ '%g'|format(fila.cantidad) }} {{ fila.unidad }}
+              {% elif clave == 'foto' %}{% if fila.foto %}<a class="mat-foto" href="{{ url_for('material.foto', rid=fila.id) }}" target="_blank" rel="noopener">Ver foto</a>{% else %}—{% endif %}
+              {% elif clave == 'validado' %}{% if fila.validado_por %}{{ fila.validado_por }}{% if fila.validado_en %}<small>{{ fila.validado_en.strftime('%d/%m/%Y %H:%M') }}</small>{% endif %}{% else %}—{% endif %}
+              {% elif clave == 'estado' %}<span class="mat-pill {{ 'pendiente' if fila.estado == 'PENDIENTE' else 'atendido' }}">{{ 'Pendiente' if fila.estado == 'PENDIENTE' else 'Atendido' }}</span>
+              {% elif clave == 'guia' %}{{ fila.guia }}
+              {% elif clave == 'oc' %}{{ fila.oc }}
+              {% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% else %}
+          <tr class="mat-fila-vacia">
+            <td colspan="{{ columnas|length + (1 if puede_gestionar and pestana != 'ingreso' else 0) }}">
+              {% if consulta %}No hay resultados para «{{ consulta }}».
+              {% elif pestana == 'bandeja' %}No hay materiales en la bandeja.
+              {% elif pestana == 'liquidado' %}Todavía no hay materiales liquidados.
+              {% elif pestana == 'requerimiento' %}Todavía no hay requerimientos.
+              {% else %}Todavía no hay ingresos de almacén.{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="mat-sin-filtro" data-mat-vacio hidden>Ningún registro coincide con los filtros.</p>
+    </div>
+    <p class="mat-conteo" data-mat-conteo aria-live="polite">{{ movimientos|length }} registro(s)</p>
+  </div>
+
+  <datalist id="mat-sites"></datalist>
+  <datalist id="mat-tecnicos">
+    {% for nombre in sugerencias_tecnicos %}<option value="{{ nombre }}"></option>{% endfor %}
+  </datalist>
+</section>
+
+{% if puede_gestionar %}
+<dialog id="mat-movimiento-dialogo" class="mat-dialogo" aria-labelledby="mat-movimiento-titulo">
+  <form method="post" action="{{ url_for('material.guardar') }}" enctype="multipart/form-data" data-pestana="{{ pestana }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="tab" value="{{ pestana }}">
+    <header>
+      <h2 id="mat-movimiento-titulo">
+        {% if pestana == 'requerimiento' %}Nuevo requerimiento{% elif pestana == 'ingreso' %}Nuevo ingreso{% else %}Nueva liquidación{% endif %}
+      </h2>
+      <button type="button" class="mat-dialogo-cerrar" data-mat-cerrar aria-label="Cerrar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    </header>
+
+    <div class="mat-tipo">
+      <label><input type="radio" name="accion" value="liquidacion" {% if pestana != 'requerimiento' and pestana != 'ingreso' %}checked{% endif %}> Liquidación</label>
+      <label><input type="radio" name="accion" value="requerimiento" {% if pestana == 'requerimiento' %}checked{% endif %}> Requerimiento</label>
+      <label><input type="radio" name="accion" value="ingreso" {% if pestana == 'ingreso' %}checked{% endif %}> Ingreso</label>
+    </div>
+
+    <label>Fecha
+      <input type="date" name="fecha" value="{{ hoy }}" required>
+    </label>
+
+    <div class="mat-solo-liquidacion">
+      <fieldset class="mat-opciones">
+        <legend>Trabajo</legend>
+        <label><input type="radio" name="tipo_mtto" value="CM" checked> CM</label>
+        <label><input type="radio" name="tipo_mtto" value="PM"> PM</label>
+      </fieldset>
+      <label>Site
+        <input name="site" list="mat-sites" maxlength="200" autocomplete="off" placeholder="Escribe el site">
+      </label>
+    </div>
+
+    <div class="mat-solo-ingreso" hidden>
+      <label>Guía
+        <input name="guia" maxlength="40" placeholder="Número de guía">
+      </label>
+      <label>OC
+        <input name="oc" maxlength="40" placeholder="Orden de compra">
+      </label>
+    </div>
+
+    <div class="mat-tecnico-lista">
+      <label>Técnico
+        <select name="tecnico">
+          <option value="">Selecciona al técnico</option>
+          {% for tecnico in tecnicos %}
+          <option value="{{ tecnico.documento }}">{{ tecnico.nombre }}{% if tecnico.proyecto %} · {{ tecnico.proyecto }}{% endif %}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+
+    <div class="mat-tecnico-libre" hidden>
+      <label>Técnico / almacén
+        <input name="tecnico_nombre" list="mat-tecnicos" maxlength="200" autocomplete="off" placeholder="Ej. JUANITO, LUCHITO, ALMACEN01">
+      </label>
+    </div>
+
+    <label>Material
+      <input type="search" class="mat-buscar-material" placeholder="Filtrar materiales…" autocomplete="off" aria-label="Filtrar materiales">
+      <select name="material" required class="mat-material">
+        <option value="">Selecciona el material</option>
+        {% for item in catalogo %}
+        <option value="{{ item.codigo }}" data-texto="{{ (item.codigo ~ ' ' ~ item.descripcion ~ ' ' ~ item.tipo ~ ' ' ~ item.unidad)|lower }}">{{ item.codigo }} · {{ item.descripcion }} ({{ item.unidad }})</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label>Cantidad
+      <input name="cantidad" inputmode="decimal" required placeholder="0" aria-label="Cantidad">
+    </label>
+
+    <label class="mat-solo-liquidacion">Foto del material
+      <input type="file" name="foto" accept="image/*">
+      <small class="mat-nota">Obligatoria en liquidación: una foto por material.</small>
+    </label>
+
+    <footer>
+      <button type="button" class="mat-btn-secundario" data-mat-cerrar>Cancelar</button>
+      <button type="submit" class="mat-btn-primario"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Guardar</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="mat-declarar-dialogo" class="mat-dialogo" aria-labelledby="mat-declarar-titulo">
+  <form method="post" action="{{ url_for('material.guardar') }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="accion" value="declarar">
+    <input type="hidden" name="tab" value="{{ pestana }}">
+    <header>
+      <h2 id="mat-declarar-titulo">Declarar material</h2>
+      <button type="button" class="mat-dialogo-cerrar" data-mat-cerrar aria-label="Cerrar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    </header>
+    <p class="mat-nota">Agrega el material al catálogo MP. Después estará disponible en todos los formularios.</p>
+    <label>Código
+      <input name="codigo" value="{{ siguiente_codigo }}" maxlength="40" required>
+      <small class="mat-nota">Se propone el siguiente código; puedes cambiarlo.</small>
+    </label>
+    <label>Descripción
+      <input name="descripcion" maxlength="300" required placeholder="Ej. Trapo industrial">
+    </label>
+    <div class="mat-dialogo-fila">
+      <label>Tipo
+        <select name="tipo" required>
+          {% set tipos = (catalogo|map(attribute='tipo')|select|unique|list) %}
+          {% for tipo in (tipos if tipos else ['Consumible', 'Repuesto'])|sort %}<option>{{ tipo }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Unidad
+        <select name="unidad" required>
+          {% set unidades = (catalogo|map(attribute='unidad')|select|unique|list) %}
+          {% for unidad in (unidades if unidades else ['UND', 'PZA', 'kg'])|sort %}<option>{{ unidad }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <label>Proyecto
+      <select name="proyecto">
+        <option>FLM - ENTEL</option>
+        <option>FLM - CLARO</option>
+        <option>FLM - INTEGRATEL</option>
+        <option>FLM - PEXT</option>
+      </select>
+    </label>
+    <footer>
+      <button type="button" class="mat-btn-secundario" data-mat-cerrar>Cancelar</button>
+      <button type="submit" class="mat-btn-primario"><i class="fa-solid fa-plus" aria-hidden="true"></i> Declarar</button>
+    </footer>
+  </form>
+</dialog>
+{% endif %}
+
+<script src="{{ url_for('static', filename='js/material.js', v=5) }}" defer></script>
+{% endblock %}
+
+
+
+
