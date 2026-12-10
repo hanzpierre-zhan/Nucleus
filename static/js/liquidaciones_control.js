@@ -539,6 +539,8 @@
     $('lqc-cuenta').textContent = filas.length + ' caso(s) · S/ ' + formatoMoneda.format(suma);
     $('lqc-estado').textContent = filas.length ? '' : 'No hay casos con estos filtros.';
     $('lqc-estado').style.display = filas.length ? 'none' : '';
+    pintarResumen();
+    pintarEstados();
     cargarAsuntosVisibles();
   }
 
@@ -577,6 +579,39 @@
     const marcados = idsPaginaActual.filter(id => seleccion.has(id)).length;
     casillaTodos.checked = idsPaginaActual.length > 0 && marcados === idsPaginaActual.length;
     casillaTodos.indeterminate = marcados > 0 && marcados < idsPaginaActual.length;
+  }
+
+  // Tarjetas con los totales del filtro actual.
+  function pintarResumen() {
+    const filas = visibles();
+    const suma = campo => filas.reduce((total, c) => total + (Number(c[campo]) || 0), 0);
+    const monto = valor => 'S/ ' + formatoMoneda.format(valor);
+    $('lqc-kpi-diferencia').textContent = monto(suma('valor_faltante'));
+    $('lqc-kpi-sin-fee').textContent = monto(suma('facturas'));
+    $('lqc-kpi-con-fee').textContent = monto(suma('total_fee'));
+  }
+
+  // Pestañas por estado de liquidación (el select se mantiene oculto para no duplicar).
+  function pintarEstados() {
+    const contenedor = $('lqc-estados');
+    const actual = $('lqc-liquidacion').value;
+    const cliente = $('lqc-cliente').value;
+    const estados = [...new Set([...estadosLiquidacion, ...registros.map(c => c.status)].filter(Boolean))];
+    const opciones = [['', 'Todos'], ...estados.map(estado => [estado, estado])];
+    contenedor.replaceChildren(...opciones.map(([valor, nombre]) => {
+      const boton = el('button', 'lqc-estado-tab' + (actual === valor ? ' activo' : ''));
+      boton.type = 'button';
+      boton.setAttribute('role', 'tab');
+      boton.setAttribute('aria-selected', String(actual === valor));
+      const cuenta = registros.filter(c => (!cliente || c.cliente === cliente) && (!valor || c.status === valor)).length;
+      boton.append(el('span', null, nombre), el('span', 'lqc-estado-cuenta', String(cuenta)));
+      boton.addEventListener('click', () => {
+        $('lqc-liquidacion').value = valor;
+        pagina = 0;
+        pintarFilas();
+      });
+      return boton;
+    }));
   }
 
   function exportar() {

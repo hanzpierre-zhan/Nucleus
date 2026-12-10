@@ -2,12 +2,12 @@
 {% block title %}Liquidaciones · Vista Control{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/caja-chica.css') }}">
-<link rel="stylesheet" href="/static/css/liquidaciones_control.css?v=12">
+<link rel="stylesheet" href="/static/css/liquidaciones_control.css?v=13">
 <section class="lqc cc-gestion" aria-label="Control de refacturables">
   <header class="lqc-barra">
     <input type="search" id="lqc-buscar" class="lqc-buscar" placeholder="Buscar en todas las columnas…" aria-label="Buscar">
     <select id="lqc-cliente" class="lqc-select" aria-label="Proyecto"><option value="">Todos los proyectos</option></select>
-    <select id="lqc-liquidacion" class="lqc-select" aria-label="Estado de liquidación"><option value="">Todos los estados</option></select>
+    <select id="lqc-liquidacion" class="lqc-select" aria-label="Estado de liquidación" hidden><option value="">Todos los estados</option></select>
     <select id="lqc-produccion" class="lqc-select" aria-label="Mes y año de producción">
       <option value="">Mes y año de producción</option>
     </select>
@@ -23,6 +23,24 @@
     </button>
     <span id="lqc-cuenta" class="lqc-cuenta">…</span>
   </header>
+  <section class="lqc-resumen" aria-label="Totales del filtro actual">
+    <article class="lqc-kpi lqc-kpi-diferencia">
+      <span>Diferencia</span>
+      <strong id="lqc-kpi-diferencia">S/ 0.00</strong>
+      <small>Cotización sin FEE menos OC</small>
+    </article>
+    <article class="lqc-kpi lqc-kpi-sin">
+      <span>Total cotización sin FEE</span>
+      <strong id="lqc-kpi-sin-fee">S/ 0.00</strong>
+      <small>Facturado antes del FEE</small>
+    </article>
+    <article class="lqc-kpi lqc-kpi-con">
+      <span>Total con FEE</span>
+      <strong id="lqc-kpi-con-fee">S/ 0.00</strong>
+      <small>Total facturado</small>
+    </article>
+  </section>
+  <nav class="lqc-estados" id="lqc-estados" role="tablist" aria-label="Filtrar por estado de liquidación"></nav>
   <div class="lqc-tabla-caja" tabindex="0" role="region" aria-label="Tabla de control">
     <table class="lqc-tabla" id="lqc-tabla">
       <thead></thead>
@@ -44,8 +62,9 @@
   <div id="lqc-filtro" class="cc-filtro" role="dialog" aria-label="Filtrar columna" hidden></div>
   <p id="lqc-estado" class="lqc-estado" role="status">Cargando…</p>
 </section>
-<script src="/static/js/liquidaciones_control.js?v=17" defer></script>
+<script src="/static/js/liquidaciones_control.js?v=18" defer></script>
 {% endblock %}
+
 
 
 

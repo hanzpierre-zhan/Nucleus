@@ -168,3 +168,33 @@ body.dark-mode .lqc-tabla td:first-child { background: #0f172a; }
 .lqc-proy-entel { background: #dbeafe; color: #1d4ed8; border-color: #93c5fd; }
 .lqc-proy-integratel { background: #dcfce7; color: #15803d; border-color: #86efac; }
 .lqc-proy-pext { background: #ffedd5; color: #c2410c; border-color: #fdba74; }
+
+/* Totales y pestañas por estado. */
+.lqc-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.lqc-kpi {
+  display: flex; flex-direction: column; gap: 3px;
+  padding: 14px 16px; border-radius: 14px;
+  border: 1px solid var(--ios-hairline); background: var(--ios-card-bg, #fff);
+}
+.lqc-kpi > span { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ios-secondary); }
+.lqc-kpi strong { font-size: 22px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.lqc-kpi small { font-size: 11px; color: var(--ios-secondary); }
+.lqc-kpi-diferencia { border-left: 4px solid #f59e0b; }
+.lqc-kpi-sin { border-left: 4px solid #2563eb; }
+.lqc-kpi-con { border-left: 4px solid #16a34a; }
+
+.lqc-estados { display: flex; flex-wrap: wrap; gap: 8px; }
+.lqc-estado-tab {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 36px; padding: 0 14px; border-radius: 10px;
+  border: 1px solid var(--ios-hairline); background: var(--ios-card-bg, #fff);
+  color: var(--ios-label); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.lqc-estado-tab:hover { background: var(--ios-fill); }
+.lqc-estado-cuenta {
+  display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 6px;
+  border-radius: 999px; background: var(--ios-fill); color: var(--ios-secondary);
+  font-size: 11px; font-weight: 700;
+}
+.lqc-estado-tab.activo { background: #173e76; border-color: #173e76; color: #fff; }
+.lqc-estado-tab.activo .lqc-estado-cuenta { background: rgba(255, 255, 255, .24); color: #fff; }
