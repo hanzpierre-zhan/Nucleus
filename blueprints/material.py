@@ -358,7 +358,8 @@ def vista_movil():
     pantalla = request.args.get('pantalla') or 'inicio'
     if pantalla not in {clave for clave, _, _ in PANTALLAS_MOVIL}:
         pantalla = 'inicio'
-    return render_template('mobile_preview.html', pantalla=pantalla, pantallas=PANTALLAS_MOVIL)
+    return render_template('mobile_preview.html', pantalla=pantalla, pantallas=PANTALLAS_MOVIL,
+                           proyectos_list=get_menu_proyectos(session.get('user_id'), session.get('rol')))
 
 
 @bp.get('/mobile-preview/pantalla/<nombre>')
