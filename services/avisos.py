@@ -77,6 +77,13 @@ def validar(form):
     return aviso
 
 
+def fecha_texto(valor):
+    try:
+        return _fecha(valor).strftime('%d/%m/%Y %H:%M')
+    except (TypeError, ValueError):
+        return valor or '—'
+
+
 def estado(aviso, ahora):
     if not aviso['activo']:
         return 'Desactivado'

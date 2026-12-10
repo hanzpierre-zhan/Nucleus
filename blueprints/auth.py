@@ -115,7 +115,9 @@ def avisos_configuracion():
     if str(session.get('rol') or '').lower() not in ('zeno', 'suport'):
         abort(403)
     csrf = session.setdefault('aviso_nucleus_csrf', secrets.token_urlsafe(32))
-    clave = request.args.get('aviso', avisos.CLAVE)
+    parametro = request.args.get('aviso')
+    editando = parametro is not None
+    clave = parametro or avisos.CLAVE
     nuevo = clave == 'nuevo'
     if not nuevo and clave != avisos.CLAVE and not re.fullmatch(avisos.PREFIJO + r'[a-f0-9]{32}', clave):
         abort(404)
@@ -133,6 +135,7 @@ def avisos_configuracion():
             aviso = avisos.validar(request.form)
         except ValueError as exc:
             error = str(exc)
+            editando = True
             aviso = {**request.form.to_dict(), **{k: k in request.form for k in ('movil', 'web', 'activo')}}
         else:
             if fila is None:
@@ -140,11 +143,37 @@ def avisos_configuracion():
                 db.session.add(fila)
             fila.valor = json.dumps(aviso, ensure_ascii=False)
             db.session.commit()
-            return redirect(url_for('auth.avisos_configuracion', aviso=fila.clave, guardado=1))
-    comunicados = [{**item, 'estado': avisos.estado(item, ahora)} for item in avisos.listado()]
+            return redirect(url_for('auth.avisos_configuracion', guardado=1))
+    comunicados = [{**item, 'estado': avisos.estado(item, ahora),
+                    'es_base': item['clave'] == avisos.CLAVE,
+                    'inicio_texto': avisos.fecha_texto(item['inicio']),
+                    'fin_texto': avisos.fecha_texto(item['fin']),
+                    'canales': ' · '.join(n for n, activo in (('Móvil', item['movil']), ('Web', item['web'])) if activo) or '—'}
+                   for item in avisos.listado()]
     return render_template('avisos_configuracion.html', aviso=aviso, csrf=csrf, error=error,
-                           comunicados=comunicados, aviso_seleccionado=clave,
+                           comunicados=comunicados, aviso_seleccionado=clave, nuevo=nuevo,
+                           editando=editando,
                            proyectos_list=get_menu_proyectos(session['user_id'], session.get('rol'))), 400 if error else 200
+
+
+@bp.route('/configuracion/avisos/eliminar', methods=['POST'])
+@login_required
+def avisos_eliminar():
+    from services import avisos
+
+    if str(session.get('rol') or '').lower() not in ('zeno', 'suport'):
+        abort(403)
+    csrf = session.get('aviso_nucleus_csrf')
+    if not csrf or not secrets.compare_digest(request.form.get('csrf', ''), csrf):
+        abort(400)
+    clave = request.form.get('aviso', '')
+    if clave == avisos.CLAVE or not re.fullmatch(avisos.PREFIJO + r'[a-f0-9]{32}', clave):
+        abort(400)
+    fila = avisos.registro(clave)
+    if fila is not None:
+        db.session.delete(fila)
+        db.session.commit()
+    return redirect(url_for('auth.avisos_configuracion', eliminado=1))
 
 
 @bp.route('/login', methods=['GET', 'POST'])
