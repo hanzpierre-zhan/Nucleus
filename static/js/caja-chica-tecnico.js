@@ -516,10 +516,12 @@
     $('cc-titulo-rendir').focus({preventScroll: true});
   }
   function pintar() {
-    const total = datos.solicitudes.reduce((suma, sol) => suma + montoPendiente(sol), 0);
+    const depositos = datos.solicitudes.filter(sol => ['DEPOSITADO', 'POR_DEVOLVER'].includes(sol.estado));
+    const rendibles = depositos.filter(sol => !sol.rendicion_cerrada);
+    const anteriores = depositos.filter(sol => sol.rendicion_cerrada);
+    const total = rendibles.reduce((suma, sol) => suma + montoPendiente(sol), 0);
     $('cc-pendiente').textContent = dinero(total / 100);
-    const refact = datos.solicitudes.filter(sol => ['DEPOSITADO', 'POR_DEVOLVER'].includes(sol.estado))
-      .flatMap(sol => sol.items).filter(i => i.refacturable_auto).reduce((t, i) => t + Number(i.monto || 0), 0);
+    const refact = rendibles.flatMap(sol => sol.items).filter(i => i.refacturable_auto).reduce((t, i) => t + Number(i.monto || 0), 0);
     $('cc-refacturable').hidden = !refact;
     $('cc-refacturable').replaceChildren(el('span', null, 'Refacturable'), el('strong', null, dinero(refact)));
     $('cc-restricciones').replaceChildren(restricciones());
@@ -528,14 +530,24 @@
     // Sin pestañas: el técnico solo ve lo que tiene por rendir.
     $('cc-filtros').replaceChildren();
     $('cc-filtros').hidden = true;
-    const solicitudes = datos.solicitudes.filter(sol => ['DEPOSITADO', 'POR_DEVOLVER'].includes(sol.estado));
-    if (!solicitudes.length) lista.append(el('p', 'empty', 'No tienes depósitos por rendir.'));
-    for (const sol of solicitudes) {
+    if (!rendibles.length) lista.append(el('p', 'empty', 'No tienes depósitos por rendir.'));
+    for (const sol of rendibles) {
       const ficha = el('button', 'deposit' + (conRefacturable(sol.items) ? ' cc-con-refacturable' : ''));
       ficha.type = 'button';
       ficha.append(...fichaDeposito(sol));
       ficha.addEventListener('click', () => abrirRendicion(sol));
       lista.append(ficha);
+    }
+    // Casos anteriores: se consultan, pero ya no se pueden rendir.
+    const cajaAnteriores = $('cc-anteriores'), listaAnteriores = $('cc-lista-anteriores');
+    const anios = [...new Set(anteriores.map(sol => String(sol.creado || '').slice(0, 4)).filter(Boolean))];
+    $('cc-anteriores-titulo').textContent = anios.length === 1 ? anios[0] : 'Anteriores';
+    listaAnteriores.replaceChildren();
+    cajaAnteriores.hidden = !anteriores.length;
+    for (const sol of anteriores) {
+      const ficha = el('div', 'deposit cc-cerrado');
+      ficha.append(...fichaDeposito(sol), el('p', 'hint', 'Cerrado: solo se rinden los casos de diciembre.'));
+      listaAnteriores.append(ficha);
     }
     actualizarAntiguedad();
   }

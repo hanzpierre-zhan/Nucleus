@@ -1108,8 +1108,8 @@ def test_corte_fiscal_bloquea_rendir_casos_anteriores():
     from types import SimpleNamespace
     from services import caja_chica as cc
 
-    viejo = SimpleNamespace(creado=cc.CORTE_FISCAL_2026 - timedelta(days=1))
-    nuevo = SimpleNamespace(creado=cc.CORTE_FISCAL_2026 + timedelta(days=1))
-    assert cc.rendicion_cerrada(viejo) is True
-    assert cc.rendicion_cerrada(nuevo) is False
+    noviembre = SimpleNamespace(creado=cc.INICIO_RENDICION - timedelta(days=1))
+    diciembre = SimpleNamespace(creado=cc.INICIO_RENDICION + timedelta(days=1))
+    assert cc.rendicion_cerrada(noviembre) is True
+    assert cc.rendicion_cerrada(diciembre) is False
     assert cc.rendicion_cerrada(SimpleNamespace(creado=None)) is False
