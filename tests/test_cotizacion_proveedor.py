@@ -323,6 +323,36 @@ def test_tipo_gasto_aprobacion_invalido(auth_client,cotizacion,tipo):
     assert auth_client.post('/api/cotizacion/accion',json={'key':key,'accion':'conformar_aprobacion','tipo_gasto_aprobacion':tipo}).status_code==400
 
 
+def test_aprobacion_transito_guarda_el_monto_a_depositar(auth_client,cotizacion):
+    pid,key=cotizacion
+    respuesta=auth_client.post('/api/cotizacion/accion',json={
+        'key':key,'accion':'conformar_aprobacion','tipo_gasto_aprobacion':'Tránsito','monto_transito':'320'})
+    assert respuesta.status_code==200,respuesta.json
+    datos=respuesta.json['newData']
+    assert datos['ESTADO COTIZACION']=='Aprobado'
+    assert datos['TIPO GASTO APROBACION']=='Tránsito'
+    assert datos['MONTO TRANSITO']=='320.00'
+    assert datos['_PAGO_PENDIENTE']=='1'
+    registros=auth_client.get('/liquidaciones/api/registros').json['registros']
+    assert next(f for f in registros if f['cotizacion']==key)['correlativo']
+
+
+def test_aprobacion_se_guarda_aunque_liquidaciones_falle(app,auth_client,cotizacion,monkeypatch):
+    pid,key=cotizacion
+    import services.liquidacion_numero as numeracion
+    from sqlalchemy.exc import OperationalError
+    def falla(*_):
+        raise OperationalError('insert','parametros','sin conexión')
+    monkeypatch.setattr(numeracion,'numero_liquidacion',falla)
+    respuesta=auth_client.post('/api/cotizacion/accion',json={'key':key,'accion':'conformar_aprobacion'})
+    assert respuesta.status_code==200,respuesta.json
+    assert respuesta.json['newData']['ESTADO COTIZACION']=='Aprobado'
+    with app.app_context():
+        guardado=json.loads(NucleusData.query.filter_by(proyecto_id=pid,key_value=key).one().data_json)
+        assert guardado['ESTADO COTIZACION']=='Aprobado'
+        assert guardado['_LIQUIDACION_INGRESO']
+
+
 @pytest.mark.parametrize('gasto', ['Gasto Cobra','Refacturable'])
 @pytest.mark.parametrize('pago', ['Caja chica','Proveedor'])
 def test_proveedor_depende_del_pago_aprobado(app, auth_client, cotizacion, gasto, pago):

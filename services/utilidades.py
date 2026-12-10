@@ -66,8 +66,35 @@ def login_required(f):
 
 
 # ── JSON helpers ───────────────────────────────────────────────────────────
+def _texto_guardable(valor):
+    """Texto que Postgres puede guardar: sin NUL ni surrogates sueltos.
+
+    Un correo o un nombre de archivo pueden traer caracteres que no existen en
+    UTF-8 (surrogates). Si llegan a la base, Postgres rechaza todo el registro
+    y el usuario ve un error de guardado sin relación aparente con el adjunto.
+    """
+    if '\x00' in valor:
+        valor = valor.replace('\x00', '')
+    try:
+        valor.encode('utf-8')
+    except UnicodeEncodeError:
+        valor = valor.encode('utf-8', 'ignore').decode('utf-8')
+    return valor
+
+
+def _saneado_json(obj):
+    if isinstance(obj, str):
+        return _texto_guardable(obj)
+    if isinstance(obj, dict):
+        return {(_texto_guardable(k) if isinstance(k, str) else k): _saneado_json(v)
+                for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_saneado_json(v) for v in obj]
+    return obj
+
+
 def safe_json_dumps(obj):
-    return json.dumps(obj, ensure_ascii=False)
+    return json.dumps(_saneado_json(obj), ensure_ascii=False)
 
 
 # ── Sesión ─────────────────────────────────────────────────────────────────

@@ -975,6 +975,32 @@ def _cot_error_413(e):
     frontend pueda mostrar el motivo real en vez de 'Error de red al subir.'."""
     return jsonify({'error': 'El archivo supera el tamaño máximo permitido (50 MB).'}), 413
 
+
+def _detalle_error(error):
+    """Motivo corto del fallo de base de datos, para mostrarlo y poder corregirlo."""
+    original = getattr(error, 'orig', error)
+    texto = str(original).strip()
+    return '%s: %s' % (type(original).__name__, (texto.splitlines()[0] if texto else '')[:180])
+
+
+def _registrar_en_liquidaciones(origen_id, usuario):
+    """Número y seguimiento de Liquidaciones de una cotización aprobada.
+
+    Va en su propia transacción: un problema en Liquidaciones no puede impedir
+    que la aprobación (decisión del cliente) quede guardada.
+    """
+    from models import RefacturableDetalle
+    from services.liquidacion_numero import numero_liquidacion
+    numero_liquidacion(origen_id)
+    detalle = db.session.get(RefacturableDetalle, origen_id)
+    if detalle is None:
+        db.session.add(RefacturableDetalle(
+            origen_id=origen_id,
+            data_json=safe_json_dumps({'estado_liquidacion': 'Pendiente'}),
+            actualizado_por=usuario, actualizado_en=datetime.utcnow()))
+    db.session.commit()
+
+
 @bp.route('/api/cotizacion/accion', methods=['POST'])
 @login_required
 def api_cotizacion_accion():
@@ -1023,6 +1049,7 @@ def api_cotizacion_accion():
     estado_anterior = _cot_estado_guardado(row)
     ahora = datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')
     usuario = audit_user() or 'Desconocido'
+    registrar_liquidacion = False
 
     if accion == 'generar':
         # Se genera la cotización (PDF) y viaja DIRECTO a la pestaña Cliente
@@ -1102,23 +1129,13 @@ def api_cotizacion_accion():
             nombre_adj = _nombre_adjunto_original(row, adj) or _limpiar_nombre_adjunto(data.get('nombre_correo'))
             if nombre_adj:
                 row['NOMBRE CORREO CLIENTE'] = nombre_adj
-        # La aprobación registra el ingreso a Liquidaciones en la misma transacción.
+        # La aprobación registra el ingreso a Liquidaciones.
         # Se conserva para seguir el caso aunque después se revierta o cancele.
+        # El número y el seguimiento se guardan después de confirmar la
+        # aprobación: si Liquidaciones falla, la aprobación no se pierde y el
+        # arranque/numeración histórica vuelve a intentarlo.
         row.setdefault('_LIQUIDACION_INGRESO', ahora)
-        from services.liquidacion_numero import numero_liquidacion
-        try:
-            numero_liquidacion(fila.id)
-        except SQLAlchemyError:
-            current_app.logger.exception('No se pudo asignar número de Liquidaciones para la cotización %s', key)
-            db.session.rollback()
-            return jsonify(error='No se pudo asignar el número de Liquidaciones. La aprobación no se guardó.'), 503
-        from models import RefacturableDetalle
-        detalle = db.session.get(RefacturableDetalle, fila.id)
-        if detalle is None:
-            detalle = RefacturableDetalle(origen_id=fila.id,
-                data_json=safe_json_dumps({'estado_liquidacion': 'Pendiente'}),
-                actualizado_por=usuario, actualizado_en=datetime.utcnow())
-            db.session.add(detalle)
+        registrar_liquidacion = True
 
     elif accion in ('aprobar_sustento','rechazar_sustento'):
         if pestania != 'atendido':
@@ -1223,13 +1240,50 @@ def api_cotizacion_accion():
             row['_PROVEEDOR_PARALELO'] = tipo_gasto == 'Proveedor'
             row['_TIPO_GASTO_MODIFICADO'] = {'anterior': anterior, 'nuevo': tipo_gasto, 'por': usuario, 'fecha': ahora}
 
+    fila_id = fila.id
     fila.data_json = safe_json_dumps(row)
-    try:
-        db.session.commit()
-    except SQLAlchemyError:
-        current_app.logger.exception('No se pudo guardar la acción %s de la cotización %s', accion, key)
+    ultimo_error = None
+    from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError as TimeoutBaseDatos
+    for intento in range(2):
+        try:
+            db.session.commit()
+            ultimo_error = None
+            break
+        except (OperationalError, InterfaceError, TimeoutBaseDatos) as error:
+            # Corte momentáneo con la base remota (Neon): se reintenta una vez
+            # con la misma información antes de avisar al usuario.
+            db.session.rollback()
+            ultimo_error = error
+            if intento == 1:
+                break
+            try:
+                fila = db.session.get(NucleusData, fila_id)
+            except SQLAlchemyError:
+                fila = None
+            if fila is None:
+                break
+            fila.data_json = safe_json_dumps(row)
+        except SQLAlchemyError as error:
+            db.session.rollback()
+            ultimo_error = error
+            break
+    if ultimo_error is not None:
         db.session.rollback()
-        return jsonify(error='No se pudo confirmar el guardado en la base de datos. Revisa el estado de la cotización antes de reintentar.'), 503
+        current_app.logger.error('No se pudo guardar la acción %s de la cotización %s: %s',
+                                 accion, key, _detalle_error(ultimo_error), exc_info=ultimo_error)
+        # Se muestra el motivo real a quien gestiona cotizaciones: permite
+        # corregir el dato o avisar del corte sin tener que adivinar.
+        return jsonify(error='No se pudo confirmar el guardado en la base de datos (%s). '
+                             'Revisa el estado de la cotización antes de reintentar.'
+                             % _detalle_error(ultimo_error)), 503
+    if registrar_liquidacion:
+        try:
+            _registrar_en_liquidaciones(fila_id, usuario)
+        except SQLAlchemyError:
+            # La aprobación ya quedó guardada; la numeración histórica del
+            # arranque vuelve a intentar el registro en Liquidaciones.
+            db.session.rollback()
+            current_app.logger.exception('La cotización %s se aprobó, pero no se pudo registrar en Liquidaciones', key)
     _avisar_cambio_estado(proy.id, key, estado_anterior, row, usuario)
     from services.cotizacion_transito import indice_transito
     try:
