@@ -235,7 +235,7 @@ def test_navegador_carga_ligera_sustento_y_recuperacion(app, auth_client, liquid
                     status=503, content_type='application/json', body='{"error":"Sustento temporalmente no disponible"}'))
                 fila.get_by_role('button', name='Parcial', exact=True).click()
                 detalle = pagina.locator('#lqc-detalle-contenido')
-                playwright.expect(detalle).to_contain_text('No se pudo cargar el detalle del sustento.')
+                playwright.expect(detalle).to_contain_text('No se pudo cargar el reporte fotográfico.')
                 pagina.locator('#lqc-detalle').get_by_role('button', name='Cerrar').click()
                 pagina.unroute(patron)
                 fila.get_by_role('button', name='Parcial', exact=True).click()
@@ -247,7 +247,8 @@ def test_navegador_carga_ligera_sustento_y_recuperacion(app, auth_client, liquid
                     desplegable.select_option('En revisión')
                 playwright.expect(desplegable).to_have_value('En revisión')
                 playwright.expect(desplegable).to_have_class('lqc-editor lqc-pendiente')
-                playwright.expect(fila.get_by_role('button', name='LIQ-COT-TEST')).to_have_class('lqc-detalle-btn lqc-pendiente')
+                # La cotización se muestra como código, sin botón; el detalle se abre desde Repositorio.
+                playwright.expect(fila.locator('td.lqc-codigo')).to_contain_text('LIQ-COT-TEST')
 
                 # Simula un volumen mayor sin insertar registros de negocio.
                 datos = auth_client.get('/liquidaciones/api/control/registros').json
@@ -357,6 +358,6 @@ def test_asunto_control_lee_el_encabezado_del_correo(auth_client, liquidacion, a
         db.session.commit()
     monkeypatch.setattr(refacturable, '_expediente_fuente', lambda *args: BytesIO(
         b'Subject: =?utf-8?q?Validaci=C3=B3n_del_presupuesto?=\r\n\r\nContenido'))
-    respuesta = auth_client.get(f'/liquidaciones/api/control/registros/{liquidacion}/asunto')
+    respuesta = auth_client.get(f'/liquidaciones/api/control/asunto/{liquidacion}')
     assert respuesta.status_code == 200
     assert respuesta.json['asunto'] == 'Validación del presupuesto'

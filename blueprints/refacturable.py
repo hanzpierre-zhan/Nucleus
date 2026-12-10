@@ -9,6 +9,7 @@ from urllib.parse import urlsplit, unquote
 from flask import Blueprint, render_template, session, jsonify, abort, request, send_file, current_app
 from werkzeug.utils import secure_filename
 from services.utilidades import login_required, get_menu_proyectos, puede_cotizaciones, audit_user
+from services.identidades import nombre_usuario
 from db import db
 from models import Proyecto, NucleusData, RefacturableDetalle
 
@@ -467,14 +468,14 @@ def _control_registros(origen_ids=None):
             'cliente': proyecto_flm or str(datos.get('CLIENTE') or familia or '').strip(),
             'repositorio': r.get('correlativo') or '',
             'mes': r.get('mes_cierre') or '',
-            'ultimo_cambio_por': actualizado_por or '',
+            'ultimo_cambio_por': nombre_usuario(actualizado_por or ''),
             'ultimo_cambio': actualizado_en.strftime('%Y-%m-%d %H:%M') if actualizado_en else '',
-            'creado_por': str(datos.get('COTIZADO POR') or datos.get('SOLICITADO POR') or '').strip(),
+            'creado_por': nombre_usuario(str(datos.get('COTIZADO POR') or datos.get('SOLICITADO POR') or '').strip()),
             'fecha_creacion': str(datos.get('FECHA') or '').replace('T', ' ')[:16],
             'ticket': ticket,
             'presupuesto': str(datos.get('N° COTIZACION') or r.get('cotizacion') or '').strip(),
             'correo_asunto': asuntos.get(nombre_adjunto, ''),
-            'documentador': datos.get('DOCUMENTADOR RESPONSABLE') or datos.get('ATENDIDO POR') or '',
+            'documentador': nombre_usuario(datos.get('DOCUMENTADOR RESPONSABLE') or datos.get('ATENDIDO POR') or ''),
             'observaciones': r.get('observacion') or '',
             'estado_correo': r.get('estado_correo') or 'Pendiente',
         })
@@ -497,7 +498,7 @@ def control_registros():
     return jsonify({'registros': _control_registros(), 'estados': ESTADOS_EXPENSE, 'estados_correo': ESTADOS_CORREO})
 
 
-@bp.route('/api/control/registros/<int:origen_id>/asunto')
+@bp.route('/api/control/asunto/<int:origen_id>')
 @login_required
 def control_asunto(origen_id):
     _autorizar()

@@ -9,7 +9,7 @@
 
   // Campos de control con las etiquetas de Nucleus.
   const COLUMNAS = [
-    {k: 'presupuesto', t: 'N.º de cotización', detalle: 'expediente'},
+    {k: 'presupuesto', t: 'N.º de cotización'},
     {k: 'expense', t: 'N.º Expense', campo: 'numero_expense', input: 'text'},
     {k: 'anexo', t: 'Código AJB/EJB', campo: 'codigo_ajb_ejb', input: 'text'},
     {k: 'po', t: 'N.º OC', detalle: 'oc'},
@@ -45,7 +45,7 @@
     {k: 'mes', t: 'Mes de cierre', campo: 'mes_cierre', input: 'month'},
     {k: 'ultimo_cambio_por', t: 'Último cambio por'},
     {k: 'ultimo_cambio', t: 'Último cambio'},
-    {k: 'creado_por', t: 'Creado por'},
+    {k: 'creado_por', t: 'Cotizador'},
     {k: 'fecha_creacion', t: 'Fecha de creación'},
     {k: 'ticket', t: 'N.º de WO', detalle: 'wo'},
     {k: 'correo_asunto', t: 'Correo o asunto'},
@@ -60,6 +60,8 @@
   const seleccion = new Set();
   let casillaTodos = null;
   let idsPaginaActual = [];
+  let filasPagina = [];
+  let cargandoAsuntos = false;
   const busquedas = new Map();
   const filtros = new Map();
   const filtro = $('lqc-filtro');
@@ -210,10 +212,10 @@
 
   function tono(valor) {
     const estado = plano(valor);
-    if (['aprobado', 'completo', 'con po'].includes(estado)) return 'lqc-ok';
+    if (['aprobado', 'completo', 'con po', 'culminado', 'validado'].includes(estado)) return 'lqc-ok';
     if (['rechazado', 'observado'].includes(estado)) return 'lqc-alerta';
     if (['pendiente', 'parcial', 'en revision'].includes(estado)) return 'lqc-pendiente';
-    if (['en borrador', 'borrador'].includes(estado)) return 'lqc-borrador';
+    if (['en borrador', 'borrador', 'stand by'].includes(estado)) return 'lqc-borrador';
     return '';
   }
 
@@ -225,96 +227,160 @@
     return link;
   }
 
-  async function detalle(caso, tipo, titulo) {
+  // Proyecto con su color, como en el resto de Nucleus.
+  function chipProyecto(valor) {
+    const texto = String(valor || '').trim();
+    const clave = plano(texto).replace(/^flm\s*-\s*/, '').trim();
+    const colores = {claro: 'lqc-proy-claro', entel: 'lqc-proy-entel',
+      integratel: 'lqc-proy-integratel', pext: 'lqc-proy-pext'};
+    return el('span', 'lqc-proy ' + (colores[clave] || ''), texto || '—');
+  }
+
+  async function detalle(caso, tipo, titulo, clave) {
     const dialogo = $('lqc-detalle');
     const cuerpo = $('lqc-detalle-contenido');
     const ruta = '/liquidaciones/api/registros/' + caso.id;
     $('lqc-detalle-titulo').textContent = titulo + ' · ' + caso.repositorio;
     cuerpo.replaceChildren();
     if (!dialogo.open) dialogo.showModal();
-    const lista = el('ul', 'lqc-detalle-lista');
-    const dato = (texto, adjunto) => {
-      const item = el('li', '', texto);
-      if (adjunto) item.append(' ', adjunto);
-      lista.append(item);
+
+    const bloque = (encabezado, clase) => {
+      const seccion = el('section', 'lqc-bloque' + (clase ? ' ' + clase : ''));
+      if (encabezado) seccion.append(el('h3', '', encabezado));
+      cuerpo.append(seccion);
+      return seccion;
     };
+    const botonEnlace = (texto, url, icono) => {
+      const a = enlace(texto, url);
+      a.className = 'lqc-accion';
+      if (icono) a.prepend(el('i', 'fa-solid ' + icono));
+      return a;
+    };
+
     if (tipo === 'wo') {
-      for (const wo of caso.detalle_wo) dato(wo.numero + (wo.fm_office ? ' · ' + wo.fm_office : ''));
+      const caja = bloque('Tickets asociados');
+      if (!caso.detalle_wo.length) {
+        caja.append(el('p', 'lqc-vacio', 'Sin tickets asociados.'));
+      } else {
+        const lista = el('ul', 'lqc-chips');
+        for (const wo of caso.detalle_wo) {
+          const chip = el('li', 'lqc-chip', wo.numero);
+          if (wo.fm_office) chip.append(el('small', '', 'FM ' + wo.fm_office));
+          lista.append(chip);
+        }
+        caja.append(lista);
+      }
     } else if (tipo === 'oc') {
-      for (const oc of caso.detalle_oc) {
-        dato(oc.numero + ' · ' + (oc.monto ? dinero(oc.monto) : 'Importe pendiente en Proveedor'));
+      const caja = bloque(clave === 'total_oc' ? 'Importes de la OC' : 'Órdenes de compra');
+      if (clave === 'total_oc') {
+        const total = caso.total_oc && caso.total_oc !== '—' ? dinero(caso.total_oc) : '';
+        caja.append(el('p', 'lqc-total', 'Total: ' + (total || 'Sin importe registrado')));
       }
-      for (const [i, url] of caso.archivos_oc.entries()) dato('', enlace('Ver archivo de OC ' + (i + 1), url));
+      if (!caso.detalle_oc.length) {
+        caja.append(el('p', 'lqc-vacio', 'Sin OC registradas.'));
+      } else {
+        const tabla = el('table', 'lqc-mini');
+        const cab = el('tr');
+        cab.append(el('th', '', 'N.º de OC'), el('th', 'num', 'Importe'));
+        tabla.append(cab);
+        for (const oc of caso.detalle_oc) {
+          const fila = el('tr');
+          fila.append(el('td', '', oc.numero || '—'), el('td', 'num', oc.monto ? dinero(oc.monto) : 'Sin importe'));
+          tabla.append(fila);
+        }
+        caja.append(tabla);
+      }
+      if (caso.archivos_oc.length) {
+        const acciones = el('div', 'lqc-acciones');
+        for (const [i, url] of caso.archivos_oc.entries()) {
+          acciones.append(botonEnlace('Ver archivo de OC ' + (i + 1), url, 'fa-paperclip'));
+        }
+        caja.append(acciones);
+      }
     } else if (tipo === 'caja') {
-      if (caso.solicitudes_caja_chica.length) {
-        const zip = el('button', 'lqc-boton', 'Descargar expedientes de Caja Chica');
-        zip.type = 'button';
-        zip.addEventListener('click', () => descargarZip(zip, '/liquidaciones/api/v2/caja-chica/expedientes',
-          caso.solicitudes_caja_chica.map(sol => sol.id)));
-        cuerpo.append(zip);
-      }
-      for (const sol of caso.solicitudes_caja_chica) {
-        dato([sol.codigo, sol.tecnico, sol.estado, dinero(sol.monto)].filter(Boolean).join(' · '),
-          sol.foto?.startsWith('/mobile/caja-chica/foto/') ? enlace('Ver depósito', sol.foto) : null);
-      }
-    } else if (tipo === 'asunto') {
-      const aviso = el('p', '', 'Leyendo el asunto del correo…');
-      cuerpo.append(aviso);
-      try {
-        const respuesta = await fetch('/liquidaciones/api/control/registros/' + caso.id + '/asunto');
-        const datos = await respuesta.json();
-        if (!respuesta.ok) throw Error(datos.error || 'No se pudo leer el asunto.');
-        caso.correo_asunto = datos.asunto;
-        indiceBusqueda.delete(caso);
-        caso.correo_leer_asunto = false;
-        aviso.textContent = datos.asunto || 'El correo no tiene asunto.';
-        pintarFilas();
-      } catch (error) {
-        aviso.textContent = error.message;
+      const caja = bloque('Solicitudes de Caja Chica');
+      if (!caso.solicitudes_caja_chica.length) {
+        caja.append(el('p', 'lqc-vacio', 'Sin solicitudes de Caja Chica.'));
+      } else {
+        if (caso.solicitudes_caja_chica.length) {
+          const zip = el('button', 'lqc-boton', 'Descargar expedientes de Caja Chica');
+          zip.type = 'button';
+          zip.addEventListener('click', () => descargarZip(zip, '/liquidaciones/api/v2/caja-chica/expedientes',
+            caso.solicitudes_caja_chica.map(sol => sol.id)));
+          caja.append(zip);
+        }
+        const lista = el('ul', 'lqc-detalle-lista');
+        for (const sol of caso.solicitudes_caja_chica) {
+          const item = el('li', '', [sol.codigo, sol.tecnico, sol.estado, sol.monto ? dinero(sol.monto) : ''].filter(Boolean).join(' · '));
+          if (sol.foto?.startsWith('/mobile/caja-chica/foto/')) item.append(' ', enlace('Ver depósito', sol.foto));
+          lista.append(item);
+        }
+        caja.append(lista);
       }
     } else {
+      // Expediente y reporte fotográfico: acciones arriba y el reporte con sus fotos.
+      const acciones = el('div', 'lqc-acciones');
       if (tipo === 'expediente') {
-        dato('', enlace('Descargar expediente (ZIP)', ruta + '/expediente'));
-        if (caso.cotizacion_generada) dato('', enlace('Ver cotización (PDF)', ruta + '/pdf'));
-        if (caso.correo_adjunto) dato('', enlace('Ver correo adjunto', caso.correo_adjunto));
-        for (const [i, archivo] of caso.archivos_factura.entries()) dato('', enlace('Ver factura adjunta ' + (i + 1), archivo));
+        acciones.append(botonEnlace('Descargar expediente (ZIP)', ruta + '/expediente', 'fa-file-zipper'));
+        if (caso.cotizacion_generada) acciones.append(botonEnlace('Ver cotización (PDF)', ruta + '/pdf', 'fa-file-pdf'));
+        if (caso.correo_adjunto) acciones.append(botonEnlace('Ver correo adjunto', caso.correo_adjunto, 'fa-envelope'));
+        for (const [i, archivo] of caso.archivos_factura.entries()) {
+          acciones.append(botonEnlace('Ver factura adjunta ' + (i + 1), archivo, 'fa-file-invoice'));
+        }
+      }
+      if (caso.reporte_fotografico !== 'Pendiente') {
+        acciones.append(botonEnlace('Descargar reporte fotográfico (ZIP)', ruta + '/expediente?documentos=reporte', 'fa-images'));
+      }
+      if (acciones.childElementCount) cuerpo.append(acciones);
+      if (tipo === 'expediente') {
         const requisitos = el('details', 'lqc-requisitos');
         requisitos.append(el('summary', '', 'Documentos que aplican al expediente'));
-        for (const [clave, titulo] of Object.entries({
+        for (const [claveDoc, tituloDoc] of Object.entries({
           sustento: 'Reporte fotográfico', factura: 'Factura', correo: 'Correo de validación', cotizacion: 'Cotización',
         })) {
-          const campo = {k: clave, t: titulo, campo: 'no_aplica_' + clave,
+          const campo = {k: claveDoc, t: tituloDoc, campo: 'no_aplica_' + claveDoc,
             opciones: [['0', 'Aplica'], ['1', 'No aplica']]};
-          const etiqueta = el('label', 'lqc-oc-manual', titulo);
-          etiqueta.append(editor(campo, {...caso, [clave]: caso.aplicabilidad[clave]}));
+          const etiqueta = el('label', 'lqc-oc-manual', tituloDoc);
+          etiqueta.append(editor(campo, {...caso, [claveDoc]: caso.aplicabilidad[claveDoc]}));
           requisitos.append(etiqueta);
         }
         cuerpo.append(requisitos);
       }
-      if (caso.reporte_fotografico !== 'Pendiente') {
-        dato('', enlace('Descargar reporte fotográfico (ZIP)', ruta + '/expediente?documentos=reporte'));
-      }
-      const fotos = el('div');
-      if (lista.childElementCount) cuerpo.append(lista);
-      cuerpo.append(fotos);
+      const aviso = el('p', 'lqc-vacio', 'Cargando el reporte fotográfico…');
+      cuerpo.append(aviso);
       try {
         const respuesta = await fetch(ruta + '/sustento');
-        if (!respuesta.ok) throw Error('No se pudo cargar el detalle del sustento.');
+        if (!respuesta.ok) throw Error('No se pudo cargar el reporte fotográfico.');
         const {registro} = await respuesta.json();
+        const reporte = el('div', 'lqc-reporte');
         for (const [fase, archivos] of Object.entries(registro.fotos)) {
           const comentario = registro.comentarios[fase];
           if (!archivos.length && !comentario) continue;
-          fotos.append(el('h3', '', fase), el('p', '', comentario));
-          for (const [i, archivo] of archivos.entries()) {
-            if (archivo.startsWith('/api/evidencia/foto/')) fotos.append(enlace('Foto ' + (i + 1), archivo), ' ');
+          const seccion = el('section', 'lqc-fase');
+          seccion.append(el('h3', '', fase));
+          if (comentario) seccion.append(el('p', 'lqc-comentario', comentario));
+          if (archivos.length) {
+            const galeria = el('div', 'lqc-galeria');
+            for (const [i, archivo] of archivos.entries()) {
+              const figura = el('figure', 'lqc-foto');
+              const a = enlace('', archivo);
+              a.title = fase + ' · foto ' + (i + 1);
+              const img = el('img');
+              img.src = archivo; img.alt = fase + ' foto ' + (i + 1); img.loading = 'lazy';
+              a.append(img);
+              figura.append(a, el('figcaption', '', 'Foto ' + (i + 1)));
+              galeria.append(figura);
+            }
+            seccion.append(galeria);
           }
+          reporte.append(seccion);
         }
-      } catch {
-        fotos.textContent = 'No se pudo cargar el detalle del sustento.';
+        aviso.replaceWith(reporte);
+        if (!reporte.childElementCount) cuerpo.append(el('p', 'lqc-vacio', 'El reporte fotográfico está vacío.'));
+      } catch (error) {
+        aviso.textContent = error.message;
       }
     }
-    if (!lista.childElementCount && ['wo', 'oc', 'caja'].includes(tipo)) dato('Sin registros vinculados.');
-    if (!lista.parentNode && lista.childElementCount && ['wo', 'oc', 'caja'].includes(tipo)) cuerpo.prepend(lista);
   }
 
   async function descargarZip(boton, ruta, ids) {
@@ -431,11 +497,9 @@
         fijarIdentificador(celda, col);
         const texto = formato(col, valor);
         celda.title = texto;
-        if (col.k === 'correo_asunto' && c.correo_leer_asunto) {
-          const boton = el('button', 'lqc-detalle-btn', 'Leer asunto del correo');
-          boton.type = 'button';
-          boton.addEventListener('click', () => detalle(c, 'asunto', col.t));
-          celda.append(boton);
+        if (col.k === 'correo_asunto') {
+          // El asunto se lee solo: si aún no llegó, se muestra mientras carga.
+          celda.textContent = c.correo_asunto || (c.correo_leer_asunto ? 'Leyendo…' : '—');
         } else if (col.campo) celda.append(editor(col, c));
         else if (col.detalle && (col.detalle === 'oc' ? c.po : col.detalle === 'caja' ? c.caja_chica : valor)) {
           const etiqueta = col.k === 'total_oc' && !valor ? 'Ver importes de OC' : texto;
@@ -443,9 +507,11 @@
           const boton = el('button', 'lqc-detalle-btn ' + tono(estado), etiqueta);
           boton.type = 'button';
           if (col.k === 'presupuesto' && estado) boton.title = texto + ' · ' + estado;
-          boton.addEventListener('click', () => detalle(c, col.detalle, col.t));
+          boton.addEventListener('click', () => detalle(c, col.detalle, col.t, col.k));
           celda.append(boton);
         } else celda.textContent = col.k === 'po' && !valor ? '' : texto;
+        if (col.k === 'presupuesto') celda.classList.add('lqc-codigo');
+        if (col.k === 'cliente') celda.replaceChildren(chipProyecto(valor));
         if (columnasDocumentos.has(col.k)) {
           const presente = Number(valor) === 1;
           celda.replaceChildren(el('span', 'lqc-insignia ' + (presente ? 'lqc-ok' : 'lqc-pendiente'), texto));
@@ -462,7 +528,8 @@
       fragmento.append(f);
     }
     cuerpo.replaceChildren(fragmento);
-    idsPaginaActual = filas.slice(inicio, fin).map(c => c.id);
+    filasPagina = filas.slice(inicio, fin);
+    idsPaginaActual = filasPagina.map(c => c.id);
     sincronizarTodos();
     $('lqc-paginacion').hidden = paginas <= 1;
     $('lqc-pagina').textContent = (filas.length ? inicio + 1 : 0) + '–' + fin + ' de ' + filas.length;
@@ -472,6 +539,35 @@
     $('lqc-cuenta').textContent = filas.length + ' caso(s) · S/ ' + formatoMoneda.format(suma);
     $('lqc-estado').textContent = filas.length ? '' : 'No hay casos con estos filtros.';
     $('lqc-estado').style.display = filas.length ? 'none' : '';
+    cargarAsuntosVisibles();
+  }
+
+  // El asunto del correo se lee solo para la página visible: sin botones en la tabla.
+  async function cargarAsuntosVisibles() {
+    if (cargandoAsuntos) return;
+    const pendientes = filasPagina.filter(c => c.correo_leer_asunto);
+    if (!pendientes.length) return;
+    cargandoAsuntos = true;
+    const cola = [...pendientes];
+    try {
+      await Promise.all(Array.from({length: Math.min(4, cola.length)}, async () => {
+        while (cola.length) {
+          const caso = cola.shift();
+          caso.correo_leer_asunto = false;
+          try {
+            const respuesta = await fetch('/liquidaciones/api/control/asunto/' + caso.id);
+            const datos = await respuesta.json();
+            if (respuesta.ok) {
+              caso.correo_asunto = datos.asunto || '';
+              indiceBusqueda.delete(caso);
+            }
+          } catch (_) { /* sin asunto legible */ }
+        }
+      }));
+    } finally {
+      cargandoAsuntos = false;
+    }
+    pintarFilas();
   }
 
   function sincronizarTodos() {

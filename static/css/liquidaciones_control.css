@@ -60,9 +60,9 @@ body.dark-mode .lqc-tabla td:first-child { background: #0f172a; }
   text-align: left; white-space: nowrap; cursor: pointer; font: inherit; font-weight: 650;
 }
 .lqc-detalle-btn:hover { text-decoration: underline; }
-.lqc-ok { background: #dcfce7 !important; color: #14532d !important; }
-.lqc-pendiente { background: #fff1c2 !important; color: #78350f !important; }
-.lqc-alerta { background: #fee2e2 !important; color: #991b1b !important; }
+.lqc-ok { background: #dcfce7 !important; color: #14532d !important; border-color: #86efac !important; }
+.lqc-pendiente { background: #fef3c7 !important; color: #92400e !important; border-color: #fcd34d !important; }
+.lqc-alerta { background: #fee2e2 !important; color: #991b1b !important; border-color: #fca5a5 !important; }
 .lqc-tabla .lqc-seleccion { width: 48px; min-width: 48px; text-align: center; }
 .lqc-detalle {
   width: min(640px, calc(100vw - 28px)); max-height: 85vh; overflow: auto;
@@ -114,7 +114,57 @@ body.dark-mode .lqc-tabla td:first-child { background: #0f172a; }
 .lqc-insignia { display: inline-block; padding: 3px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; }
 .lqc-detalle-btn.lqc-ok, .lqc-detalle-btn.lqc-pendiente,
 .lqc-detalle-btn.lqc-alerta, .lqc-detalle-btn.lqc-borrador { border: 1px solid currentColor; }
-.lqc-borrador { background: #e0e7ff !important; color: #3730a3 !important; }
+.lqc-editor:is(.lqc-ok, .lqc-pendiente, .lqc-alerta, .lqc-borrador) {
+  font-weight: 700;
+  border: 1px solid currentColor;
+  box-shadow: inset 3px 0 0 currentColor;
+  border-radius: 8px;
+}
+.lqc-borrador { background: #e0e7ff !important; color: #3730a3 !important; border-color: #a5b4fc !important; }
 .lqc-editor:is(.lqc-ok, .lqc-pendiente, .lqc-alerta, .lqc-borrador) { font-weight: 700; border-color: currentColor; }
 
 .lqc-tabla .lqc-seleccion input { width: 16px; height: 16px; accent-color: #173e76; cursor: pointer; }
+
+/* Detalle del control: acciones, chips, tablas y reporte con fotos. */
+.lqc-detalle { width: min(780px, calc(100vw - 28px)); }
+.lqc-bloque { margin: 0 0 16px; }
+.lqc-bloque h3 { margin: 0 0 8px; font-size: 14px; }
+.lqc-acciones { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.lqc-accion {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 8px 12px; border-radius: 9px; border: 1px solid #cdd7e3;
+  background: #f4f7fb; color: #1f3a5f; font-size: 13px; font-weight: 600; text-decoration: none;
+}
+.lqc-accion:hover { background: #e8eff8; }
+.lqc-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.lqc-chip {
+  display: inline-flex; flex-direction: column; gap: 2px;
+  padding: 7px 12px; border-radius: 10px; background: #eef3fa;
+  border: 1px solid #d7e0ea; font-weight: 700; font-size: 13px; color: #17243a;
+}
+.lqc-chip small { font-weight: 500; color: #5b6b80; font-size: 11px; }
+.lqc-mini { width: 100%; border-collapse: collapse; font-size: 13px; }
+.lqc-mini th, .lqc-mini td { padding: 7px 8px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+.lqc-mini th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #64748b; }
+.lqc-mini .num { text-align: right; }
+.lqc-total { margin: 0 0 10px; font-size: 15px; font-weight: 700; }
+.lqc-reporte { display: grid; gap: 16px; }
+.lqc-fase h3 { margin: 0 0 4px; font-size: 14px; text-transform: capitalize; }
+.lqc-comentario { margin: 0 0 8px; color: #475569; font-size: 13px; white-space: pre-wrap; }
+.lqc-galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.lqc-foto { margin: 0; }
+.lqc-foto img { display: block; width: 100%; height: 100px; object-fit: cover; border-radius: 9px; border: 1px solid #d7e0ea; }
+.lqc-foto figcaption { margin-top: 3px; font-size: 11px; color: #64748b; text-align: center; }
+.lqc-vacio { margin: 6px 0; color: #64748b; font-size: 13px; }
+.lqc-codigo { white-space: normal; word-break: break-word; font-variant-numeric: tabular-nums; }
+
+/* Proyecto con color, como en el resto de Nucleus. */
+.lqc-proy {
+  display: inline-block; padding: 3px 9px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 700; white-space: nowrap;
+  background: #eef2f7; color: #334155; border: 1px solid #d7e0ea;
+}
+.lqc-proy-claro { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
+.lqc-proy-entel { background: #dbeafe; color: #1d4ed8; border-color: #93c5fd; }
+.lqc-proy-integratel { background: #dcfce7; color: #15803d; border-color: #86efac; }
+.lqc-proy-pext { background: #ffedd5; color: #c2410c; border-color: #fdba74; }
