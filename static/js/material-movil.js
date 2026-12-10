@@ -22,6 +22,17 @@
     if (seleccion.selectedOptions[0]?.hidden) seleccion.value = '';
   });
 
+  // La cantidad se pide en la unidad del material (kg, paquete de 100, UND…).
+  const unidadNota = $('mat-movil-unidad');
+  const cantidad = $('mat-movil-cantidad');
+  const actualizarUnidad = () => {
+    const unidad = seleccion.selectedOptions[0]?.dataset.unidad || '';
+    if (unidadNota) unidadNota.textContent = unidad ? 'Unidad: ' + unidad : 'según la unidad del material';
+    if (cantidad) cantidad.placeholder = unidad ? '0 ' + unidad : '0';
+  };
+  seleccion?.addEventListener('change', actualizarUnidad);
+  actualizarUnidad();
+
   const avisar = (texto, tipo) => {
     if (!mensaje) return;
     mensaje.hidden = !texto;
@@ -44,33 +55,70 @@
     previa.onload = () => URL.revokeObjectURL(url);
   });
 
-  // Sugerencias de site con la misma fuente que el resto de Nucleus Mobile.
+  // Sugerencias de site (todos los del proyecto) y CM/PM asociado al site.
   const site = $('mat-movil-site');
   const sugerencias = $('mat-sites-movil');
+  const ticket = $('mat-movil-ticket');
+  const sugerenciasTicket = $('mat-tickets-movil');
+  const cargarSites = async (texto) => {
+    try {
+      const url = new URL('/mobile/material/sites', window.location.origin);
+      if (texto) url.searchParams.set('q', texto);
+      const respuesta = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!respuesta.ok) return;
+      const datos = await respuesta.json();
+      sugerencias.replaceChildren();
+      for (const nombre of datos.sitios || []) {
+        const opcion = document.createElement('option');
+        opcion.value = nombre;
+        sugerencias.appendChild(opcion);
+      }
+    } catch (_) { /* sin conexión: el campo sigue libre */ }
+  };
+  const cargarTickets = async (sitio, llenar) => {
+    if (!ticket || !sugerenciasTicket) return;
+    try {
+      const url = new URL('/mobile/material/tickets', window.location.origin);
+      if (sitio) url.searchParams.set('site', sitio);
+      const respuesta = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!respuesta.ok) return;
+      const datos = await respuesta.json();
+      sugerenciasTicket.replaceChildren();
+      for (const numero of datos.tickets || []) {
+        const opcion = document.createElement('option');
+        opcion.value = numero;
+        sugerenciasTicket.appendChild(opcion);
+      }
+      if (llenar && !ticket.value.trim() && (datos.tickets || []).length) {
+        ticket.value = datos.tickets[0];
+      }
+    } catch (_) { /* sin conexión */ }
+  };
   if (site && sugerencias) {
-    let ultima = '';
+    let ultimo = null;
     let temporizador = null;
-    const cargar = async () => {
-      const texto = site.value.trim();
-      if (texto.length < 2 || texto === ultima) return;
-      ultima = texto;
-      try {
-        const respuesta = await fetch('/mobile/material/sites?q=' + encodeURIComponent(texto), {
-          headers: { Accept: 'application/json' },
-        });
-        if (!respuesta.ok) return;
-        const datos = await respuesta.json();
-        sugerencias.replaceChildren();
-        for (const nombre of datos.sitios || []) {
-          const opcion = document.createElement('option');
-          opcion.value = nombre;
-          sugerencias.appendChild(opcion);
-        }
-      } catch (_) { /* sin conexión: el campo sigue libre */ }
-    };
+    site.addEventListener('focus', () => {
+      if (ultimo === '') return;
+      ultimo = '';
+      cargarSites('');
+    });
     site.addEventListener('input', () => {
       clearTimeout(temporizador);
-      temporizador = setTimeout(cargar, 250);
+      temporizador = setTimeout(() => {
+        const texto = site.value.trim();
+        if (texto === ultimo) return;
+        ultimo = texto;
+        cargarSites(texto);
+        cargarTickets(texto, true);
+      }, 250);
+    });
+  }
+  if (ticket && sugerenciasTicket) {
+    let temporizador = null;
+    ticket.addEventListener('focus', () => cargarTickets(site?.value.trim() || '', false));
+    ticket.addEventListener('input', () => {
+      clearTimeout(temporizador);
+      temporizador = setTimeout(() => cargarTickets(site?.value.trim() || '', false), 250);
     });
   }
 
@@ -141,6 +189,7 @@
       formulario.querySelector('input[name="cantidad"]').value = '';
       if (buscar) buscar.value = '';
       for (const opcion of seleccion.options) opcion.hidden = false;
+      actualizarUnidad();
       foto.value = '';
       previa.hidden = true;
       previa.removeAttribute('src');

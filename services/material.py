@@ -85,6 +85,41 @@ def tecnicos():
     return lista
 
 
+def tickets(proyecto='', site='', consulta=''):
+    """Números de WO (CM / PM / PLM) del proyecto FLM, los más recientes primero."""
+    familia = str(proyecto or '').strip().upper().replace('FLM - ', '').strip()
+    if not familia:
+        return []
+    fila_proyecto = Proyecto.query.filter_by(nombre='FLM - ' + familia).first()
+    if not fila_proyecto:
+        return []
+    buscado = str(consulta or '').strip().upper()
+    sitio = str(site or '').strip().upper()
+    vistos, resultado = set(), []
+    for fila in (NucleusData.query.filter_by(proyecto_id=fila_proyecto.id)
+                 .order_by(NucleusData.id.desc()).limit(800)):
+        try:
+            datos = json.loads(fila.data_json or '{}')
+        except ValueError:
+            continue
+        numero = str(datos.get('Número de WO') or datos.get('Ticket ID')
+                     or datos.get('Task ID(create)') or '').strip()
+        if not numero or numero.upper() in vistos:
+            continue
+        if buscado and buscado not in numero.upper():
+            continue
+        if sitio:
+            codigo = str(datos.get('Código Site') or '').strip().upper()
+            nombre = str(datos.get('Nombre de Site') or '').strip().upper()
+            if sitio not in (codigo, nombre) and sitio not in nombre:
+                continue
+        vistos.add(numero.upper())
+        resultado.append(numero)
+        if len(resultado) >= 200:
+            break
+    return resultado
+
+
 def sugerencias_tecnicos():
     """Nombres para el ingreso de almacén: técnicos de Dataper y usuarios del sistema."""
     nombres, vistos = [], set()
@@ -214,7 +249,9 @@ def registrar(tipo, tecnico, datos, archivo=None, creado_por=''):
         guia=str(datos.get('guia') or '').strip()[:40], oc=str(datos.get('oc') or '').strip()[:40],
         tecnico_documento=documento[:30], tecnico_nombre=nombre_tecnico[:200],
         material_codigo=material['codigo'][:40], material_descripcion=material['descripcion'][:300],
-        unidad=material['unidad'][:40], cantidad=cantidad, foto=foto,
+        unidad=material['unidad'][:40], cantidad=cantidad,
+        ticket=str(datos.get('ticket') or '').strip()[:40],
+        foto=foto,
         estado=str(datos.get('estado') or estado_por_defecto)[:20],
         creado_por=str(creado_por or '')[:100], creado_en=ahora_peru().replace(tzinfo=None),
     )
@@ -317,6 +354,7 @@ def a_dict(fila, con_foto=True):
     resultado = {
         'id': fila.id, 'tipo': fila.tipo, 'fecha': fila.fecha.isoformat(),
         'proyecto': fila.proyecto, 'tipo_mtto': fila.tipo_mtto, 'site': fila.site,
+        'ticket': fila.ticket or '',
         'guia': fila.guia, 'oc': fila.oc, 'tecnico': fila.tecnico_nombre,
         'documento': fila.tecnico_documento, 'codigo': fila.material_codigo,
         'descripcion': fila.material_descripcion, 'unidad': fila.unidad,

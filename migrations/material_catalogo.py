@@ -224,6 +224,7 @@ def _migrar_estados():
         ('estado', "VARCHAR(20) NOT NULL DEFAULT 'BANDEJA'"),
         ('validado_por', "VARCHAR(100) NOT NULL DEFAULT ''"),
         ('validado_en', 'TIMESTAMP NULL'),
+        ('ticket', "VARCHAR(40) NOT NULL DEFAULT ''"),
     ]
     for nombre, definicion in nuevas:
         if nombre in columnas:

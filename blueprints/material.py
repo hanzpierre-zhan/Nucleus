@@ -311,14 +311,12 @@ def api_catalogo():
 def api_sites():
     _acceso()
     consulta = request.args.get('q', '').strip()[:100]
-    if len(consulta) < 2:
-        return jsonify(sitios=[])
     from services.cotizacion_ficha import sitios
     from services.recursos_flm import familia
 
     proyecto = request.args.get('proyecto', '').strip()
     try:
-        lista = sitios(consulta, proyecto=familia(proyecto) or proyecto)
+        lista = sitios(consulta, proyecto=familia(proyecto) or proyecto, limite=500)
     except Exception:
         current_app.logger.warning('No se pudieron sugerir sites para Material', exc_info=True)
         lista = []
@@ -327,7 +325,50 @@ def api_sites():
         nombre = str(item.get('site_name') or '').strip()
         if nombre and nombre not in nombres:
             nombres.append(nombre)
-    return jsonify(sitios=nombres[:20])
+    return jsonify(sitios=nombres[:500])
+
+
+@bp.get('/api/material/tickets')
+@login_required
+def api_tickets():
+    _acceso()
+    proyecto = request.args.get('proyecto', '').strip()[:40]
+    site = request.args.get('site', '').strip()[:200]
+    consulta = request.args.get('q', '').strip()[:60]
+    return jsonify(tickets=mat.tickets(proyecto, site=site, consulta=consulta))
+
+
+# ── Vista previa de Nucleus Mobile (solo para revisar cambios) ─────────────
+
+@bp.get('/mobile-preview/')
+@login_required
+def vista_movil():
+    _acceso()
+    pantalla = request.args.get('pantalla') or 'inicio'
+    if pantalla not in ('inicio', 'material', 'caja'):
+        pantalla = 'inicio'
+    return render_template('mobile_preview.html', pantalla=pantalla)
+
+
+@bp.get('/mobile-preview/pantalla/<nombre>')
+@login_required
+def vista_movil_pantalla(nombre):
+    _acceso()
+    hoy = ahora_peru().date().isoformat()
+    if nombre == 'material':
+        return render_template(
+            'material_movil.html',
+            tecnico={'nombre': 'Técnico de ejemplo', 'documento': '45212345', 'proyecto': 'ENTEL'},
+            catalogo=mat.catalogo(), csrf='preview', hoy=hoy, registrados=[],
+        )
+    if nombre == 'caja':
+        return render_template('caja_chica_inicio_tecnico.html', prueba=True)
+    return render_template(
+        'abastecimiento_prueba_inicio.html',
+        persona={'nombre': 'Técnico'}, proyecto='ENTEL',
+        qr_abastecimiento=False, mostrar_abastecimiento=True,
+        autenticado=True, debe_cambiar=False,
+    )
 
 
 # ── Nucleus Mobile ──────────────────────────────────────────────────────────
@@ -384,13 +425,12 @@ def api_sites_movil():
     if not tecnico:
         return jsonify(sitios=[]), 401
     consulta = request.args.get('q', '').strip()[:100]
-    if len(consulta) < 2:
-        return jsonify(sitios=[])
     from services.cotizacion_ficha import sitios
     from services.recursos_flm import familia
 
     try:
-        lista = sitios(consulta, proyecto=familia(tecnico.get('proyecto') or '') or tecnico.get('proyecto') or '')
+        lista = sitios(consulta, proyecto=familia(tecnico.get('proyecto') or '') or tecnico.get('proyecto') or '',
+                       limite=500)
     except Exception:
         current_app.logger.warning('No se pudieron sugerir sites para Material Mobile', exc_info=True)
         lista = []
@@ -399,7 +439,17 @@ def api_sites_movil():
         nombre = str(item.get('site_name') or '').strip()
         if nombre and nombre not in nombres:
             nombres.append(nombre)
-    return jsonify(sitios=nombres[:20])
+    return jsonify(sitios=nombres[:500])
+
+
+@bp.get('/mobile/material/tickets')
+def api_tickets_movil():
+    tecnico = _tecnico_movil()
+    if not tecnico:
+        return jsonify(tickets=[]), 401
+    site = request.args.get('site', '').strip()[:200]
+    consulta = request.args.get('q', '').strip()[:60]
+    return jsonify(tickets=mat.tickets(tecnico.get('proyecto') or '', site=site, consulta=consulta))
 
 
 @bp.get('/mobile/material/foto/<int:rid>')

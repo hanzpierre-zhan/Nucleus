@@ -362,14 +362,19 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
       $("as-estado").textContent = "Revisa el rango de días del mes.";
       return;
     }
-    const equipo = visibles().filter((p) => elegidos.has(clave(p)));
+    let equipo = visibles().filter((p) => elegidos.has(clave(p)));
     if (!equipo.length) {
-      $("as-estado").textContent =
-        "Selecciona trabajadores con las casillas de la izquierda.";
-      return;
+      // Sin selección: se aplica a todo el personal visible que se pueda editar.
+      equipo = visibles().filter((p) => p.editar && p.activo);
+      if (!equipo.length) {
+        $("as-estado").textContent =
+          "No hay personal editable en esta selección para marcar.";
+        return;
+      }
     }
     for (const p of equipo) for (let d = desde; d <= hasta; d++) marcar(p, d);
     dibujar();
+    $("as-estado").textContent = `${equipo.length} persona(s) · días ${desde} a ${hasta} · ${contexto.estados[$("as-pincel").value]}.`;
   };
   $("as-deshacer").onclick = () => {
     if (guardando) return;

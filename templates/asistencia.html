@@ -25,7 +25,7 @@
 <label>Marcar<select id="as-pincel" aria-label="Estado para marcar"></select></label>
 <label>Días<input id="as-desde" aria-label="Desde el día" type="number" min="1" max="31" value="1"></label>
 <label>al<input id="as-hasta" aria-label="Hasta el día" type="number" min="1" max="31" value="1"></label>
-<button id="as-aplicar" class="as-redondo as-azul" aria-label="Aplicar marcación" title="Aplicar el estado a los trabajadores seleccionados en todos los días del rango"><i class="fa-solid fa-check"></i></button>
+<button id="as-aplicar" class="as-redondo as-azul" aria-label="Aplicar marcación" title="Aplica el estado a los seleccionados; si no hay selección, a todo el personal visible"><i class="fa-solid fa-check"></i></button>
 </div>
 <div class="attendance-control-group attendance-save-group" aria-label="Guardar o descartar marcas" hidden>
 <button id="as-guardar" class="as-redondo as-verde" title="Guardar cambios" aria-label="Guardar cambios" disabled><i class="fa-solid fa-floppy-disk"></i></button><button id="as-deshacer" class="as-redondo as-gris" aria-label="Descartar cambios" title="Descartar las marcas sin guardar"><i class="fa-solid fa-rotate-left"></i></button>
@@ -48,4 +48,5 @@
 </dialog>
 </section>
 {% endblock %}
-{% block scripts %}<script src="/static/js/leaflet.js"></script><script type="module" src="/static/js/asistencia.js?v=13"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/leaflet.js"></script><script type="module" src="/static/js/asistencia.js?v=14"></script>{% endblock %}
+

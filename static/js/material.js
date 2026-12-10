@@ -201,35 +201,97 @@
         if (unica) seleccion.value = unica.value;
       }
     });
+
+    // La cantidad se pide en la unidad del material (kg, paquete de 100, UND…).
+    const unidadNota = movimiento.querySelector('[data-mat-unidad]');
+    const cantidad = movimiento.querySelector('input[name="cantidad"]');
+    const actualizarUnidad = () => {
+      const unidad = seleccion.selectedOptions[0]?.dataset.unidad || '';
+      if (unidadNota) unidadNota.textContent = unidad ? 'Unidad: ' + unidad : 'según la unidad del material';
+      if (cantidad) cantidad.placeholder = unidad ? '0 ' + unidad : '0';
+    };
+    seleccion.addEventListener('change', actualizarUnidad);
+    actualizarUnidad();
   }
 
-  // ── Sugerencias de site con el maestro SITE ──
+  // ── Sugerencias de site (todos los del proyecto) y CM/PM según el site ──
   const campo = document.querySelector('input[name="site"][list="mat-sites"]');
   const lista = document.getElementById('mat-sites');
+  const campoTicket = document.querySelector('input[name="ticket"][list="mat-tickets"]');
+  const listaTickets = document.getElementById('mat-tickets');
+  const proyectoActual = () => {
+    const select = document.querySelector('#mat-movimiento-dialogo select[name="tecnico"]');
+    return select?.selectedOptions?.[0]?.dataset.proyecto || '';
+  };
+  const cargarSites = async (texto) => {
+    try {
+      const url = new URL('/api/material/sites', window.location.origin);
+      if (texto) url.searchParams.set('q', texto);
+      const proyecto = proyectoActual();
+      if (proyecto) url.searchParams.set('proyecto', proyecto);
+      const respuesta = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!respuesta.ok) return;
+      const datos = await respuesta.json();
+      lista.replaceChildren();
+      for (const nombre of datos.sitios || []) {
+        const opcion = document.createElement('option');
+        opcion.value = nombre;
+        lista.appendChild(opcion);
+      }
+    } catch (_) { /* sin conexión: el campo sigue libre */ }
+  };
   if (campo && lista) {
-    let ultima = '';
+    let ultimo = null;
     let temporizador = null;
-    const cargar = async () => {
-      const texto = campo.value.trim();
-      if (texto.length < 2 || texto === ultima) return;
-      ultima = texto;
-      try {
-        const respuesta = await fetch('/api/material/sites?q=' + encodeURIComponent(texto), {
-          headers: { Accept: 'application/json' },
-        });
-        if (!respuesta.ok) return;
-        const datos = await respuesta.json();
-        lista.replaceChildren();
-        for (const nombre of datos.sitios || []) {
-          const opcion = document.createElement('option');
-          opcion.value = nombre;
-          lista.appendChild(opcion);
-        }
-      } catch (_) { /* sin conexión: el campo sigue libre */ }
-    };
+    campo.addEventListener('focus', () => {
+      if (ultimo === '') return;
+      ultimo = '';
+      cargarSites('');
+    });
     campo.addEventListener('input', () => {
       clearTimeout(temporizador);
-      temporizador = setTimeout(cargar, 250);
+      temporizador = setTimeout(() => {
+        const texto = campo.value.trim();
+        if (texto === ultimo) return;
+        ultimo = texto;
+        cargarSites(texto);
+        if (campoTicket && listaTickets) {
+          cargarTickets(campoTicket, listaTickets, texto, proyectoActual());
+        }
+      }, 250);
+    });
+  }
+  const cargarTickets = async (entrada, datalist, site, proyecto, llenar = true) => {
+    try {
+      const url = new URL('/api/material/tickets', window.location.origin);
+      if (site) url.searchParams.set('site', site);
+      if (proyecto) url.searchParams.set('proyecto', proyecto);
+      const respuesta = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!respuesta.ok) return [];
+      const datos = await respuesta.json();
+      datalist.replaceChildren();
+      for (const numero of datos.tickets || []) {
+        const opcion = document.createElement('option');
+        opcion.value = numero;
+        datalist.appendChild(opcion);
+      }
+      if (llenar && !entrada.value.trim() && (datos.tickets || []).length) {
+        entrada.value = datos.tickets[0];
+      }
+      return datos.tickets || [];
+    } catch (_) { return []; }
+  };
+  if (campoTicket && listaTickets) {
+    let temporizador = null;
+    campoTicket.addEventListener('focus', () => {
+      const site = campo?.value.trim() || '';
+      cargarTickets(campoTicket, listaTickets, site, proyectoActual(), false);
+    });
+    campoTicket.addEventListener('input', () => {
+      clearTimeout(temporizador);
+      temporizador = setTimeout(() => {
+        cargarTickets(campoTicket, listaTickets, campo?.value.trim() || '', proyectoActual(), false);
+      }, 250);
     });
   }
 })();

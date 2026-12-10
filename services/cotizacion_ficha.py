@@ -121,7 +121,7 @@ def _site_sugerencia(data_json, key_value):
     item['site_key']=str(d.get('Site') or key_value)
     return familia(d.get('Proyecto') or d.get('PROYECTO')),item,{k:normalizar(v) for k,v in item.items()}
 
-def sitios(query, field='', proyecto=''):
+def sitios(query, field='', proyecto='', limite=40):
     maestro = Proyecto.query.filter_by(nombre='SITE').first()
     if not maestro: return []
     resultado=[]; q=normalizar(query)
@@ -143,7 +143,7 @@ def sitios(query, field='', proyecto=''):
                 if not item[field] or item[field] in seen:continue
                 seen.add(item[field])
             resultado.append(item)
-            if len(resultado)>=40:break
+            if len(resultado)>=limite:break
     return resultado
 
 

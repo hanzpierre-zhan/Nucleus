@@ -42,6 +42,7 @@
             {% if puede_gestionar %}<button type="button" data-mat-declarar><i class="fa-solid fa-box-open" aria-hidden="true"></i> Declarar material</button>{% endif %}
             <button type="button" data-mat-nuevo><i class="fa-solid fa-plus" aria-hidden="true"></i> Registrar movimiento</button>
             <a href="/vista/material/"><i class="fa-solid fa-table-list" aria-hidden="true"></i> Catálogo completo</a>
+            <a href="{{ url_for('material.vista_movil') }}"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i> Vista Mobile</a>
             <a href="{{ url_for('material.pagina', tab=pestana) }}"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Actualizar</a>
           </div>
         </details>
@@ -209,6 +210,7 @@
 </dialog>
 
   <datalist id="mat-sites"></datalist>
+  <datalist id="mat-tickets"></datalist>
   <datalist id="mat-tecnicos">
     {% for nombre in sugerencias_tecnicos %}<option value="{{ nombre }}"></option>{% endfor %}
   </datalist>
@@ -245,6 +247,10 @@
       <label>Site
         <input name="site" list="mat-sites" maxlength="200" autocomplete="off" placeholder="Escribe el site">
       </label>
+      <label>N.º CM / PM
+        <input name="ticket" list="mat-tickets" maxlength="40" autocomplete="off" placeholder="Se llena con el site">
+        <small class="mat-nota">Opcional: se sugiere según el site.</small>
+      </label>
     </div>
 
     <div class="mat-solo-ingreso" hidden>
@@ -278,12 +284,12 @@
       <select name="material" required class="mat-material">
         <option value="">Selecciona el material</option>
         {% for item in catalogo %}
-        <option value="{{ item.codigo }}" data-texto="{{ (item.codigo ~ ' ' ~ item.descripcion ~ ' ' ~ item.tipo ~ ' ' ~ item.unidad)|lower }}">{{ item.codigo }} · {{ item.descripcion }} ({{ item.unidad }})</option>
+        <option value="{{ item.codigo }}" data-unidad="{{ item.unidad }}" data-texto="{{ (item.codigo ~ ' ' ~ item.descripcion ~ ' ' ~ item.tipo ~ ' ' ~ item.unidad)|lower }}">{{ item.codigo }} · {{ item.descripcion }} ({{ item.unidad }})</option>
         {% endfor %}
       </select>
     </label>
 
-    <label>Cantidad
+    <label>Cantidad <small class="mat-nota" data-mat-unidad>según la unidad del material</small>
       <input name="cantidad" inputmode="decimal" required placeholder="0" aria-label="Cantidad">
     </label>
 

@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}Vista Mobile · Nucleus{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-preview.css', v=1) }}">
+<section class="mob-preview" aria-label="Vista previa de Nucleus Mobile">
+  <header class="mob-preview-cabecera">
+    <div>
+      <h1>Vista Mobile</h1>
+      <p>Así se ve Nucleus Mobile con los cambios. Es solo una vista de revisión.</p>
+    </div>
+    <a class="mob-preview-abrir" href="{{ url_for('material.vista_movil_pantalla', nombre=pantalla) }}" target="_blank" rel="noopener">
+      <i class="fa-solid fa-up-right-from-square" aria-hidden="true"></i> Abrir en pestaña
+    </a>
+  </header>
+
+  <nav class="mob-preview-tabs" role="tablist" aria-label="Pantallas de Nucleus Mobile">
+    {% for clave, nombre, icono in [
+        ('inicio', 'Inicio', 'fa-house'),
+        ('material', 'Material', 'fa-boxes-stacked'),
+        ('caja', 'Caja Chica', 'fa-cash-register')] %}
+    <a href="{{ url_for('material.vista_movil', pantalla=clave) }}" role="tab"
+       class="{{ 'activo' if pantalla == clave }}" {% if pantalla == clave %}aria-current="page"{% endif %}>
+      <i class="fa-solid {{ icono }}" aria-hidden="true"></i> {{ nombre }}
+    </a>
+    {% endfor %}
+  </nav>
+
+  <div class="mob-preview-escenario">
+    <div class="mob-preview-telefono">
+      <div class="mob-preview-pantalla">
+        <iframe src="{{ url_for('material.vista_movil_pantalla', nombre=pantalla) }}"
+                title="Nucleus Mobile · {{ pantalla }}" loading="eager"></iframe>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
