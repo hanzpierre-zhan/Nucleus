@@ -1,44 +1,15 @@
-/* Material en Nucleus Mobile: un material por envío, con foto obligatoria. */
+/* Material en Nucleus Mobile: varios materiales por envío, cada uno con su foto. */
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
   const formulario = $('mat-movil-form');
   if (!formulario) return;
 
-  const foto = $('mat-movil-foto');
-  const previa = $('mat-movil-previa');
-  const textoFoto = $('mat-movil-foto-texto');
+  const itemsCaja = $('mat-movil-items');
+  const plantilla = $('mat-movil-item-plantilla');
   const mensaje = $('mat-movil-mensaje');
   const lista = $('mat-movil-registros');
-  const buscar = $('mat-movil-buscar');
-  const seleccion = $('mat-movil-material');
-
-  buscar?.addEventListener('input', () => {
-    const texto = buscar.value.trim().toLowerCase();
-    for (const opcion of seleccion.options) {
-      if (!opcion.value) continue;
-      opcion.hidden = Boolean(texto) && !(opcion.dataset.texto || opcion.textContent.toLowerCase()).includes(texto);
-    }
-    if (seleccion.selectedOptions[0]?.hidden) seleccion.value = '';
-  });
-
-  // La cantidad se pide en la unidad del material (kg, paquete de 100, UND…).
-  const unidadNota = $('mat-movil-unidad');
-  const detalleMaterial = $('mat-movil-material-detalle');
-  const cantidad = $('mat-movil-cantidad');
-  const actualizarUnidad = () => {
-    const opcion = seleccion.selectedOptions[0];
-    const unidad = opcion?.dataset.unidad || '';
-    if (unidadNota) unidadNota.textContent = unidad ? 'Unidad: ' + unidad : 'según la unidad del material';
-    if (cantidad) cantidad.placeholder = unidad ? '0 ' + unidad : '0';
-    if (detalleMaterial) {
-      detalleMaterial.textContent = opcion?.value
-        ? opcion.textContent.trim()
-        : 'Elige un material para ver su detalle.';
-    }
-  };
-  seleccion?.addEventListener('change', actualizarUnidad);
-  actualizarUnidad();
+  const agregarBoton = $('mat-movil-agregar');
 
   const avisar = (texto, tipo) => {
     if (!mensaje) return;
@@ -47,26 +18,178 @@
     mensaje.className = 'mat-movil-mensaje' + (tipo ? ' ' + tipo : '');
   };
 
-  foto?.addEventListener('change', () => {
-    const archivo = foto.files && foto.files[0];
-    if (!archivo) {
-      previa.hidden = true;
-      previa.removeAttribute('src');
-      textoFoto.textContent = '📷 Tomar o elegir foto';
-      return;
+  const fecha = (texto) => {
+    if (!texto || texto.length < 10) return texto || '';
+    return texto.slice(8, 10) + '/' + texto.slice(5, 7) + '/' + texto.slice(0, 4);
+  };
+
+  const agregarRegistro = (registro, urlFoto) => {
+    const articulo = document.createElement('article');
+    articulo.className = 'card mat-movil-registro';
+    const caja = document.createElement('div');
+    const titulo = document.createElement('strong');
+    titulo.textContent = registro.descripcion || '';
+    const detalle = document.createElement('span');
+    detalle.textContent = `${registro.cantidad_texto || registro.cantidad} ${registro.unidad || ''} · ${registro.tipo_mtto || ''} · ${fecha(registro.fecha)}`;
+    const sub = document.createElement('small');
+    sub.textContent = [registro.site, registro.ticket].filter(Boolean).join(' · ');
+    caja.append(titulo, detalle, sub);
+    articulo.appendChild(caja);
+    if (urlFoto) {
+      const enlace = document.createElement('a');
+      enlace.href = urlFoto;
+      enlace.target = '_blank';
+      enlace.rel = 'noopener';
+      enlace.textContent = 'Ver foto';
+      articulo.appendChild(enlace);
     }
-    textoFoto.textContent = archivo.name.length > 42 ? archivo.name.slice(0, 39) + '…' : archivo.name;
-    const url = URL.createObjectURL(archivo);
-    previa.src = url;
-    previa.hidden = false;
-    previa.onload = () => URL.revokeObjectURL(url);
+    $('mat-movil-vacio')?.remove();
+    lista.prepend(articulo);
+    while (lista.children.length > 20) lista.lastElementChild.remove();
+  };
+
+  function renumerar() {
+    const nodos = [...itemsCaja.children];
+    nodos.forEach((nodo, i) => {
+      nodo.querySelector('[data-item-titulo]').textContent = 'Material ' + (i + 1);
+      const quitar = nodo.querySelector('[data-item-quitar]');
+      quitar.hidden = nodos.length === 1;
+    });
+  }
+
+  function crearItem() {
+    const nodo = plantilla.content.firstElementChild.cloneNode(true);
+    const buscar = nodo.querySelector('[data-item-buscar]');
+    const seleccion = nodo.querySelector('[data-item-material]');
+    const cantidad = nodo.querySelector('[data-item-cantidad]');
+    const unidad = nodo.querySelector('[data-item-unidad]');
+    const detalle = nodo.querySelector('[data-item-detalle]');
+    const foto = nodo.querySelector('[data-item-foto]');
+    const textoFoto = nodo.querySelector('[data-item-foto-texto]');
+    const previa = nodo.querySelector('[data-item-previa]');
+
+    const actualizar = () => {
+      const opcion = seleccion.selectedOptions[0];
+      const medida = opcion?.dataset.unidad || '';
+      unidad.textContent = medida ? 'Unidad: ' + medida : 'según la unidad del material';
+      cantidad.placeholder = medida ? '0 ' + medida : '0';
+      detalle.textContent = opcion?.value
+        ? opcion.textContent.trim()
+        : 'Elige un material para ver su detalle.';
+    };
+
+    buscar.addEventListener('input', () => {
+      const texto = buscar.value.trim().toLowerCase();
+      for (const opcion of seleccion.options) {
+        if (!opcion.value) continue;
+        opcion.hidden = Boolean(texto) && !(opcion.dataset.texto || opcion.textContent.toLowerCase()).includes(texto);
+      }
+      if (seleccion.selectedOptions[0]?.hidden) seleccion.value = '';
+      actualizar();
+    });
+    seleccion.addEventListener('change', actualizar);
+
+    foto.addEventListener('change', () => {
+      const archivo = foto.files && foto.files[0];
+      if (!archivo) {
+        previa.hidden = true;
+        previa.removeAttribute('src');
+        textoFoto.textContent = '📷 Tomar o elegir foto';
+        return;
+      }
+      textoFoto.textContent = archivo.name.length > 40 ? archivo.name.slice(0, 37) + '…' : archivo.name;
+      const url = URL.createObjectURL(archivo);
+      previa.src = url;
+      previa.hidden = false;
+      previa.onload = () => URL.revokeObjectURL(url);
+    });
+
+    nodo.querySelector('[data-item-quitar]').addEventListener('click', () => {
+      if (itemsCaja.children.length === 1) return;
+      nodo.remove();
+      renumerar();
+    });
+
+    itemsCaja.appendChild(nodo);
+    renumerar();
+    actualizar();
+    return nodo;
+  }
+
+  agregarBoton?.addEventListener('click', () => {
+    const nodo = crearItem();
+    nodo.querySelector('[data-item-buscar]')?.focus();
+    nodo.scrollIntoView({block: 'center', behavior: 'smooth'});
+  });
+  crearItem();
+
+  formulario.addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    if (!formulario.reportValidity()) return;
+    const boton = formulario.querySelector('button[type="submit"]');
+    const original = boton ? boton.innerHTML : '';
+    const nodos = [...itemsCaja.querySelectorAll('[data-mat-item]')];
+    const datos = new FormData();
+    datos.append('csrf', formulario.querySelector('input[name="csrf"]').value);
+    datos.append('fecha', formulario.querySelector('input[name="fecha"]').value);
+    const tipo = formulario.querySelector('input[name="tipo_mtto"]:checked');
+    datos.append('tipo_mtto', tipo ? tipo.value : '');
+    datos.append('site', formulario.querySelector('input[name="site"]').value);
+    datos.append('ticket', formulario.querySelector('input[name="ticket"]').value);
+    const items = [];
+    nodos.forEach((nodo, i) => {
+      items.push({
+        material: nodo.querySelector('[data-item-material]').value,
+        cantidad: nodo.querySelector('[data-item-cantidad]').value,
+      });
+      const archivo = nodo.querySelector('[data-item-foto]').files[0];
+      if (archivo) datos.append('foto_' + i, archivo);
+    });
+    datos.append('items', JSON.stringify(items));
+
+    if (boton) {
+      boton.disabled = true;
+      boton.textContent = 'Guardando…';
+    }
+    avisar('', '');
+    try {
+      const respuesta = await fetch(formulario.action, {
+        method: 'POST',
+        body: datos,
+        headers: { Accept: 'application/json' },
+      });
+      const resultado = await respuesta.json().catch(() => ({}));
+      if (respuesta.status === 401) {
+        avisar(resultado.error || 'Tu sesión venció. Vuelve a ingresar.', 'error');
+        return;
+      }
+      if (!respuesta.ok || !resultado.success) {
+        avisar(resultado.error || 'No se pudieron guardar los materiales.', 'error');
+        return;
+      }
+      (resultado.registros || []).forEach((registro, i) => {
+        agregarRegistro(registro, (resultado.fotos || [])[i]);
+      });
+      avisar('Materiales guardados. Puedes agregar más.', 'ok');
+      itemsCaja.replaceChildren();
+      crearItem();
+      formulario.querySelector('input[name="fecha"]')?.focus({preventScroll: true});
+    } catch (_) {
+      avisar('No hay conexión. Revisa tu señal e intenta de nuevo.', 'error');
+    } finally {
+      if (boton) {
+        boton.disabled = false;
+        boton.innerHTML = original;
+      }
+    }
   });
 
-  // Sugerencias de site (todos los del proyecto) y CM/PM asociado al site.
+  // ── Sitios del proyecto y CM/PM sugerido ──
   const site = $('mat-movil-site');
   const sugerencias = $('mat-sites-movil');
   const ticket = $('mat-movil-ticket');
   const sugerenciasTicket = $('mat-tickets-movil');
+
   const cargarSites = async (texto) => {
     try {
       const url = new URL('/mobile/material/sites', window.location.origin);
@@ -82,6 +205,7 @@
       }
     } catch (_) { /* sin conexión: el campo sigue libre */ }
   };
+
   const cargarTickets = async (sitio, llenar) => {
     if (!ticket || !sugerenciasTicket) return;
     try {
@@ -101,6 +225,7 @@
       }
     } catch (_) { /* sin conexión */ }
   };
+
   if (site && sugerencias) {
     let ultimo = null;
     let temporizador = null;
@@ -128,86 +253,4 @@
       temporizador = setTimeout(() => cargarTickets(site?.value.trim() || '', false), 250);
     });
   }
-
-  const fecha = (texto) => {
-    // 'AAAA-MM-DD' → 'DD/MM/AAAA'
-    if (!texto || texto.length < 10) return texto || '';
-    return texto.slice(8, 10) + '/' + texto.slice(5, 7) + '/' + texto.slice(0, 4);
-  };
-
-  const agregarRegistro = (registro, urlFoto) => {
-    const articulo = document.createElement('article');
-    articulo.className = 'card mat-movil-registro';
-
-    const caja = document.createElement('div');
-    const titulo = document.createElement('strong');
-    titulo.textContent = registro.descripcion || '';
-    const detalle = document.createElement('span');
-    detalle.textContent = `${registro.cantidad_texto || registro.cantidad} ${registro.unidad || ''} · ${registro.tipo_mtto || ''} · ${fecha(registro.fecha)}`;
-    const sub = document.createElement('small');
-    sub.textContent = registro.site || '';
-    caja.append(titulo, detalle, sub);
-    articulo.appendChild(caja);
-
-    if (urlFoto) {
-      const enlace = document.createElement('a');
-      enlace.href = urlFoto;
-      enlace.target = '_blank';
-      enlace.rel = 'noopener';
-      enlace.textContent = 'Ver foto';
-      articulo.appendChild(enlace);
-    }
-
-    $('mat-movil-vacio')?.remove();
-    lista.prepend(articulo);
-    while (lista.children.length > 20) lista.lastElementChild.remove();
-  };
-
-  formulario.addEventListener('submit', async (evento) => {
-    evento.preventDefault();
-    if (!formulario.reportValidity()) return;
-    const boton = formulario.querySelector('button[type="submit"]');
-    const original = boton ? boton.innerHTML : '';
-    if (boton) {
-      boton.disabled = true;
-      boton.textContent = 'Guardando…';
-    }
-    avisar('', '');
-    try {
-      const respuesta = await fetch(formulario.action, {
-        method: 'POST',
-        body: new FormData(formulario),
-        headers: { Accept: 'application/json' },
-      });
-      const datos = await respuesta.json().catch(() => ({}));
-      if (respuesta.status === 401) {
-        avisar(datos.error || 'Tu sesión venció. Vuelve a ingresar.', 'error');
-        return;
-      }
-      if (!respuesta.ok || !datos.success) {
-        avisar(datos.error || 'No se pudo guardar el material.', 'error');
-        return;
-      }
-      agregarRegistro(datos.registro || {}, datos.foto);
-      avisar('Material agregado. Puedes registrar otro.', 'ok');
-      // Se limpia el material y la foto; la fecha, CM/PM y el site se conservan
-      // porque normalmente se liquidan varios materiales del mismo trabajo.
-      formulario.querySelector('select[name="material"]').value = '';
-      formulario.querySelector('input[name="cantidad"]').value = '';
-      if (buscar) buscar.value = '';
-      for (const opcion of seleccion.options) opcion.hidden = false;
-      actualizarUnidad();
-      foto.value = '';
-      previa.hidden = true;
-      previa.removeAttribute('src');
-      textoFoto.textContent = '📷 Tomar o elegir foto';
-    } catch (_) {
-      avisar('No hay conexión. Revisa tu señal e intenta de nuevo.', 'error');
-    } finally {
-      if (boton) {
-        boton.disabled = false;
-        boton.innerHTML = original;
-      }
-    }
-  });
 })();

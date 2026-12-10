@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f7fa"><title>Material · Nucleus Mobile</title><link rel="icon" type="image/svg+xml" href="/static/img/brand-symbol.svg?v=5"><script src="{{ url_for('static', filename='js/form-pruebas-theme.js') }}"></script><link rel="stylesheet" href="{{ url_for('static', filename='css/form-pruebas.css', v=20) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/material-movil.css', v=3) }}"></head>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f7fa"><title>Material · Nucleus Mobile</title><link rel="icon" type="image/svg+xml" href="/static/img/brand-symbol.svg?v=5"><script src="{{ url_for('static', filename='js/form-pruebas-theme.js') }}"></script><link rel="stylesheet" href="{{ url_for('static', filename='css/form-pruebas.css', v=20) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/material-movil.css', v=4) }}"></head>
 <body>
 <header class="top"><a href="{{ url_for('form_pruebas.inicio') }}" class="brand"><img src="{{ url_for('static', filename='img/brand-symbol.svg', v=5) }}" alt="" width="28" height="28">Nucleus<span>Mobile</span></a><span class="badge">Material</span><button class="theme-toggle" id="form-theme-toggle" type="button" aria-label="Cambiar tema" title="Cambiar tema"></button></header>
 <main class="shell">
@@ -33,29 +33,45 @@
       <input id="mat-movil-ticket" name="ticket" list="mat-tickets-movil" maxlength="40" autocomplete="off" placeholder="CM-2026...">
       <datalist id="mat-tickets-movil"></datalist>
 
-      <label for="mat-movil-material">Material</label>
-      <input id="mat-movil-buscar" type="search" placeholder="Filtrar materiales…" autocomplete="off" aria-label="Filtrar materiales">
-      <select id="mat-movil-material" name="material" required>
-        <option value="">Selecciona el material</option>
-        {% for item in catalogo %}
-        <option value="{{ item.codigo }}" data-unidad="{{ item.unidad }}" data-texto="{{ (item.codigo ~ ' ' ~ item.descripcion ~ ' ' ~ item.tipo ~ ' ' ~ item.unidad)|lower }}">{{ item.codigo }} · {{ item.descripcion }} ({{ item.unidad }})</option>
-        {% endfor %}
-      </select>
-      <small id="mat-movil-material-detalle" class="mat-movil-detalle">Elige un material para ver su detalle.</small>
+      <div class="mat-movil-items-cab">
+        <strong>Materiales usados</strong>
+        <button type="button" id="mat-movil-agregar" class="mat-movil-agregar">
+          <span aria-hidden="true">＋</span> Agregar material
+        </button>
+      </div>
+      <div id="mat-movil-items"></div>
 
-      <label for="mat-movil-cantidad">Cantidad</label>
-      <small id="mat-movil-unidad" class="mat-movil-unidad">según la unidad del material</small>
-      <input id="mat-movil-cantidad" name="cantidad" inputmode="decimal" placeholder="0" required>
+      <template id="mat-movil-item-plantilla">
+        <section class="mat-movil-item" data-mat-item>
+          <header class="mat-movil-item-cab">
+            <strong data-item-titulo>Material</strong>
+            <button type="button" class="mat-movil-quitar" data-item-quitar aria-label="Quitar material" title="Quitar material">✕</button>
+          </header>
+          <label>Material</label>
+          <input type="search" data-item-buscar placeholder="Filtrar materiales…" autocomplete="off" aria-label="Filtrar materiales">
+          <select data-item-material required>
+            <option value="">Selecciona el material</option>
+            {% for item in catalogo %}
+            <option value="{{ item.codigo }}" data-unidad="{{ item.unidad }}" data-texto="{{ (item.codigo ~ ' ' ~ item.descripcion ~ ' ' ~ item.tipo ~ ' ' ~ item.unidad)|lower }}">{{ item.codigo }} · {{ item.descripcion }} ({{ item.unidad }})</option>
+            {% endfor %}
+          </select>
+          <small class="mat-movil-detalle" data-item-detalle>Elige un material para ver su detalle.</small>
 
-      <label for="mat-movil-foto">Foto del material <small>del material usado en el site</small></label>
-      <label class="mat-movil-foto" for="mat-movil-foto">
-        <span id="mat-movil-foto-texto">📷 Tomar o elegir foto</span>
-        <input id="mat-movil-foto" name="foto" type="file" accept="image/*" capture="environment" required>
-      </label>
-      <img id="mat-movil-previa" class="mat-movil-previa" alt="Vista previa de la foto" hidden>
+          <label>Cantidad</label>
+          <small class="mat-movil-unidad" data-item-unidad>según la unidad del material</small>
+          <input data-item-cantidad inputmode="decimal" placeholder="0" required>
+
+          <label>Foto del material</label>
+          <label class="mat-movil-foto">
+            <span data-item-foto-texto>📷 Tomar o elegir foto</span>
+            <input type="file" accept="image/*" capture="environment" data-item-foto required>
+          </label>
+          <img class="mat-movil-previa" data-item-previa alt="Vista previa de la foto" hidden>
+        </section>
+      </template>
 
       <div id="mat-movil-mensaje" class="mat-movil-mensaje" role="status" hidden></div>
-      <button class="primary wide" type="submit">Agregar material <span aria-hidden="true">→</span></button>
+      <button class="primary wide" type="submit">Guardar materiales <span aria-hidden="true">→</span></button>
     </form>
 
     <section class="mat-movil-lista" aria-labelledby="mat-movil-lista-titulo">
@@ -79,7 +95,8 @@
 </main>
 <input id="csrf" type="hidden" value="{{ csrf }}">
 <script src="{{ url_for('static', filename='js/ubicacion-movil.js', v=3) }}" defer></script>
-<script src="{{ url_for('static', filename='js/material-movil.js', v=3) }}" defer></script>
+<script src="{{ url_for('static', filename='js/material-movil.js', v=4) }}" defer></script>
 </body></html>
+
 
 

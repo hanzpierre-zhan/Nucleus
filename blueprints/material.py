@@ -1,6 +1,7 @@
 """Módulo Material: catálogo MP, bandeja de liquidaciones, liquidados, requerimientos e ingresos."""
 import csv
 import io
+import json
 import secrets
 
 from flask import (Blueprint, Response, abort, current_app, jsonify, redirect,
@@ -430,14 +431,31 @@ def guardar_movil():
     if not tecnico:
         return jsonify(error='Tu sesión venció. Vuelve a ingresar.'), 401
     comprobar_csrf()
+    crudo = request.form.get('items')
     try:
-        fila = mat.registrar('LIQUIDACION', tecnico, request.form.to_dict(),
-                             request.files.get('foto'), creado_por=tecnico['nombre'])
-    except ValueError as exc:
-        db.session.rollback()
-        return jsonify(error=str(exc)), 400
-    return jsonify(success=True, registro=mat.a_dict(fila),
-                   foto=url_for('material.foto_movil', rid=fila.id))
+        items = json.loads(crudo) if crudo else []
+    except (TypeError, ValueError):
+        items = []
+    if not isinstance(items, list) or not items:
+        # Compatibilidad con el envío de un solo material.
+        items = [{'material': request.form.get('material'), 'cantidad': request.form.get('cantidad')}]
+    if len(items) > 30:
+        return jsonify(error='Puedes agregar hasta 30 materiales por envío.'), 400
+    comunes = request.form.to_dict()
+    registros = []
+    for n, item in enumerate(items):
+        if not isinstance(item, dict):
+            return jsonify(error='Revisa los materiales enviados.'), 400
+        datos = {**comunes, 'material': item.get('material'), 'cantidad': item.get('cantidad')}
+        archivo = request.files.get('foto_%d' % n) or (request.files.get('foto') if len(items) == 1 else None)
+        try:
+            fila = mat.registrar('LIQUIDACION', tecnico, datos, archivo, creado_por=tecnico['nombre'])
+        except ValueError as exc:
+            db.session.rollback()
+            return jsonify(error=str(exc), registros=registros), 400
+        registros.append(mat.a_dict(fila))
+    return jsonify(success=True, registros=registros,
+                   fotos=[url_for('material.foto_movil', rid=r['id']) for r in registros])
 
 
 @bp.get('/mobile/material/sites')
