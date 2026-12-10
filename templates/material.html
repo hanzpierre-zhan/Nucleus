@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Material · Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=12) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=13) }}">
 <section class="mat-page" aria-label="Material" data-pestana="{{ pestana }}">
   {% if aviso %}<p class="mat-aviso ok" role="status">{{ aviso }}</p>{% endif %}
   {% if error %}<p class="mat-aviso error" role="alert">{{ error }}</p>{% endif %}
@@ -139,6 +139,75 @@
     <p class="mat-conteo" data-mat-conteo aria-live="polite">{{ movimientos|length }} registro(s)</p>
   </div>
 
+<section class="mat-vista-tecnico" id="mat-vista-tecnico" hidden aria-labelledby="mat-vista-titulo">
+  <header class="mat-vista-cabecera">
+    <div>
+      <h2 id="mat-vista-titulo">Así lo ve el técnico en Nucleus Mobile</h2>
+      <p>El técnico registra la liquidación desde su celular.</p>
+    </div>
+    <button type="button" class="mat-vista-cerrar" data-mat-preview-cerrar>
+      <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Volver a la tabla
+    </button>
+  </header>
+  <div class="mat-vista-cuerpo">
+    <div class="mat-phone">
+      <div class="mat-phone-pantalla">
+        <div class="mat-phone-vista" data-mat-pantalla="inicio">
+          <div class="mat-phone-barra">
+            <span class="mat-phone-marca"><img src="{{ url_for('static', filename='img/brand-symbol.svg', v=5) }}" alt="" width="22" height="22">Nucleus<span>Mobile</span></span>
+            <span class="mat-phone-avatar">TP</span>
+          </div>
+          <p class="mat-phone-eyebrow">FLM - ENTEL</p>
+          <h3 class="mat-phone-titulo">Hola, Técnico.</h3>
+          <div class="mat-phone-balance">
+            <span>TOTAL POR RENDIR</span>
+            <strong>S/ 0.00</strong>
+            <small>Estás al día: no tienes depósitos por rendir.</small>
+          </div>
+          <div class="mat-phone-acciones">
+            <div class="mat-phone-accion"><span class="mat-phone-accion-icono">💵</span><span class="mat-phone-accion-texto"><strong>Caja Chica</strong><small>Solicita dinero y rinde tus depósitos</small></span><span class="mat-phone-accion-flecha">↗</span></div>
+            <div class="mat-phone-accion"><span class="mat-phone-accion-icono">⛽</span><span class="mat-phone-accion-texto"><strong>Abastecimiento</strong><small>Solicita combustible y revisa tu QR</small></span><span class="mat-phone-accion-flecha">↗</span></div>
+            <div class="mat-phone-accion"><span class="mat-phone-accion-icono">👥</span><span class="mat-phone-accion-texto"><strong>Asistencia</strong><small>Marca tu ingreso con tu junior</small></span><span class="mat-phone-accion-flecha">↗</span></div>
+            <button type="button" class="mat-phone-accion mat-phone-accion-material" data-mat-ir-material>
+              <span class="mat-phone-accion-icono">📦</span><span class="mat-phone-accion-texto"><strong>Material</strong><small>Liquida los materiales usados en tu site</small></span><span class="mat-phone-accion-flecha">↗</span>
+            </button>
+          </div>
+        </div>
+        <div class="mat-phone-vista" data-mat-pantalla="material" hidden>
+          <button type="button" class="mat-phone-volver" data-mat-ir-inicio>← Volver</button>
+          <div class="mat-phone-barra">
+            <span class="mat-phone-marca"><img src="{{ url_for('static', filename='img/brand-symbol.svg', v=5) }}" alt="" width="22" height="22">Nucleus<span>Mobile</span></span>
+            <span class="mat-phone-badge">Material</span>
+          </div>
+          <p class="mat-phone-eyebrow">04 / MATERIAL</p>
+          <h3 class="mat-phone-titulo">Liquida tus materiales.</h3>
+          <p class="mat-phone-hint">Registra cada material que usaste en el site.</p>
+          <div class="mat-phone-card">
+            <strong>Técnico de ejemplo</strong>
+            <span>45212345 · ENTEL</span>
+          </div>
+          <label class="mat-phone-label">Fecha de liquidación</label>
+          <div class="mat-phone-campo">{{ hoy }}</div>
+          <fieldset class="mat-phone-opciones">
+            <legend>¿El trabajo es CM o PM?</legend>
+            <label><input type="radio" checked disabled> CM</label>
+            <label><input type="radio" disabled> PM</label>
+          </fieldset>
+          <label class="mat-phone-label">Site</label>
+          <div class="mat-phone-campo mat-phone-placeholder">Escribe el nombre del site</div>
+          <label class="mat-phone-label">Material</label>
+          <div class="mat-phone-campo mat-phone-placeholder">Selecciona el material</div>
+          <label class="mat-phone-label">Cantidad</label>
+          <div class="mat-phone-campo mat-phone-placeholder">0</div>
+          <label class="mat-phone-label">Foto del material</label>
+          <div class="mat-phone-foto">📷 Tomar o elegir foto</div>
+          <div class="mat-phone-boton">Agregar material →</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
   <datalist id="mat-sites"></datalist>
   <datalist id="mat-tecnicos">
     {% for nombre in sugerencias_tecnicos %}<option value="{{ nombre }}"></option>{% endfor %}
@@ -230,74 +299,7 @@
   </form>
 </dialog>
 
-<section class="mat-vista-tecnico" id="mat-vista-tecnico" hidden aria-labelledby="mat-vista-titulo">
-  <header class="mat-vista-cabecera">
-    <div>
-      <h2 id="mat-vista-titulo">Así lo ve el técnico en Nucleus Mobile</h2>
-      <p>El técnico registra la liquidación desde su celular.</p>
-    </div>
-    <button type="button" class="mat-vista-cerrar" data-mat-preview-cerrar>
-      <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Volver a la tabla
-    </button>
-  </header>
-  <div class="mat-vista-cuerpo">
-    <div class="mat-phone">
-      <div class="mat-phone-pantalla">
-        <div class="mat-phone-vista" data-mat-pantalla="inicio">
-          <div class="mat-phone-barra">
-            <span class="mat-phone-marca"><img src="{{ url_for('static', filename='img/brand-symbol.svg', v=5) }}" alt="" width="22" height="22">Nucleus<span>Mobile</span></span>
-            <span class="mat-phone-avatar">TP</span>
-          </div>
-          <p class="mat-phone-eyebrow">FLM - ENTEL</p>
-          <h3 class="mat-phone-titulo">Hola, Técnico.</h3>
-          <div class="mat-phone-balance">
-            <span>TOTAL POR RENDIR</span>
-            <strong>S/ 0.00</strong>
-            <small>Estás al día: no tienes depósitos por rendir.</small>
-          </div>
-          <div class="mat-phone-acciones">
-            <div class="mat-phone-accion"><span class="mat-phone-accion-icono">💵</span><span class="mat-phone-accion-texto"><strong>Caja Chica</strong><small>Solicita dinero y rinde tus depósitos</small></span><span class="mat-phone-accion-flecha">↗</span></div>
-            <div class="mat-phone-accion"><span class="mat-phone-accion-icono">⛽</span><span class="mat-phone-accion-texto"><strong>Abastecimiento</strong><small>Solicita combustible y revisa tu QR</small></span><span class="mat-phone-accion-flecha">↗</span></div>
-            <div class="mat-phone-accion"><span class="mat-phone-accion-icono">👥</span><span class="mat-phone-accion-texto"><strong>Asistencia</strong><small>Marca tu ingreso con tu junior</small></span><span class="mat-phone-accion-flecha">↗</span></div>
-            <button type="button" class="mat-phone-accion mat-phone-accion-material" data-mat-ir-material>
-              <span class="mat-phone-accion-icono">📦</span><span class="mat-phone-accion-texto"><strong>Material</strong><small>Liquida los materiales usados en tu site</small></span><span class="mat-phone-accion-flecha">↗</span>
-            </button>
-          </div>
-        </div>
-        <div class="mat-phone-vista" data-mat-pantalla="material" hidden>
-          <button type="button" class="mat-phone-volver" data-mat-ir-inicio>← Volver</button>
-          <div class="mat-phone-barra">
-            <span class="mat-phone-marca"><img src="{{ url_for('static', filename='img/brand-symbol.svg', v=5) }}" alt="" width="22" height="22">Nucleus<span>Mobile</span></span>
-            <span class="mat-phone-badge">Material</span>
-          </div>
-          <p class="mat-phone-eyebrow">04 / MATERIAL</p>
-          <h3 class="mat-phone-titulo">Liquida tus materiales.</h3>
-          <p class="mat-phone-hint">Registra cada material que usaste en el site.</p>
-          <div class="mat-phone-card">
-            <strong>Técnico de ejemplo</strong>
-            <span>45212345 · ENTEL</span>
-          </div>
-          <label class="mat-phone-label">Fecha de liquidación</label>
-          <div class="mat-phone-campo">{{ hoy }}</div>
-          <fieldset class="mat-phone-opciones">
-            <legend>¿El trabajo es CM o PM?</legend>
-            <label><input type="radio" checked disabled> CM</label>
-            <label><input type="radio" disabled> PM</label>
-          </fieldset>
-          <label class="mat-phone-label">Site</label>
-          <div class="mat-phone-campo mat-phone-placeholder">Escribe el nombre del site</div>
-          <label class="mat-phone-label">Material</label>
-          <div class="mat-phone-campo mat-phone-placeholder">Selecciona el material</div>
-          <label class="mat-phone-label">Cantidad</label>
-          <div class="mat-phone-campo mat-phone-placeholder">0</div>
-          <label class="mat-phone-label">Foto del material</label>
-          <div class="mat-phone-foto">📷 Tomar o elegir foto</div>
-          <div class="mat-phone-boton">Agregar material →</div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
+
 
 <dialog id="mat-declarar-dialogo" class="mat-dialogo" aria-labelledby="mat-declarar-titulo">
   <form method="post" action="{{ url_for('material.guardar') }}">
@@ -348,6 +350,7 @@
 
 <script src="{{ url_for('static', filename='js/material.js', v=8) }}" defer></script>
 {% endblock %}
+
 
 
 

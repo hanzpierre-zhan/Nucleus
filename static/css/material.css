@@ -465,3 +465,5 @@
   display: inline-flex; align-items: center; gap: 5px; margin: 0 0 8px; padding: 6px 0;
   border: 0; background: transparent; color: #173e76; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
 }
+
+.mat-vista-tecnico[hidden] { display: none !important; }
