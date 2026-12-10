@@ -395,11 +395,12 @@
   border: 1px solid var(--ios-hairline);
   background: var(--ios-card-bg, #fff);
   color: var(--ios-label);
-  display: flex;
   flex-direction: column;
   gap: 10px;
   overflow: hidden;
 }
+.mat-preview-dialogo:not([open]) { display: none; }
+.mat-preview-dialogo[open] { display: flex; }
 .mat-preview-dialogo::backdrop { background: rgba(2, 6, 23, .55); }
 .mat-preview-cabecera { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .mat-preview-cabecera h2 { margin: 0; font-size: 14px; }
