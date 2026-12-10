@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Material · Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=9) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=10) }}">
 <section class="mat-page" aria-label="Material" data-pestana="{{ pestana }}">
   {% if aviso %}<p class="mat-aviso ok" role="status">{{ aviso }}</p>{% endif %}
   {% if error %}<p class="mat-aviso error" role="alert">{{ error }}</p>{% endif %}
@@ -46,10 +46,16 @@
           </div>
         </details>
         {% if puede_gestionar %}
+        {% if pestana in ('bandeja', 'liquidado') %}
+        <button type="button" class="mat-btn-primario" data-mat-preview>
+          <i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i> Vista del técnico
+        </button>
+        {% else %}
         <button type="button" class="mat-btn-primario" data-mat-nuevo>
           <i class="fa-solid fa-plus" aria-hidden="true"></i>
-          {% if pestana == 'requerimiento' %}Nuevo requerimiento{% elif pestana == 'ingreso' %}Nuevo ingreso{% else %}Nueva liquidación{% endif %}
+          {% if pestana == 'requerimiento' %}Nuevo requerimiento{% else %}Nuevo ingreso{% endif %}
         </button>
+        {% endif %}
         {% endif %}
       </div>
     </div>
@@ -224,6 +230,45 @@
   </form>
 </dialog>
 
+<dialog id="mat-movil-preview" class="mat-preview-dialogo" aria-labelledby="mat-preview-titulo">
+  <header>
+    <h2 id="mat-preview-titulo">Así lo ve el técnico en Nucleus Mobile</h2>
+    <button type="button" class="mat-preview-cerrar" data-mat-preview-cerrar aria-label="Cerrar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+  </header>
+  <div class="mat-phone">
+    <div class="mat-phone-pantalla">
+      <div class="mat-phone-barra">
+        <span class="mat-phone-marca"><img src="{{ url_for('static', filename='img/brand-symbol.svg', v=5) }}" alt="" width="22" height="22">Nucleus<span>Mobile</span></span>
+        <span class="mat-phone-badge">Material</span>
+      </div>
+      <p class="mat-phone-eyebrow">04 / MATERIAL</p>
+      <h3 class="mat-phone-titulo">Liquida tus materiales.</h3>
+      <p class="mat-phone-hint">Registra cada material que usaste en el site.</p>
+      <div class="mat-phone-card">
+        <strong>Técnico de ejemplo</strong>
+        <span>45212345 · ENTEL</span>
+      </div>
+      <label class="mat-phone-label">Fecha de liquidación</label>
+      <div class="mat-phone-campo">{{ hoy }}</div>
+      <fieldset class="mat-phone-opciones">
+        <legend>¿El trabajo es CM o PM?</legend>
+        <label><input type="radio" checked disabled> CM</label>
+        <label><input type="radio" disabled> PM</label>
+      </fieldset>
+      <label class="mat-phone-label">Site</label>
+      <div class="mat-phone-campo mat-phone-placeholder">Escribe el nombre del site</div>
+      <label class="mat-phone-label">Material</label>
+      <div class="mat-phone-campo mat-phone-placeholder">Selecciona el material</div>
+      <label class="mat-phone-label">Cantidad</label>
+      <div class="mat-phone-campo mat-phone-placeholder">0</div>
+      <label class="mat-phone-label">Foto del material</label>
+      <div class="mat-phone-foto">📷 Tomar o elegir foto</div>
+      <div class="mat-phone-boton">Agregar material →</div>
+    </div>
+  </div>
+  <p class="mat-preview-nota">Vista de referencia. El técnico registra desde su celular; aquí solo se muestra cómo queda.</p>
+</dialog>
+
 <dialog id="mat-declarar-dialogo" class="mat-dialogo" aria-labelledby="mat-declarar-titulo">
   <form method="post" action="{{ url_for('material.guardar') }}">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -271,8 +316,9 @@
 </dialog>
 {% endif %}
 
-<script src="{{ url_for('static', filename='js/material.js', v=5) }}" defer></script>
+<script src="{{ url_for('static', filename='js/material.js', v=6) }}" defer></script>
 {% endblock %}
+
 
 
 

@@ -6,7 +6,7 @@
   };
 
   document.querySelectorAll('dialog').forEach((dialogo) => {
-    dialogo.querySelectorAll('[data-mat-cerrar]').forEach((boton) =>
+    dialogo.querySelectorAll('[data-mat-cerrar], [data-mat-preview-cerrar]').forEach((boton) =>
       boton.addEventListener('click', () => dialogo.close()));
     dialogo.addEventListener('click', (evento) => {
       if (evento.target === dialogo) dialogo.close();
@@ -17,6 +17,8 @@
     boton.addEventListener('click', () => abrirDialogo(document.getElementById('mat-declarar-dialogo'))));
   document.querySelectorAll('[data-mat-nuevo]').forEach((boton) =>
     boton.addEventListener('click', () => abrirDialogo(document.getElementById('mat-movimiento-dialogo'))));
+  document.querySelectorAll('[data-mat-preview]').forEach((boton) =>
+    boton.addEventListener('click', () => abrirDialogo(document.getElementById('mat-movil-preview'))));
 
   // ── Tabla: filtros por columna y ordenamiento ──
   let refrescarSeleccion = () => {};
