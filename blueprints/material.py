@@ -340,14 +340,24 @@ def api_tickets():
 
 # ── Vista previa de Nucleus Mobile (solo para revisar cambios) ─────────────
 
+PANTALLAS_MOVIL = (
+    ('inicio', 'Inicio', 'fa-house'),
+    ('material', 'Material', 'fa-boxes-stacked'),
+    ('caja', 'Caja Chica', 'fa-cash-register'),
+    ('asistencia', 'Asistencia', 'fa-user-check'),
+    ('abastecimiento', 'Abastecimiento', 'fa-gas-pump'),
+    ('acceso', 'Acceso', 'fa-right-to-bracket'),
+)
+
+
 @bp.get('/mobile-preview/')
 @login_required
 def vista_movil():
     _acceso()
     pantalla = request.args.get('pantalla') or 'inicio'
-    if pantalla not in ('inicio', 'material', 'caja'):
+    if pantalla not in {clave for clave, _, _ in PANTALLAS_MOVIL}:
         pantalla = 'inicio'
-    return render_template('mobile_preview.html', pantalla=pantalla)
+    return render_template('mobile_preview.html', pantalla=pantalla, pantallas=PANTALLAS_MOVIL)
 
 
 @bp.get('/mobile-preview/pantalla/<nombre>')
@@ -363,6 +373,17 @@ def vista_movil_pantalla(nombre):
         )
     if nombre == 'caja':
         return render_template('caja_chica_inicio_tecnico.html', prueba=True)
+    if nombre == 'asistencia':
+        return render_template('asistencia_movil.html', prueba=True, continuar_solicitud=False, rechazo=None)
+    if nombre == 'abastecimiento':
+        return render_template('abastecimiento_mobile.html', prueba=True,
+                               ruta='abastecimiento.prueba_tecnico',
+                               persona={'nombre': 'Técnico', 'proyecto': 'ENTEL'},
+                               csrf='preview', pedidos=[], detalle=None, saldo=None, qr=None)
+    if nombre == 'acceso':
+        return render_template('form_pruebas.html', autenticado=False, debe_cambiar=False, avisos_movil=[],
+                               qr_abastecimiento=False, mostrar_abastecimiento=False,
+                               catalogo_gastos=[], bancos=[])
     return render_template(
         'abastecimiento_prueba_inicio.html',
         persona={'nombre': 'Técnico'}, proyecto='ENTEL',

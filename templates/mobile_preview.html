@@ -14,10 +14,7 @@
   </header>
 
   <nav class="mob-preview-tabs" role="tablist" aria-label="Pantallas de Nucleus Mobile">
-    {% for clave, nombre, icono in [
-        ('inicio', 'Inicio', 'fa-house'),
-        ('material', 'Material', 'fa-boxes-stacked'),
-        ('caja', 'Caja Chica', 'fa-cash-register')] %}
+    {% for clave, nombre, icono in pantallas %}
     <a href="{{ url_for('material.vista_movil', pantalla=clave) }}" role="tab"
        class="{{ 'activo' if pantalla == clave }}" {% if pantalla == clave %}aria-current="page"{% endif %}>
       <i class="fa-solid {{ icono }}" aria-hidden="true"></i> {{ nombre }}
