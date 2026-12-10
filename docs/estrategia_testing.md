@@ -163,12 +163,11 @@ Los valores "esperado" de las tablas son **medidos** con `scratch/valores_espera
 | normal | `'postgres://u:p@h/db'` | `'postgresql+psycopg2://u:p@h/db?sslmode=require'` |
 | normal | `'postgresql://h/db?channel_binding=require'` | `'postgresql+psycopg2://h/db?sslmode=require'` |
 | normal | `'postgresql://h/db?sslmode=require&channel_binding=require'` | `'postgresql+psycopg2://h/db?sslmode=require'` |
-| **límite → BUG** | `'postgresql://h/db?channel_binding=require&sslmode=require'` | devuelve `'postgresql+psycopg2://h/db&sslmode=require'` → **URL malformada** (se elimina el `?`) |
+| regresión | `'postgresql://h/db?channel_binding=require&sslmode=require'` | `'postgresql+psycopg2://h/db?sslmode=require'` |
 | inválido | `None` | `None` |
 
-> **Este es el ejemplo que justifica la capa 1.** Un test de una línea detecta que,
-> si el `channel_binding` va primero, la cadena de conexión queda rota. *(No se
-> corrige aquí: cambiaría el resultado.)*
+> La prueba de regresión verifica que eliminar `channel_binding` conserva el
+> separador de consulta y las demás opciones, sin duplicar `sslmode`.
 
 ### 3.6 `perezoso.py` → proxy de importación diferida
 
@@ -378,13 +377,12 @@ Objetivos realistas por capa (no un 100 % global engañoso):
 
 ## 9. Hallazgos que la estrategia habría detectado
 
-Documentados como evidencia del valor de cada capa. **No se han corregido**
-(corregirlos cambiaría el resultado observable).
+Documentados como evidencia del valor de cada capa.
 
 | Hallazgo | Capa que lo detecta | Efecto |
 |---|---|---|
-| `_normalizar_db_url` genera URL malformada si `channel_binding` va antes de `sslmode` | Unitarios (§3.5) | Conexión rota en arranque |
-| `/api/master/template/<tipo>` → **500** (`xlsxwriter` no instalado) | Barrido de rutas (§4.12) | Función caída |
+| `_normalizar_db_url` genera URL malformada si `channel_binding` va antes de `sslmode` | Unitarios (§3.5) | Corregido: se conserva la consulta de la URL |
+| La plantilla de Maestro dependía de `xlsxwriter` sin estar declarado | Barrido de rutas (§4.12) | Corregido: se genera con `openpyxl` |
 | `/api/catalogos/autocompletar` escanea 5 583 filas y **siempre** devuelve `sites: []` (la clave del catálogo es `Nombre`, ausente de la lista aceptada) | Tests de intención (§4) | Función inútil + coste |
 | `fecha('2026/08/14') → None` | Unitarios (§3.4) | Pérdida silenciosa de fecha |
 | `primer_texto(0, 5) → '5'` (el `0` se trata como vacío) | Unitarios (§3.2) | Semántica no documentada |

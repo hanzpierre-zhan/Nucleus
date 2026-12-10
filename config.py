@@ -3,7 +3,7 @@
 entorno. DATABASE_URL se resuelve en tiempo de create_app() para permitir
 override en tests y despliegues."""
 import os
-import re
+from urllib.parse import unquote_plus
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 
@@ -26,12 +26,13 @@ def _normalizar_db_url(url):
         u = 'postgresql+psycopg2://' + u[len('postgres://'):]
     elif u.startswith('postgresql://'):
         u = 'postgresql+psycopg2://' + u[len('postgresql://'):]
-    # Eliminar parámetro channel_binding (no soportado por psycopg2)
-    u = re.sub(r'[?&]channel_binding=[^&]*', '', u)
-    if 'sslmode=' not in u:
-        sep = '&' if '?' in u else '?'
-        u = f'{u}{sep}sslmode=require'
-    return u
+    base, _, consulta = u.partition('?')
+    opciones = [opcion for opcion in consulta.split('&')
+                if opcion and unquote_plus(opcion.partition('=')[0]) != 'channel_binding']
+    if not any(unquote_plus(opcion.partition('=')[0]) == 'sslmode' for opcion in opciones):
+        opciones.append('sslmode=require')
+    return base + '?' + '&'.join(opciones)
+
 
 
 class Config:
@@ -41,6 +42,9 @@ class Config:
     ABASTECIMIENTO_MOBILE_ENABLED = os.environ.get('ABASTECIMIENTO_MOBILE_ENABLED', '0') == '1'
     ABASTECIMIENTO_GENERADORES_EXCEL = os.environ.get('ABASTECIMIENTO_GENERADORES_EXCEL', '')
     ABASTECIMIENTO_GENERADORES_ONEDRIVE_PATH = os.environ.get('ABASTECIMIENTO_GENERADORES_ONEDRIVE_PATH', '')
+    FLM_EXCEL_DIR = os.environ.get('FLM_EXCEL_DIR', '')
+    FLM_EXCEL_ONEDRIVE_DIR = os.environ.get('FLM_EXCEL_ONEDRIVE_DIR', '')
+    FLM_EXCEL_ONEDRIVE_LINK = os.environ.get('FLM_EXCEL_ONEDRIVE_LINK', '')
     FORM_PRUEBAS_DIR = os.environ.get('FORM_PRUEBAS_DIR', '')
     DEBUG = False
     # Piloto independiente; requiere asignaciones expresas antes de habilitarlo.

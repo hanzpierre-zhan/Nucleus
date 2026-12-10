@@ -29,15 +29,10 @@ def test_normaliza_url(url, esperado):
     assert _normalizar_db_url(url) == esperado
 
 
-def test_channel_binding_antes_de_sslmode_comportamiento_actual():
-    """BUG conocido (`docs/estrategia_testing.md` §3.5).
-
-    Si `channel_binding` va ANTES de `sslmode`, al eliminarlo desaparece también
-    el `?` y la cadena queda malformada (`/db&sslmode=require`). Se fija el
-    comportamiento ACTUAL a propósito: corregirlo cambiaría el resultado
-    observable, y aquí no se cambia nada. Si algún día se corrige, este test
-    debe actualizarse de forma deliberada.
-    """
-    assert _normalizar_db_url(
-        'postgresql://h/db?channel_binding=require&sslmode=require'
-    ) == 'postgresql+psycopg2://h/db&sslmode=require'
+@pytest.mark.parametrize('consulta, esperado', [
+    ('channel_binding=require&sslmode=require', 'sslmode=require'),
+    ('channel_binding=require&application_name=Nucleus%20Web', 'application_name=Nucleus%20Web&sslmode=require'),
+    ('application_name=sslmode%3Ddisable', 'application_name=sslmode%3Ddisable&sslmode=require'),
+])
+def test_channel_binding_no_rompe_la_conexion_con_neon(consulta, esperado):
+    assert _normalizar_db_url('postgresql://h/db?' + consulta) == 'postgresql+psycopg2://h/db?' + esperado

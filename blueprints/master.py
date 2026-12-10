@@ -521,19 +521,24 @@ def api_dashboard_filters():
 @bp.route('/api/master/template/<tipo>')
 @login_required
 def api_master_template(tipo):
-    output = io.BytesIO()
+    from openpyxl import Workbook
+
     if tipo == 'filtros':
-        df = pd.DataFrame(columns=['columna', 'valor'])
-        filename = "Plantilla_Filtros.xlsx"
+        columnas = ('columna', 'valor')
+        filename = 'Plantilla_Filtros.xlsx'
     elif tipo == 'tablas':
-        df = pd.DataFrame(columns=['columna_criterio', 'valor_criterio', 'nueva_columna', 'nuevo_valor'])
-        filename = "Plantilla_Cruces.xlsx"
+        columnas = ('columna_criterio', 'valor_criterio', 'nueva_columna', 'nuevo_valor')
+        filename = 'Plantilla_Cruces.xlsx'
     else:
-        return "Tipo no válido", 400
-    
-    with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
-        df.to_excel(writer, index=False, sheet_name='Plantilla')
-    
+        return 'Tipo no válido', 400
+
+    output = io.BytesIO()
+    libro = Workbook()
+    hoja = libro.active
+    hoja.title = 'Plantilla'
+    hoja.append(columnas)
+    libro.save(output)
+    libro.close()
     output.seek(0)
     from flask import send_file
     return send_file(output, download_name=filename, as_attachment=True)
