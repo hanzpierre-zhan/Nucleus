@@ -24,11 +24,18 @@
 
   // La cantidad se pide en la unidad del material (kg, paquete de 100, UND…).
   const unidadNota = $('mat-movil-unidad');
+  const detalleMaterial = $('mat-movil-material-detalle');
   const cantidad = $('mat-movil-cantidad');
   const actualizarUnidad = () => {
-    const unidad = seleccion.selectedOptions[0]?.dataset.unidad || '';
+    const opcion = seleccion.selectedOptions[0];
+    const unidad = opcion?.dataset.unidad || '';
     if (unidadNota) unidadNota.textContent = unidad ? 'Unidad: ' + unidad : 'según la unidad del material';
     if (cantidad) cantidad.placeholder = unidad ? '0 ' + unidad : '0';
+    if (detalleMaterial) {
+      detalleMaterial.textContent = opcion?.value
+        ? opcion.textContent.trim()
+        : 'Elige un material para ver su detalle.';
+    }
   };
   seleccion?.addEventListener('change', actualizarUnidad);
   actualizarUnidad();

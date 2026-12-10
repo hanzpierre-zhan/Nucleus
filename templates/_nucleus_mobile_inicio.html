@@ -24,7 +24,9 @@
   {% if vista_prueba or g.perfil_mobile_requiere_asistencia %}
   {{ tarjeta('Asistencia', 'Marca tu ingreso con tu junior', '👥', url_for('abastecimiento.prueba_tecnico', seccion='asistencia') if vista_prueba else url_for('asistencia_movil.pantalla'), 'asistencia-action', 'asis-home-estado') }}
   {% endif %}
-  {% if not vista_prueba and autenticado and not debe_cambiar %}
+  {% if vista_prueba %}
+  {{ tarjeta('Material', 'Liquida los materiales usados en tu site', '📦', url_for('material.vista_movil_pantalla', nombre='material')) }}
+  {% elif autenticado and not debe_cambiar %}
   {{ tarjeta('Material', 'Liquida los materiales usados en tu site', '📦', url_for('material.pantalla_movil')) }}
   {% endif %}
 </div>
