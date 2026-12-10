@@ -116,3 +116,5 @@ body.dark-mode .lqc-tabla td:first-child { background: #0f172a; }
 .lqc-detalle-btn.lqc-alerta, .lqc-detalle-btn.lqc-borrador { border: 1px solid currentColor; }
 .lqc-borrador { background: #e0e7ff !important; color: #3730a3 !important; }
 .lqc-editor:is(.lqc-ok, .lqc-pendiente, .lqc-alerta, .lqc-borrador) { font-weight: 700; border-color: currentColor; }
+
+.lqc-tabla .lqc-seleccion input { width: 16px; height: 16px; accent-color: #173e76; cursor: pointer; }

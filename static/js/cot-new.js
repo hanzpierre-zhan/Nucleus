@@ -26,6 +26,17 @@
   const botonEliminar = $('cc-eliminar');
   let eliminando = false;
   const dialogo = $('cc-solicitud-dialogo');
+  let guardarAlCerrar = null;
+  function cerrarDetalle(evento) {
+    if (!guardarAlCerrar) return;
+    evento.preventDefault();
+    guardarAlCerrar();
+  }
+  dialogo.querySelector('form[method="dialog"]').addEventListener('submit', cerrarDetalle);
+  dialogo.addEventListener('cancel', cerrarDetalle);
+  dialogo.addEventListener('close', () => {
+    if (!dialogo.open) guardarAlCerrar = null;
+  });
   const NOMBRE_TAB = Object.fromEntries([...document.querySelectorAll('.cn-tab')].map(b => [b.dataset.tab, b.textContent.trim().replace(/\s+\d+\s+S\/.*$/s, '').trim()]));
   const COLOR_ESTADO = {registro: 'cn-e-registro', cliente: 'cn-e-cliente', cajachica: 'cn-e-atendido', proveedor: 'cn-e-proveedor', sustentar: 'cn-e-sustentar', atendido: 'cn-e-atendido', cancelado: 'cn-e-cancelado'};
   const CLIENTES = {CLARO: 'Claro', ENTEL: 'Entel', INTEGRATEL: 'Integratel', PEXT: 'PEXT'};
@@ -37,6 +48,7 @@
   const etapasCotizacion = ['registro', 'cliente'];
   const botonPendientes = $('cn-solo-pendientes');
   let soloPendientes = false;
+  let verCargados = false;
   let cotizaciones = [], tab = TAB_COTIZACIONES, cliente = '', orden = null, filtros = {}, busquedas = {};
   try { tab = localStorage.getItem('cn-tab') || tab; } catch (_) {}
   if (!Object.hasOwn(NOMBRE_TAB, tab)) tab = TAB_COTIZACIONES;
@@ -305,7 +317,12 @@
   const delCliente = () => cotizaciones.filter(c => !cliente || c.familia === cliente);
   function base(excepto) {
     const texto = plano($('cc-buscar').value.trim());
-    const filas = delCliente().filter(c => enPestana(c, tab) && (!soloPendientes || c.pestanas.includes('pendientes'))
+    // En Proveedor: los casos con documentos ya cargados salen de la pestaña; con la
+    // opción de la tuerca se vuelven a mostrar para consultarlos.
+    const cargadoProveedor = c => tab === 'proveedor' && verCargados && usaDocumentos(c)
+      && !!c.documentos_ok && !c.pestanas.includes('cancelado');
+    const filas = delCliente().filter(c => (enPestana(c, tab) || cargadoProveedor(c))
+      && (!soloPendientes || c.pestanas.includes('pendientes'))
       && (!texto || plano([c['N° COTIZACION'], c.key, c['NOMBRE SITE'], c['NUMERO WO'], c.MOTIVO, c.SUPERVISOR].join(' ')).includes(texto))
       && Object.entries(filtros).every(([id, vals]) => id === excepto || !columnaVisible(id) || vals.includes(COLUMNAS[id].texto(c)))
       && Object.entries(busquedas).every(([id, t]) => !columnaVisible(id) || plano(COLUMNAS[id].texto(c)).includes(plano(t.trim()))));
@@ -990,6 +1007,7 @@
     return j;
   }
   function ventana(titulo, izquierda, derecha, botones) {
+    guardarAlCerrar = null;
     $('cc-solicitud-titulo').textContent = titulo;
     const acciones = $('cn-dialogo-acciones');
     acciones.querySelectorAll('.cn-redondo').forEach(b => b.remove());
@@ -1485,6 +1503,28 @@
       };
       pintarFotos(); evid.append(caja);
     }
+    const itemsActuales = new Set((j.items || []).map(item => item.key));
+    const fotosAnteriores = Object.entries(fotosItems)
+      .filter(([clave, fotos]) => !itemsActuales.has(clave) && Array.isArray(fotos))
+      .flatMap(([, fotos]) => fotos);
+    const anteriores = el('div', 'cn-op-tira');
+    for (const foto of fotosAnteriores) {
+      if (!foto?.url) continue;
+      let url;
+      try { url = new URL(foto.url, window.location.origin); } catch (_) { continue; }
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') continue;
+      const enlace = el('a');
+      enlace.href = url.href; enlace.target = '_blank'; enlace.rel = 'noopener';
+      const img = el('img');
+      img.src = url.href; img.loading = 'lazy'; img.alt = 'Foto de un ítem modificado o retirado';
+      const figura = el('figure');
+      enlace.append(img); figura.append(enlace); anteriores.append(figura);
+    }
+    if (anteriores.childElementCount) {
+      const seccion = el('section', 'cn-op-fase');
+      seccion.append(el('h4', null, 'Evidencias de ítems modificados o retirados'), anteriores);
+      evid.append(seccion);
+    }
     const pago = ficha('fa-money-bill-wave', 'Pago', [['Interacción', atencion(c)], ['Pagado', c['FECHA PAGO'] && (c['FECHA PAGO'] + ' · ' + nombreDe(c['PAGADO POR']))]]);
     if (c['FOTO PAGO']) { const a = el('a', 'cc-codigo-link', 'Ver foto del pago'); a.href = c['FOTO PAGO']; a.target = '_blank'; a.rel = 'noopener'; pago.append(a); }
     // Una sola columna, en el orden de la ficha clásica: datos, ubicación, descripción, evidencia.
@@ -1536,6 +1576,28 @@
     })]);
     ventana((enAtendido ? 'Ficha de sustento · ' : 'Operaciones · ') + (c['N° COTIZACION'] || c.key) + ' · ' + (CLIENTES[c.familia] || c.CLIENTE || ''), columna, null, botones);
     $('cc-solicitud-contenido').firstChild.classList.add('cn-operaciones');
+    if (editable) {
+      let cerrando = false;
+      guardarAlCerrar = async () => {
+        if (cerrando) return;
+        cerrando = true;
+        columna.inert = true;
+        try {
+          if (ctx.subiendo || [inicio, fin].some(campo => campo.validity.badInput)
+              || JSON.stringify(leerManual()) !== JSON.stringify(baseManual)
+              || JSON.stringify(leerEvidencia()) !== JSON.stringify(vista)) {
+            await guardar(false);
+          }
+          dialogo.close();
+        } catch (e) {
+          error.textContent = e.message;
+          error.hidden = false;
+        } finally {
+          columna.inert = false;
+          cerrando = false;
+        }
+      };
+    }
     // Un sustento por WO: botones arriba para cambiar de WO (guarda antes de cambiar).
     if (lista.length > 1) {
       const wos = el('nav', 'cn-op-wos');
@@ -1678,7 +1740,9 @@
       parciales.append(linea('Sub total sin FEE', suma.subtotal), linea('FEE', suma.fee));
     }
     const total = el('div', 'cn-total'); total.append(el('span', null, 'Sub total + FEE'), el('strong', null, dinero(c.monto)));
-    items.append(t, tabla, parciales, total);
+    const envoltura = el('div', 'cn-items-scroll');
+    envoltura.append(tabla);
+    items.append(t, envoltura, parciales, total);
     return items;
   }
   function verDetalle(c) {
@@ -1706,8 +1770,18 @@
 
   // ── Pintar ──
   const resumenPlata = s => 'S/ ' + s.toLocaleString('es-PE', {minimumFractionDigits: s >= 1000 || !s ? 0 : 2, maximumFractionDigits: s >= 1000 ? 0 : 2});
+  // Opción de la tuerca: solo tiene sentido en Proveedor.
+  function actualizarCargados() {
+    const boton = $('cn-ver-cargados'), texto = $('cn-ver-cargados-texto');
+    if (!boton) return;
+    const aplica = tab === 'proveedor';
+    boton.hidden = !aplica;
+    boton.setAttribute('aria-pressed', String(aplica && verCargados));
+    if (texto) texto.textContent = aplica && verCargados ? 'Ocultar casos ya cargados' : 'Ver casos ya cargados';
+  }
   function pintar() {
     pintarCliente();
+    actualizarCargados();
     if (botonPendientes) {
       botonPendientes.setAttribute('aria-pressed', soloPendientes);
       botonPendientes.querySelector('.cc-cuenta').textContent = delCliente()
@@ -1815,6 +1889,14 @@
     e.stopPropagation(); cerrarMenu();
     const a = opcion.dataset.accion;
     if (a === 'pdfs') return $('cn-pdfs').showModal();
+    if (a === 'cargados') {
+      verCargados = !verCargados;
+      actualizarCargados();
+      avisar(verCargados ? 'Mostrando también los casos con documentos cargados.'
+        : 'Solo los casos pendientes de cargar.');
+      pintar();
+      return;
+    }
     if (a === 'copiar') {
       const filas = base(), cols = columnasTab(), texto = [cols.map(c => COLUMNAS[c].titulo).join('\t'),
         ...filas.map(f => cols.map(c => String(COLUMNAS[c].texto(f)).replace(/\s+/g, ' ')).join('\t'))].join('\n');

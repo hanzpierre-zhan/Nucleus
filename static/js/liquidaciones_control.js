@@ -58,6 +58,8 @@
   const seleccionadas = new Set(COLUMNAS.map(col => col.k));
   let registros = [], estadosLiquidacion = [], estadosCorreo = [];
   const seleccion = new Set();
+  let casillaTodos = null;
+  let idsPaginaActual = [];
   const busquedas = new Map();
   const filtros = new Map();
   const filtro = $('lqc-filtro');
@@ -150,8 +152,18 @@
 
   function pintar() {
     const fila = el('tr');
-    const cabeceraSeleccion = el('th', 'lqc-seleccion', 'ZIP');
+    const cabeceraSeleccion = el('th', 'lqc-seleccion');
     cabeceraSeleccion.scope = 'col';
+    casillaTodos = el('input');
+    casillaTodos.type = 'checkbox';
+    casillaTodos.title = 'Seleccionar todo (ZIP)';
+    casillaTodos.setAttribute('aria-label', 'Seleccionar todos los expedientes de esta página');
+    casillaTodos.addEventListener('change', () => {
+      if (casillaTodos.checked) idsPaginaActual.forEach(id => seleccion.add(id));
+      else idsPaginaActual.forEach(id => seleccion.delete(id));
+      pintarFilas();
+    });
+    cabeceraSeleccion.append(casillaTodos);
     fila.append(cabeceraSeleccion);
     for (const col of COLUMNAS.filter(col => seleccionadas.has(col.k))) {
       const th = el('th');
@@ -408,7 +420,7 @@
       elegir.addEventListener('change', () => {
         if (elegir.checked) seleccion.add(c.id);
         else seleccion.delete(c.id);
-        $('lqc-zip').disabled = !seleccion.size;
+        sincronizarTodos();
       });
       const celdaSeleccion = el('td', 'lqc-seleccion');
       celdaSeleccion.append(elegir);
@@ -450,6 +462,8 @@
       fragmento.append(f);
     }
     cuerpo.replaceChildren(fragmento);
+    idsPaginaActual = filas.slice(inicio, fin).map(c => c.id);
+    sincronizarTodos();
     $('lqc-paginacion').hidden = paginas <= 1;
     $('lqc-pagina').textContent = (filas.length ? inicio + 1 : 0) + '–' + fin + ' de ' + filas.length;
     $('lqc-anterior').disabled = pagina === 0;
@@ -458,6 +472,15 @@
     $('lqc-cuenta').textContent = filas.length + ' caso(s) · S/ ' + formatoMoneda.format(suma);
     $('lqc-estado').textContent = filas.length ? '' : 'No hay casos con estos filtros.';
     $('lqc-estado').style.display = filas.length ? 'none' : '';
+  }
+
+  function sincronizarTodos() {
+    const zip = $('lqc-zip');
+    if (zip) zip.disabled = !seleccion.size;
+    if (!casillaTodos) return;
+    const marcados = idsPaginaActual.filter(id => seleccion.has(id)).length;
+    casillaTodos.checked = idsPaginaActual.length > 0 && marcados === idsPaginaActual.length;
+    casillaTodos.indeterminate = marcados > 0 && marcados < idsPaginaActual.length;
   }
 
   function exportar() {

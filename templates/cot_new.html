@@ -3,7 +3,7 @@
 {% block content %}
 {# Mismo diseño que Caja Chica: reutiliza su hoja de estilos y sus clases cc-*. #}
 <link rel="stylesheet" href="/static/css/caja-chica.css?v=116">
-<link rel="stylesheet" href="/static/css/cot-new.css?v=49">
+<link rel="stylesheet" href="/static/css/cot-new.css?v=51">
 <section class="cc-gestion cn-gestion" aria-label="Cotizaciones" data-gestionar="{{ 'si' if puede_gestionar else 'no' }}"
          data-proyecto="{{ proyecto_id }}" data-eliminar="{{ 'si' if puede_eliminar else 'no' }}" data-admin-campos="{{ 'si' if puede_admin_campos else 'no' }}"
          data-admin-sustento="{{ 'si' if puede_reabrir_sustento else 'no' }}">
@@ -62,6 +62,7 @@
       {# Tuerca: aquí van las acciones que antes estaban sueltas en la barra. #}
       <div id="cn-ajustes-menu" class="cc-ajustes-menu" role="menu" hidden>
         <button type="button" role="menuitem" data-accion="pdfs"><i class="fa-solid fa-file-arrow-down" aria-hidden="true"></i> Descargar PDFs por fecha</button>
+        <button type="button" role="menuitem" id="cn-ver-cargados" data-accion="cargados" aria-pressed="false" hidden><i class="fa-solid fa-box-archive" aria-hidden="true"></i> <span id="cn-ver-cargados-texto">Ver casos ya cargados</span></button>
         <button type="button" role="menuitem" data-accion="copiar"><i class="fa-solid fa-copy" aria-hidden="true"></i> Copiar tabla</button>
         <button type="button" role="menuitem" data-accion="limpiar"><i class="fa-solid fa-filter-circle-xmark" aria-hidden="true"></i> Limpiar filtros y búsquedas</button>
         <button type="button" role="menuitem" data-accion="restablecer"><i class="fa-solid fa-table-columns" aria-hidden="true"></i> Restablecer columnas</button>
@@ -103,5 +104,6 @@
 </div>
 <script id="cn-config" type="application/json">{{ {'tipos_concepto': tipos_concepto, 'subtipos_concepto': subtipos_concepto, 'proyectos': proyectos_flm, 'solicitantes': solicitantes | dictsort(by='value'), 'nombres_cliente': nombres_cliente, 'supervisores': supervisores, 'supervisores_cliente': supervisores_cliente} | tojson }}</script>
 <script id="cn-proyecto-inicial" type="application/json">{{ proyecto_inicial|tojson }}</script>
-<script src="/static/js/cot-new.js?v=90" defer></script>
+<script src="/static/js/cot-new.js?v=95" defer></script>
 {% endblock %}
+
