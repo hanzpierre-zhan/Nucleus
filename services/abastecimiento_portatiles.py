@@ -5,6 +5,7 @@ from hashlib import sha256
 from io import BytesIO
 from os import fstat
 from pathlib import Path
+from threading import Lock
 from time import monotonic
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -16,22 +17,39 @@ from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 
 LIMITE = 10 * 1024 * 1024
+_BLOQUEO_TOKEN = Lock()
 
 
-def _onedrive():
-    from services.apoyo import _od_url, onedrive_access_token
+def consultar_onedrive(recurso):
+    from services.apoyo import OD_GRAPH_BASE, onedrive_access_token
 
-    ahora = monotonic()
-    vence, token = current_app.extensions.get('token_excel_portatiles', (0, None))
-    if ahora >= vence:
-        token = onedrive_access_token()
-        if not token:
-            raise FileNotFoundError
-        current_app.extensions['token_excel_portatiles'] = (ahora + 600, token)
-    ruta = current_app.config['ABASTECIMIENTO_GENERADORES_ONEDRIVE_PATH'].strip('/')
-    url = _od_url('/' + quote(ruta, safe='/')) + '?$select=eTag,lastModifiedDateTime,@microsoft.graph.downloadUrl'
-    with urlopen(Request(url, headers={'Authorization': 'Bearer ' + token}), timeout=10) as respuesta:
-        return json.load(respuesta)
+    with _BLOQUEO_TOKEN:
+        ahora = monotonic()
+        vence, token = current_app.extensions.get('token_excel_etl', (0, None))
+        if token is None or ahora >= vence:
+            token = onedrive_access_token()
+            if not token:
+                raise FileNotFoundError
+            current_app.extensions['token_excel_etl'] = (ahora + 600, token)
+    request = Request(OD_GRAPH_BASE + recurso, headers={'Authorization': 'Bearer ' + token})
+    try:
+        with urlopen(request, timeout=10) as respuesta:
+            datos = json.load(respuesta)
+            if not isinstance(datos, dict):
+                raise ValueError('Respuesta inesperada de OneDrive')
+            return datos
+    except (OSError, ValueError) as error:
+        # El recurso de Graph puede contener un enlace compartido codificado.
+        if getattr(error, 'code', None) == 401:
+            with _BLOQUEO_TOKEN:
+                if current_app.extensions.get('token_excel_etl', (0, None))[1] == token:
+                    current_app.extensions.pop('token_excel_etl', None)
+        raise OSError('OneDrive no respondió con acceso al archivo solicitado.') from None
+
+
+def metadatos_excel_onedrive(ruta):
+    ruta = quote(ruta.strip('/'), safe='/')
+    return consultar_onedrive('/me/drive/root:/' + ruta + '?$select=eTag,lastModifiedDateTime,@microsoft.graph.downloadUrl')
 
 
 def excel_vigente(etiquetas):
@@ -47,7 +65,7 @@ def excel_vigente(etiquetas):
             actualizado = datetime.fromtimestamp(estado.st_mtime, timezone.utc).isoformat()
             datos = leer_excel(fuente)
     else:
-        meta = _onedrive()
+        meta = metadatos_excel_onedrive(current_app.config['ABASTECIMIENTO_GENERADORES_ONEDRIVE_PATH'])
         descarga = meta.get('@microsoft.graph.downloadUrl', '')
         if not descarga.startswith('https://') or not meta.get('eTag'):
             raise OSError('OneDrive no devolvió la versión o el archivo.')
@@ -55,8 +73,11 @@ def excel_vigente(etiquetas):
         if etiquetas.contains(etiqueta):
             return etiqueta, None
         actualizado = meta.get('lastModifiedDateTime', '')
-        with urlopen(descarga, timeout=10) as fuente:
-            datos = leer_excel(fuente)
+        try:
+            with urlopen(descarga, timeout=10) as fuente:
+                datos = leer_excel(fuente)
+        except OSError:
+            raise OSError('No se pudo descargar el Excel desde OneDrive.') from None
     datos['actualizado'] = actualizado
     return etiqueta, datos
 

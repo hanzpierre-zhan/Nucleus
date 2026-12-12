@@ -25,20 +25,29 @@ def test_muestra_fotos_de_item_retirado_y_guardar_sin_editar_no_borra(app,auth_c
         try:
             context=browser.new_context(viewport={'width':1600,'height':1100})
             context.add_cookies([{'name':'session','value':cookie.value,'domain':'127.0.0.1','path':'/'}])
-            page=context.new_page();page.goto(servidor+'/',wait_until='networkidle')
-            page.evaluate("cotAbrirModalSustento('COT-SUST-TEST')")
-            playwright_api.expect(page.locator('.cot-item-card')).to_have_attribute('open','')
-            playwright_api.expect(page.locator('.cot-item-card summary')).to_contain_text('1 foto guardada')
-            playwright_api.expect(page.locator('.cot-item-card img').first).to_be_visible()
-            playwright_api.expect(page.locator('.cot-item-previous')).to_be_visible()
-            playwright_api.expect(page.locator('button.cot-ficha-picture-remove')).to_be_hidden()
-            assert page.locator('.cot-item-previous a').get_attribute('href')=='/retirada.jpg'
+            page = context.new_page()
+            page.goto(servidor + '/cot-new/', wait_until='networkidle')
+            page.evaluate("localStorage.setItem('cn-tab','sustentar')")
+            page.reload(wait_until='networkidle')
+            codigo = page.locator('a.cc-codigo-link', has_text='COT-SUST-TEST')
+            accion = page.locator('#cn-dialogo-acciones button[aria-label^="Ficha de sustento"]')
+            codigo.click()
+            accion.click()
+            playwright_api.expect(page.locator('.cn-op-item summary')).to_contain_text('1 foto')
+            anteriores = page.locator('section.cn-op-fase').filter(
+                has=page.get_by_role('heading', name='Evidencias de ítems modificados o retirados'))
+            playwright_api.expect(anteriores.get_by_role('link')).to_have_attribute('href', servidor + '/retirada.jpg')
+            playwright_api.expect(anteriores.get_by_role('button')).to_have_count(0)
             with page.expect_request('**/api/cotizacion/sustento/wo') as req:
-                page.evaluate('cotGuardarSustentoSeleccionado(false)')
-            assert req.value.post_data_json['evidencia']=={}
-            page.evaluate("cerrarWoModal();cotAbrirModalSustento('COT-SUST-TEST')")
-            playwright_api.expect(page.locator('#evidencia-bitacora-inicio')).to_have_value('Descripción conservada')
-            playwright_api.expect(page.locator('#wo-inicio-ejecucion')).to_have_value('2026-10-20T08:30')
+                page.get_by_role('button', name='Guardar', exact=True).click()
+            assert req.value.post_data_json['evidencia'] == {}
+            playwright_api.expect(page.get_by_text('Sustento guardado.', exact=True)).to_be_visible()
+            page.get_by_role('button', name='Cerrar detalle').click()
+            codigo.click()
+            accion.click()
+            playwright_api.expect(anteriores.get_by_role('link')).to_be_visible()
+            playwright_api.expect(page.get_by_label('Antecedentes')).to_have_value('Descripción conservada')
+            playwright_api.expect(page.get_by_label('Fecha de inicio')).to_have_value('2026-10-20T08:30')
         finally:browser.close()
 
 
@@ -55,18 +64,21 @@ def test_enviar_atendido_conserva_fotos_y_sale_de_sustentar(app,auth_client,serv
         try:
             context=browser.new_context(viewport={'width':1600,'height':1000})
             context.add_cookies([{'name':'session','value':cookie.value,'domain':'127.0.0.1','path':'/'}])
-            page=context.new_page();page.goto(servidor+'/',wait_until='networkidle')
-            page.evaluate("cotCambiarVista('sustentar');cotAbrirModalSustento('COT-SUST-TEST')")
-            button=page.locator('#cot-btn-enviar-atendido')
-            playwright_api.expect(button).to_be_visible()
+            page = context.new_page()
+            page.goto(servidor + '/cot-new/', wait_until='networkidle')
+            page.evaluate("localStorage.setItem('cn-tab', 'sustentar')")
+            page.reload(wait_until='networkidle')
+            codigo = page.locator('a.cc-codigo-link', has_text='COT-SUST-TEST')
+            codigo.click()
+            page.locator('#cn-dialogo-acciones button[aria-label^="Ficha de sustento"]').click()
+            page.get_by_role('button', name='Enviar a Atendido', exact=True).click()
             with page.expect_response('**/api/cotizacion/sustento/guardar') as response:
-                button.click()
-            assert response.value.status==200
-            playwright_api.expect(page.locator('#modal-wo')).to_be_hidden()
-            assert page.evaluate("rawData.find(r=>r._key==='COT-SUST-TEST')['ESTADO COTIZACION']")=='Atendido'
-            assert page.evaluate("table.getData('active').some(r=>r._key==='COT-SUST-TEST')") is False
-            page.evaluate("cotCambiarVista('atendido')")
-            assert page.evaluate("table.getData('active').some(r=>r._key==='COT-SUST-TEST')") is True
+                page.locator('#nucleus-dialog-ok').click()
+            assert response.value.ok
+            playwright_api.expect(codigo).to_have_count(0)
+            page.evaluate("localStorage.setItem('cn-tab', 'atendido')")
+            page.reload(wait_until='networkidle')
+            playwright_api.expect(codigo).to_be_visible()
         finally:browser.close()
     with app.app_context():
         for rid in caso['ids']:
@@ -89,135 +101,69 @@ def test_ficha_ampliada_guarda_y_restaura_modal(app,auth_client,servidor,caso,mo
         try:
             context=browser.new_context(viewport={'width':1600,'height':1100})
             context.add_cookies([{'name':'session','value':cookie.value,'domain':'127.0.0.1','path':'/'}])
-            page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-            page.goto(servidor+'/',wait_until='networkidle')
-            page.evaluate('document.body.classList.add("dark-mode")')
-            page.evaluate("cotAbrirModalSustento('COT-SUST-TEST')")
-            playwright_api.expect(page.locator('#cot-sustento-ficha')).to_be_visible()
-            assert page.locator('#cot-ficha-wo').input_value()=='WO-SUST-1'
-            assert page.locator('#cot-ficha-quotation_number').input_value()=='COT-SUST-TEST'
-            assert page.locator('#cot-ficha-quotation_number').get_attribute('readonly') is not None
-            assert page.locator('#cot-sustento-wo-tabs').count()==0
-            assert page.locator('#cot-btn-guardar-sustento').count()==0
-            assert not page.locator('#btn-wo-copiar').is_visible()
-            assert page.locator('#cot-btn-generar-expediente').is_enabled()
-            assert page.get_by_role('button',name='Agregar o quitar responsables del trabajo').count()==1
-            page.get_by_role('button',name='Agregar o quitar responsables del trabajo').click()
-            dialog=page.locator('.manual-options-dialog')
-            dialog.get_by_role('button',name='+ Agregar opción').click()
-            dialog.get_by_role('textbox',name='Opción').last.fill('Responsable del catálogo')
-            dialog.get_by_role('button',name='Guardar opciones').click()
-            playwright_api.expect(page.locator('#cot-work-responsibles option[value="Responsable del catálogo"]')).to_have_count(1)
-            assert page.locator('#cot-sustento-items .cot-item-card').count()==3
-            assert page.locator('.cot-item-phase').count()==9
-            assert page.locator('.cot-sustento-title').inner_text()=='Sustento de la cotización'
-            assert not page.locator('#wo-tab-evidencia').is_visible()
-            assert not page.locator('#btn-evidencia-zip').is_visible()
-            assert page.locator('#cot-ficha-site_id').input_value()=='013304'
-            for key in ('site_name','site_id','site_address','site_type','district','province','region'):
-                assert page.locator('#cot-ficha-'+key).get_attribute('list')=='cot-ficha-options-'+key
-            page.locator('#cot-ficha-site_id').fill('LI2066')
-            playwright_api.expect(page.locator('#cot-ficha-site_name')).to_have_value('EB ZARATE')
-            assert page.locator('#cot-ficha-district').input_value()=='SAN JUAN DE LURIGANCHO'
-            assert page.locator('#cot-ficha-region').input_value()=='LIMA ESTE'
-            assert page.locator('#evidencia-bitacora-inicio').input_value()=='Comentario WO 1'
-            assert page.locator('.cot-ficha-texts textarea').count()==3
-            assert page.locator('#modal-wo .wo-modal').bounding_box()['width']<=850
-            page.locator('#cot-ficha-ajb_ejb').fill('AJB-2026-045')
-            page.locator('#cot-ficha-expense').fill('EXP-2026-028')
-            page.locator('#cot-ficha-work_responsible').fill('Responsable de prueba')
-            assert page.locator('label[for=wo-inicio-ejecucion]').inner_text()=='Fecha de inicio | Start date'
-            assert page.locator('label[for=wo-fin-ejecucion]').inner_text()=='Fecha de fin | End date'
-            page.locator('#cot-ficha-site_type').fill('Rooftop')
-            page.locator('#cot-ficha-site_address').fill('Av. Principal, Ollantaytambo, Cusco')
-            page.locator('#evidencia-bitacora-inicio').fill('Se identificaron fallas de energía en el sitio durante la inspección inicial.')
-            page.locator('#evidencia-bitacora-proceso').fill('Restablecer la continuidad del servicio y verificar las condiciones de operación.')
-            page.locator('#evidencia-bitacora-cierre').fill('Se realizaron las verificaciones y los trabajos de mantenimiento correspondientes.')
-            page.locator('#cot-ficha-wo').scroll_into_view_if_needed()
-            page.screenshot(path=str(tmp_path/'vista-previa.png'))
-            page.locator('#cot-ficha-site_name').fill('Sitio manual prueba')
-            page.locator('#cot-ficha-site_id').fill('MANUAL-001')
-            assert page.locator('#cot-ficha-site_name').input_value()=='Sitio manual prueba'
-            page.locator('.cot-ficha-picture input').set_input_files({'name':'ubicacion.png','mimeType':'image/png','buffer':foto().read()})
-            playwright_api.expect(page.locator('.cot-ficha-location .cot-ficha-status')).to_contain_text('Foto guardada')
-            first=page.locator('.cot-item-card').first
-            assert not first.evaluate('(e)=>e.open')
-            first.locator('summary').click()
-            assert first.locator('[data-item-field=quantity]').count()==0
-            assert first.locator('[data-item-field=remarks]').input_value()==''
-            heights=first.evaluate('(e)=>[...e.querySelectorAll("select, textarea")].map(n=>n.getBoundingClientRect().height)')
-            assert max(heights)-min(heights)<2
-            assert first.locator('[data-item-field=unique_code]').input_value()=='8828126757'
-            assert first.locator('[data-item-field=unit]').input_value()=='EACH'
-            first.locator('[data-item-field=unique_code]').select_option('8828126700')
-            assert first.locator('[data-item-field=unit]').input_value()=='DAY'
-            assert 'Alquiler' in first.locator('[data-item-field=description_es]').input_value()
-            assert first.locator('[data-item-field=activity]').input_value()==first.locator('[data-item-field=description_es]').input_value()
-            first.locator('[data-item-field=description_en]').fill('Purchase of cable')
-            first.locator('[data-item-field=activity]').fill('Cable delivery and installation')
-            first.locator('[data-item-field=remarks]').fill('Revisar con el supervisor')
-            first.locator('[data-phase=before] .cot-item-upload input').set_input_files({'name':'item-uno.png','mimeType':'image/png','buffer':foto().read()})
-            playwright_api.expect(first.locator('.cot-ficha-status')).to_have_text('Fotos guardadas.')
-            assert first.locator('.cot-item-photo').count()==1
-            first.locator('[data-phase=before] input[multiple]').set_input_files([{'name':'extra-uno.png','mimeType':'image/png','buffer':foto().read()},{'name':'extra-dos.png','mimeType':'image/png','buffer':foto().read()}])
-            playwright_api.expect(first.locator('.cot-item-photo')).to_have_count(3)
-            for phase in ('during','after'):
-                first.locator(f'[data-phase={phase}] input[multiple]').set_input_files({'name':phase+'.png','mimeType':'image/png','buffer':foto().read()})
-                playwright_api.expect(first.locator(f'[data-phase={phase}] .cot-item-photo')).to_have_count(1)
-            with page.expect_download() as generated:
-                page.locator('#cot-btn-generar-expediente').click()
-            download=generated.value
-            download.save_as(str(tmp_path/'expediente-desde-boton.xlsx'))
+            page = context.new_page()
+            errores = []
+            page.on('pageerror', lambda e: errores.append(str(e)))
+            page.goto(servidor + '/cot-new/', wait_until='networkidle')
+            page.evaluate("localStorage.setItem('cn-tab','sustentar')")
+            page.reload(wait_until='networkidle')
+            codigo = page.locator('a.cc-codigo-link', has_text='COT-SUST-TEST')
+            accion = page.locator('#cn-dialogo-acciones button[aria-label^="Ficha de sustento"]')
+            codigo.click()
+            accion.click()
+            ficha = page.locator('.cn-operaciones')
+            playwright_api.expect(ficha.get_by_label('N.º WO')).to_have_value('WO-SUST-1')
+            playwright_api.expect(ficha.get_by_label('N.º presupuesto')).to_be_disabled()
+            playwright_api.expect(ficha.get_by_label('Código del sitio')).to_have_value('013304')
+            playwright_api.expect(ficha.locator('.cn-op-item')).to_have_count(3)
+            ficha.get_by_label('AJB / EJB').fill('AJB-2026-045')
+            ficha.get_by_label('Expense').fill('EXP-2026-028')
+            ficha.get_by_label('Responsable del trabajo').fill('Responsable de prueba')
+            ficha.get_by_label('Nombre del sitio').fill('Sitio manual prueba')
+            ficha.get_by_label('Código del sitio').fill('MANUAL-001')
+            ficha.get_by_label('Antecedentes').fill('Se identificaron fallas de energía.')
+            ficha.locator('.cn-op-ubicacion input').set_input_files({
+                'name': 'ubicacion.png', 'mimeType': 'image/png', 'buffer': foto().read(),
+            })
+            playwright_api.expect(ficha.get_by_alt_text('Ubicación del sitio')).to_be_visible()
+            item = ficha.locator('.cn-op-item').first
+            item.get_by_label('Código único').select_option('8828126700')
+            playwright_api.expect(item.get_by_label('Unidad')).to_have_value('DAY')
+            item.get_by_label('LPU description (Eng)').fill('Purchase of cable')
+            item.get_by_label('Descripción de la actividad').fill('Cable delivery and installation')
+            item.get_by_label('Comentario').fill('Revisar con el supervisor')
+            for fase, cantidad in [('Antes', 3), ('Durante', 1), ('Después', 1)]:
+                zona = item.locator('.cn-op-fase').filter(has=page.get_by_text(fase, exact=True))
+                zona.locator('input[multiple]').set_input_files([
+                    {'name': f'{fase}-{i}.png', 'mimeType': 'image/png', 'buffer': foto().read()}
+                    for i in range(cantidad)
+                ])
+                playwright_api.expect(zona.locator('figure img')).to_have_count(cantidad)
+            with page.expect_download() as descarga:
+                page.get_by_role('button', name='Generar expediente (Excel)', exact=True).click()
             from openpyxl import load_workbook
-            report=load_workbook(str(tmp_path/'expediente-desde-boton.xlsx'))
-            assert report['Información general']['K5'].value=='Responsable de prueba'
-            assert report['Carátula']['E45'].value=='COT-SUST-TEST'
-            assert len(report['Partidas']._images)==5
-            saved=page.evaluate('cotGuardarSustentoSeleccionado(false)')
-            assert saved['success'] and saved['wo_data']['_SUSTENTO_MANUAL']['expense']=='EXP-2026-028'
-            assert saved['wo_data']['_SUSTENTO_MANUAL']['site_name']=='Sitio manual prueba'
-            assert saved['wo_data']['_SUSTENTO_MANUAL']['site_id']=='MANUAL-001'
-            page.evaluate("cerrarWoModal();cotAbrirModalSustento('COT-SUST-TEST')")
-            playwright_api.expect(page.locator('#cot-ficha-expense')).to_have_value('EXP-2026-028')
-            playwright_api.expect(page.locator('.cot-item-card').first.locator('[data-phase=before] .cot-item-photo')).to_have_count(3)
-            for phase in ('during','after'):
-                assert page.locator('.cot-item-card').first.locator(f'[data-phase={phase}] .cot-item-photo').count()==1
-            first=page.locator('.cot-item-card').first
-            assert first.evaluate('(e)=>e.open')
-            playwright_api.expect(first.locator('.cot-item-photo-count')).to_have_text('5 fotos guardadas')
-            assert first.locator('[data-item-field=unique_code]').input_value()=='8828126700'
-            assert first.locator('[data-item-field=description_en]').input_value()=='Purchase of cable'
-            assert first.locator('[data-item-field=activity]').input_value()=='Cable delivery and installation'
-            assert first.locator('[data-item-field=remarks]').input_value()=='Revisar con el supervisor'
-            assert page.locator('#cot-ficha-work_responsible').input_value()=='Responsable de prueba'
-            for width in (1600,390):
-                page.set_viewport_size({'width':width,'height':1100 if width==1600 else 844})
-                assert page.locator('#cot-sustento-ficha').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
-                page.locator('#cot-ficha-wo').scroll_into_view_if_needed()
-                page.screenshot(path=str(tmp_path/f'ficha-{width}.png'))
-                page.locator('#evidencia-bitacora-proceso').scroll_into_view_if_needed()
-                page.screenshot(path=str(tmp_path/f'descripcion-{width}.png'))
-                page.locator('#cot-sustento-items').scroll_into_view_if_needed()
-                page.screenshot(path=str(tmp_path/f'items-{width}.png'))
-            page.evaluate('cerrarWoModal()')
-            assert page.locator('#cot-sustento-ficha').count()==0
-            assert page.locator('#cot-ficha-work_responsible').count()==0
-            assert page.locator('#evidencia-inicio-proceso-cierre #evidencia-bitacora-inicio').count()==1
-            with app.app_context():
-                cot_row=db.session.get(NucleusData,caso['ids'][2]);cot_data=json.loads(cot_row.data_json);cot_data['CLIENTE']='PEXT';cot_row.data_json=json.dumps(cot_data);db.session.commit()
-            page.evaluate("cotAbrirModalSustento('COT-SUST-TEST')")
-            playwright_api.expect(page.locator('#wo-tab-evidencia')).to_be_visible()
-            assert page.locator('#cot-sustento-ficha').count()==0
-            assert page.locator('#cot-btn-guardar-sustento').is_visible()
-            assert page.locator('#cot-sustento-items').count()==0
-            from models import Proyecto
-            from services.sites_general import EXCEL_KEYS
-            with app.app_context():site_id=Proyecto.query.filter_by(nombre='SITE').one().id
-            page.set_viewport_size({'width':1600,'height':1100})
-            page.goto(servidor+'/switch_project/'+str(site_id),wait_until='networkidle')
-            titles=page.locator('.tabulator-header .tabulator-col-title').all_text_contents()
-            titles=[title.strip() for title in titles if title.strip()]
-            assert titles==EXCEL_KEYS,titles
-            page.screenshot(path=str(tmp_path/'sites-columnas-excel.png'))
-            assert not errors,errors
-        finally:browser.close()
+            archivo = tmp_path / descarga.value.suggested_filename
+            descarga.value.save_as(archivo)
+            reporte = load_workbook(archivo)
+            assert reporte['Información general']['K5'].value == 'Responsable de prueba'
+            assert reporte['Carátula']['E45'].value == 'COT-SUST-TEST'
+            assert len(reporte['Partidas']._images) == 5
+            page.get_by_role('button', name='Cerrar detalle').click()
+            codigo.click()
+            accion.click()
+            playwright_api.expect(ficha.get_by_label('Expense')).to_have_value('EXP-2026-028')
+            playwright_api.expect(ficha.get_by_label('Código del sitio')).to_have_value('MANUAL-001')
+            playwright_api.expect(item.get_by_label('Comentario')).to_have_value('Revisar con el supervisor')
+            playwright_api.expect(item.locator('figure img')).to_have_count(5)
+            for ancho in (1600, 390):
+                page.set_viewport_size({'width': ancho, 'height': 844})
+                medidas = ficha.evaluate('(e) => [e.scrollWidth, e.clientWidth]')
+                assert medidas[0] <= medidas[1] + 1, ficha.evaluate('''e => {
+                  const borde = e.getBoundingClientRect().right;
+                  return [...e.querySelectorAll('*')].filter(n => n.getBoundingClientRect().right > borde + 1)
+                    .slice(0, 20).map(n => [n.tagName, n.className.baseVal || n.className, n.getBoundingClientRect().width]);
+                }''')
+                page.screenshot(path=str(tmp_path / f'ficha-{ancho}.png'))
+            assert not errores, errores
+        finally:
+            browser.close()

@@ -16,7 +16,9 @@ La página es 100 % autohospedada (Tabulator y todo lo demás se sirven desde
 /static), así que la prueba no necesita internet.
 """
 import json
+import re
 import threading
+from datetime import date
 
 import pytest
 
@@ -25,7 +27,7 @@ playwright_api = pytest.importorskip(
     reason='requiere: pip install playwright && python -m playwright install chromium')
 
 from db import db  # noqa: E402
-from models import AccesoProyecto, AppConfig, LiquidacionNumero, NucleusData, Proyecto, RefacturableDetalle, Usuario  # noqa: E402
+from models import AccesoProyecto, AppConfig, DatosPersonalesUsuario, LiquidacionNumero, NucleusData, Proyecto, RefacturableDetalle, Usuario  # noqa: E402
 
 from werkzeug.serving import make_server  # noqa: E402
 
@@ -48,12 +50,31 @@ class _ServidorLocal(threading.Thread):
 
 @pytest.fixture()
 def servidor(app):
+    from services.perfil_personal import hoy_lima
+
+    # Las pruebas de otros módulos parten de un usuario que completó su perfil.
+    # La prueba del formulario de perfil elimina el registro expresamente.
+    with app.app_context():
+        uid = Usuario.query.filter_by(username='zeno').one().id
+        inicial = db.session.get(DatosPersonalesUsuario, uid) is None
+        if inicial:
+            mes = 2 if hoy_lima().month == 1 else 1
+            db.session.add(DatosPersonalesUsuario(usuario_id=uid, primer_nombre='Usuario',
+                                                  apellido_paterno='De', apellido_materno='Prueba',
+                                                  fecha_nacimiento=date(1980, mes, 1)))
+            db.session.commit()
     servidor = _ServidorLocal(app)
     servidor.start()
     try:
         yield 'http://127.0.0.1:%d' % servidor.puerto
     finally:
         servidor.detener()
+        if inicial:
+            with app.app_context():
+                perfil = db.session.get(DatosPersonalesUsuario, uid)
+                if perfil is not None:
+                    db.session.delete(perfil)
+                    db.session.commit()
 
 
 def test_claro_muestra_tachito_al_seleccionar_cancelados(app, auth_client, servidor):
@@ -75,7 +96,7 @@ def test_claro_muestra_tachito_al_seleccionar_cancelados(app, auth_client, servi
             pagina.route('**/api/perfil-personal', lambda ruta: ruta.fulfill(
                 json={'perfil': {'fecha_nacimiento': '1990-01-01'}, 'cumpleanos': []}))
             pagina.goto(servidor + '/')
-            pagina.get_by_role('tab', name='Cancelado').click()
+            pagina.get_by_role('tab', name=re.compile(r'Cancel(?:ed|led|ado)', re.IGNORECASE)).click()
             tachito = pagina.locator('.fv-acciones #btn-delete-rows')
             playwright_api.expect(tachito).to_have_count(1)
             playwright_api.expect(tachito).to_be_hidden()
@@ -122,7 +143,7 @@ def test_claro_elimina_todos_los_cancelados_de_varias_paginas(app, auth_client, 
             pagina.route('**/api/perfil-personal', lambda ruta: ruta.fulfill(
                 json={'perfil': {'fecha_nacimiento': '1990-01-01'}, 'cumpleanos': []}))
             pagina.goto(servidor + '/')
-            pagina.get_by_role('tab', name='Cancelado').click()
+            pagina.get_by_role('tab', name=re.compile(r'Cancel(?:ed|led|ado)', re.IGNORECASE)).click()
             pagina.get_by_role('checkbox', name='Seleccionar todos los resultados filtrados').check()
             pagina.locator('.fv-acciones #btn-delete-rows').click()
             dialogo = pagina.locator('dialog[open]').filter(has_text=f'{total} registros seleccionados')
@@ -195,93 +216,52 @@ def test_smoke_navegador_la_tabla_se_construye(app, auth_client, servidor):
 
 
 @pytest.mark.lento
-def test_liquidaciones_tarjetas_siguen_el_filtro_y_filtran_al_clic(app, auth_client, servidor):
-    """Las tarjetas de Liquidaciones suman el monto de cotización de las filas
-    visibles (no el total general) y, al hacer clic, filtran la grilla."""
+def test_dashboard_liquidaciones_filtra_los_casos_al_pulsar_una_etapa(app, auth_client, servidor):
     with app.app_context():
         proyecto = Proyecto.query.filter_by(nombre='Cotizaciones').one()
-        origenes = []
-        for clave, estado, monto in (('QA-LIQ-A', 'QA LIQ A', '100.00'),
-                                     ('QA-LIQ-B', 'QA LIQ B', '50.50')):
-            fila = NucleusData(
-                proyecto_id=proyecto.id, key_value=clave,
-                data_json=json.dumps({'N° COTIZACION': clave,
-                                      'ESTADO COTIZACION': estado,
-                                      'SUB TOTAL + FEE': monto,
-                                      **({'ADJUNTO CORREO CLIENTE':
-                                              '/api/cotizacion/correo/8/QA-LIQ-A/correo_aprob_xyz.msg?v=1',
-                                          'NOMBRE CORREO CLIENTE': 'RE Aprobacion QA.msg'}
-                                         if clave == 'QA-LIQ-A' else {})}))
-            db.session.add(fila)
-            origenes.append(fila)
-        db.session.commit()
+        origenes = [
+            NucleusData(proyecto_id=proyecto.id, key_value=clave,
+                        data_json=json.dumps({'N° COTIZACION': clave, 'ESTADO COTIZACION': estado,
+                                              'PROYECTO': 'QA-LIQ', 'FECHA FIN OBRA': '2026-10-15',
+                                              'SUB TOTAL + FEE': monto}))
+            for clave, estado, monto in (('QA-LIQ-A', 'Aprobado', '100.00'),
+                                         ('QA-LIQ-B', 'En Aprobación', '50.50'))
+        ]
+        db.session.add_all(origenes)
+        db.session.flush()
         origen_ids = [fila.id for fila in origenes]
+        db.session.add(RefacturableDetalle(origen_id=origen_ids[0], data_json=json.dumps({
+            'estado_liquidacion': 'En revisión', 'numero_expense': 'EXP-QA'})))
+        db.session.commit()
     try:
         cookie = auth_client.get_cookie('session')
-        assert cookie is not None, 'no se obtuvo la cookie de sesión'
-
         with playwright_api.sync_playwright() as playwright:
-            try:
-                navegador = playwright.chromium.launch()
-            except Exception as error:  # navegador no descargado
-                pytest.skip('navegador de Playwright no instalado: %s' % error)
+            navegador = playwright.chromium.launch()
             try:
                 contexto = navegador.new_context()
-                contexto.add_cookies([{
-                    'name': 'session', 'value': cookie.value,
-                    'domain': '127.0.0.1', 'path': '/'}])
+                contexto.add_cookies([{'name': 'session', 'value': cookie.value,
+                                       'domain': '127.0.0.1', 'path': '/'}])
                 pagina = contexto.new_page()
                 errores = []
                 pagina.on('pageerror', lambda error: errores.append(str(error)))
-
-                pagina.goto(servidor + '/liquidaciones/', wait_until='domcontentloaded')
-                pagina.wait_for_selector('#ref-cards .ref-card', timeout=20000)
-
-                # Columna con el nombre del archivo del correo.
-                playwright_api.expect(
-                    pagina.locator('.tabulator-col[tabulator-field="nombre_correo"] .ref-column-title')
-                ).to_have_text('ARCHIVO DEL CORREO')
-                playwright_api.expect(
-                    pagina.locator('.tabulator-row', has_text='QA LIQ A').locator('.ref-file-name')
-                ).to_have_text('RE Aprobacion QA.msg')
-
-                titulos = pagina.locator('#ref-cards .ref-card-title')
-
-                # Cada tarjeta suma el monto de cotización (SUB TOTAL + FEE).
-                tarjeta_a = pagina.locator('#ref-cards .ref-card', has_text='QA LIQ A')
-                playwright_api.expect(tarjeta_a.locator('.ref-card-money')).to_have_text('S/ 100.00')
-
-                # Al escribir en el filtro, las tarjetas se recalculan con lo visible.
-                filtro = pagina.locator('.tabulator-col[tabulator-field="estado_cotizacion"] input')
-                filtro.click()
-                filtro.press_sequentially('QA LIQ A', delay=20)
-                playwright_api.expect(titulos).to_have_text(['QA LIQ A', 'Total'])
-                playwright_api.expect(
-                    pagina.locator('#ref-cards .ref-card.is-total .ref-card-count')
-                ).to_have_text('1 caso')
-
-                # Clic en "Total" limpia el filtro de estado.
-                pagina.locator('#ref-cards .ref-card', has_text='Total').click()
-                playwright_api.expect(filtro).to_have_value('')
-                playwright_api.expect(titulos).to_have_text(['QA LIQ A', 'QA LIQ B', 'Total'])
-
-                # Clic en una tarjeta filtra la grilla por ese estado.
-                pagina.locator('#ref-cards .ref-card', has_text='QA LIQ B').click()
-                playwright_api.expect(filtro).to_have_value('QA LIQ B')
-                playwright_api.expect(titulos).to_have_text(['QA LIQ B', 'Total'])
-
-                assert errores == [], 'errores de JavaScript en la página: %s' % errores
-                contexto.close()
+                pagina.goto(servidor + '/analytics/liquidaciones?mes=2026-10&proyecto=QA-LIQ')
+                tramite = pagina.get_by_role('link', name='En trámite de cobro', exact=False)
+                playwright_api.expect(tramite).to_contain_text('S/ 100.00')
+                playwright_api.expect(pagina.get_by_role('link', name='Falta preparar', exact=False)).to_contain_text('S/ 50.50')
+                tramite.click()
+                tabla = pagina.get_by_role('region', name='Detalle de cobro')
+                playwright_api.expect(tabla).to_contain_text('QA-LIQ-A')
+                playwright_api.expect(tabla).not_to_contain_text('QA-LIQ-B')
+                pagina.get_by_role('link', name='Ver todas').click()
+                playwright_api.expect(tabla).to_contain_text('QA-LIQ-A')
+                playwright_api.expect(tabla).to_contain_text('QA-LIQ-B')
+                assert errores == []
             finally:
                 navegador.close()
     finally:
         with app.app_context():
-            RefacturableDetalle.query.filter(
-                RefacturableDetalle.origen_id.in_(origen_ids)
-            ).delete(synchronize_session=False)
-            LiquidacionNumero.query.filter(
-                LiquidacionNumero.origen_id.in_(origen_ids)
-            ).delete(synchronize_session=False)
+            RefacturableDetalle.query.filter(RefacturableDetalle.origen_id.in_(origen_ids)).delete(synchronize_session=False)
+            LiquidacionNumero.query.filter(LiquidacionNumero.origen_id.in_(origen_ids)).delete(synchronize_session=False)
             NucleusData.query.filter(NucleusData.id.in_(origen_ids)).delete(synchronize_session=False)
             db.session.commit()
 

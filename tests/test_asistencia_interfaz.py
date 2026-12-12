@@ -7,7 +7,7 @@ def test_controles_y_recorrido(auth_client, servidor, tmp_path):
     auth_client.post('/api/perfil-personal', json=dict(primer_nombre='Ana', segundo_nombre='',
         apellido_paterno='Pérez', apellido_materno='Rojas', fecha_nacimiento='1990-01-02'))
     with pw.sync_playwright() as p:
-        browser = p.chromium.launch(channel='chrome')
+        browser = p.chromium.launch()
         context = browser.new_context(viewport={'width':1280, 'height':900})
         cookie = auth_client.get_cookie('session')
         context.add_cookies([{'name':'session','value':cookie.value,'domain':'127.0.0.1','path':'/'}])
@@ -54,7 +54,7 @@ def test_asistencia_filtra_y_ordena_marcaciones_pendientes(auth_client, servidor
                     proyecto=proyecto, documento=str(personal_id), editar=True, activo=True, marcas=marcas)
 
     with pw.sync_playwright() as p:
-        browser = p.chromium.launch(channel='chrome')
+        browser = p.chromium.launch()
         context = browser.new_context()
         cookie = auth_client.get_cookie('session')
         context.add_cookies([dict(name='session', value=cookie.value, domain='127.0.0.1', path='/')])

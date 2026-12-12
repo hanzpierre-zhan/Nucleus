@@ -1,6 +1,6 @@
 import json
 from db import db
-from models import Proyecto, NucleusData
+from models import Proyecto, NucleusData, RefacturableDetalle
 
 
 def test_cotizacion_viaja_cliente_sustento_proveedor_atendido(app, auth_client):
@@ -19,7 +19,9 @@ def test_cotizacion_viaja_cliente_sustento_proveedor_atendido(app, auth_client):
                 assert any(r['id'] == origen_id for r in auth_client.get('/refacturable/api/registros').json['registros'])
     finally:
         with app.app_context():
-            NucleusData.query.filter_by(id=origen_id).delete();db.session.commit()
+            RefacturableDetalle.query.filter_by(origen_id=origen_id).delete()
+            NucleusData.query.filter_by(id=origen_id).delete()
+            db.session.commit()
 
 
 def test_rendicion_viaja_validacion_deposito_evidencia_cierre(app, auth_client, monkeypatch):

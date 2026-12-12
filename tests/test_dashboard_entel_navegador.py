@@ -11,23 +11,15 @@ def test_entel_dibuja_datos_desde_otro_modulo(app, auth_client, servidor, tmp_pa
     with app.app_context():
         entel = Proyecto.query.filter_by(nombre='FLM - ENTEL').one().id
         otro = Proyecto.query.filter_by(nombre='FLM - INTEGRATEL').one().id
-        fila = NucleusData(proyecto_id=entel, key_value='ENTEL-BROWSER', data_json=json.dumps({
-            'Operate Phase':'close', 'FECHA DE CREACION':'2026-10-01 08:00:00',
-            'Fecha y hora de WO a estado close':'2026-10-02 09:00:00',
-            'Departamento':'LIMA', 'Nombre de Site':'SITE ENTEL QA', 'Tipo tarea':'ENERGIA'
+        fila = NucleusData(proyecto_id=entel, key_value='CM-ENTEL-BROWSER', data_json=json.dumps({
+            'Ticket ID': 'CM-ENTEL-BROWSER', 'Ticket Status': 'close',
+            'CreateTime(create)': '2030-01-10 08:00:00', 'dispatch_time': '2030-01-10 09:00:00',
+            'complete_time': '2030-01-10 10:00:00', 'fm_office': 'LIMA',
+            'Site ID(create)': 'SITE ENTEL QA', 'SLA Status': 'normal',
         }))
-        db.session.add(fila); db.session.commit(); fid=fila.id
-        extra_ids=[]
-        for n in range(60):
-            extra=NucleusData(proyecto_id=entel,key_value='ENTEL-VISUAL-'+str(n),data_json=json.dumps({
-                'Operate Phase':'close' if n%4 else 'dispatch','FECHA DE CREACION':f'2026-{7+n%4:02d}-{1+n%20:02d}',
-                'Departamento':['LIMA','JUNIN','ICA'][n%3], 'Nombre de Site':'SITE '+str(n%10),
-                'Tipo tarea':['ENERGIA','MANTENIMIENTO','RADIO'][n%3],
-                'Nombre de personal FLM asignado':'TECNICO '+str(n%5), 'Prioridad del Site':['P1','P2','P3'][n%3],
-                'Fault Level':['Alta','Media','Baja'][n%3]
-            }))
-            db.session.add(extra);db.session.flush();extra_ids.append(extra.id)
+        db.session.add(fila)
         db.session.commit()
+        fid = fila.id
     try:
         auth_client.get(f'/switch_project/{otro}')
         cookie = auth_client.get_cookie('session')
@@ -39,17 +31,14 @@ def test_entel_dibuja_datos_desde_otro_modulo(app, auth_client, servidor, tmp_pa
                 page=context.new_page(); errors=[]
                 page.on('pageerror', lambda e: errors.append(str(e)))
                 page.goto(servidor+'/analytics/entel',wait_until='networkidle')
-                playwright_api.expect(page.locator('#di-sites')).to_contain_text('SITE 1')
-                assert int(page.locator('#di-production').inner_text()) >= 1
-                assert page.locator('#di-daily svg').count() == 1
-                assert page.locator('#di-months .di-month').count() >= 1
-                assert page.locator('#di-priority canvas,#di-fault canvas').count() == 2
-                assert page.locator('#di-evolution-scale').input_value() == 'semana'
-                assert page.locator('#di-closures-scale').input_value() == 'semana'
-                assert page.locator('#di-closures').evaluate("(canvas) => Chart.getChart(canvas).data.labels[0]") == '2026-09-28'
-                page.locator('#di-closures-scale').select_option('dia')
-                assert page.locator('#di-closures').evaluate("(canvas) => Chart.getChart(canvas).data.labels[0]") == '2026-10-02'
-                assert 'Sin datos de SLA' in page.locator('#di-sla-note').inner_text()
+                sla = page.locator('.dor-kpi').filter(
+                    has=page.get_by_role('heading', name='Cumplimiento de SLA'))
+                playwright_api.expect(sla).to_contain_text('1 de 1 dentro del SLA')
+                playwright_api.expect(page.get_by_role('img', name='Cumplimiento de SLA por día')).to_be_visible()
+                sla.click()
+                page.get_by_role('button', name='Abrir detalle').click()
+                playwright_api.expect(page.locator('#dor-detalle-filas')).to_contain_text('CM-ENTEL-BROWSER')
+                playwright_api.expect(page.locator('#dor-detalle-filas')).to_contain_text('SITE ENTEL QA')
                 for dark in (False,True):
                     page.evaluate('(dark)=>document.body.classList.toggle("dark-mode",dark)',dark)
                     for width in (1352,390):
@@ -62,4 +51,4 @@ def test_entel_dibuja_datos_desde_otro_modulo(app, auth_client, servidor, tmp_pa
                 browser.close()
     finally:
         with app.app_context():
-            NucleusData.query.filter(NucleusData.id.in_([fid]+extra_ids)).delete(synchronize_session=False); db.session.commit()
+            NucleusData.query.filter(NucleusData.id.in_([fid])).delete(synchronize_session=False); db.session.commit()

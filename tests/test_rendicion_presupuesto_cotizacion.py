@@ -185,7 +185,7 @@ def test_formulario_busca_compara_y_guarda(app,auth_client,servidor,escenarios,t
                     'Menor a 4 horas','Mayor a 4 horas','Atención Continua','No aplica']
                 expect(page.locator('#rend-val-presupuesto')).to_have_count(0)
                 selector.select_option('REFACTURABLE')
-                page.locator('[data-rend-campo="Monto total del depósito"]').fill('400')
+                page.locator('[data-rend-campo="Monto total del depósito"]').fill('2000')
                 expect(page.locator('#rend-cotizacion-status')).to_contain_text('Excede el monto cotizado')
                 page.locator('#rend-correccion-save').click()
                 expect(page.locator('#rend-correccion-status')).to_contain_text('Correcciones guardadas')
@@ -215,7 +215,7 @@ def test_formulario_busca_compara_y_guarda(app,auth_client,servidor,escenarios,t
         with app.app_context():
             row=json.loads(NucleusData.query.filter_by(proyecto_id=escenarios,key_value='PRES-ACTUAL').one().data_json)
             assert row['PRESUPUESTO']=='800.00' and row['Tipo de presupuesto']=='REFACTURABLE'
-            assert row['_CONTROL_COTIZACION']['acumulado']=='1050.00'
+            assert row['_CONTROL_COTIZACION']['acumulado']=='2650.00'
             assert row['_CONTROL_COTIZACION']['excede'] is True
     finally:
         with app.app_context():

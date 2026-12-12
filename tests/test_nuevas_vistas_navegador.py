@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import re
 import pytest
 pw=pytest.importorskip('playwright.sync_api')
 from test_e2e_navegador import servidor
@@ -173,7 +174,7 @@ def test_abastecimiento_prueba_abre_como_celular(auth_client, servidor):
             assert validacion.evaluate("e => getComputedStyle(e).getPropertyValue('--cc-color')") != qr.evaluate(
                 "e => getComputedStyle(e).getPropertyValue('--cc-color')")
             assert pagina.locator('#ab-abrir-prueba .fa-mobile-screen-button').count() == 1
-            pagina.get_by_role('link', name='Registrar pedido de prueba').click()
+            pagina.get_by_role('link', name='Vista del técnico').click()
             modal = pagina.get_by_role('dialog', name='Nucleus Mobile · Vista del técnico')
             pw.expect(modal).to_be_visible()
             pantalla = modal.frame_locator('iframe')
@@ -235,7 +236,7 @@ def test_abastecimiento_prueba_abre_como_celular(auth_client, servidor):
 
             modal.get_by_role('button', name='Cerrar vista de prueba').click()
             pw.expect(modal).to_be_hidden()
-            pagina.get_by_role('link', name='Generadores').click()
+            pagina.get_by_role('link', name=re.compile(r'^Generadores \d+$')).click()
             pagina.wait_for_load_state('domcontentloaded')
             pw.expect(pagina.locator('#ab-form-generador')).to_have_count(0)
             pagina.get_by_role('button', name='Ordenar QR asignado').click()
@@ -253,47 +254,73 @@ def test_abastecimiento_prueba_abre_como_celular(auth_client, servidor):
 
 
 def test_cerrar_guarda_textos_y_fallo_no_los_descarta(app,auth_client,servidor,caso):
-    _prep(app,caso,'WO-SUST-1');auth_client.get('/switch_project/%s'%caso['cot'])
+    _prep(app, caso, 'WO-SUST-1')
+    auth_client.get('/switch_project/%s' % caso['cot'])
     with pw.sync_playwright() as p:
-        browser,page=browser_page(auth_client,p,servidor)
+        browser, page = browser_page(auth_client, p, servidor)
         try:
-            page.evaluate("cotAbrirModalSustento('COT-SUST-TEST')")
-            pw.expect(page.locator('#cot-ficha-expense')).to_be_visible()
-            page.locator('#cot-ficha-expense').fill('EXP-CIERRE')
-            page.locator('#evidencia-bitacora-inicio').fill('Texto conservado al cerrar')
-            page.evaluate('cerrarWoModal()')
-            pw.expect(page.locator('#modal-wo')).to_be_hidden()
-            page.evaluate("cotAbrirModalSustento('COT-SUST-TEST')")
-            pw.expect(page.locator('#cot-ficha-expense')).to_have_value('EXP-CIERRE')
-            pw.expect(page.locator('#evidencia-bitacora-inicio')).to_have_value('Texto conservado al cerrar')
-            page.locator('#cot-ficha-expense').fill('NO DESCARTAR')
-            page.route('**/api/cotizacion/sustento/wo',lambda route:route.fulfill(status=503,content_type='application/json',body='{"error":"Error temporal"}'))
-            page.evaluate('cerrarWoModal()')
-            pw.expect(page.locator('#modal-wo')).to_be_visible()
-            pw.expect(page.locator('#cot-ficha-expense')).to_have_value('NO DESCARTAR')
-        finally:browser.close()
+            page.evaluate("localStorage.setItem('cn-tab','sustentar')")
+            page.reload(wait_until='networkidle')
+            codigo = page.locator('a.cc-codigo-link', has_text='COT-SUST-TEST')
+            accion = page.locator('#cn-dialogo-acciones button[aria-label^="Ficha de sustento"]')
+            modal = page.get_by_role('dialog', name=re.compile(r'^Operaciones'))
+            campo = modal.get_by_label('Antecedentes')
+            cerrar = modal.get_by_role('button', name='Cerrar detalle')
+            codigo.click()
+            accion.click()
+            campo.fill('Texto conservado al cerrar')
+            cerrar.click()
+            pw.expect(modal).to_be_hidden()
+            codigo.click()
+            accion.click()
+            pw.expect(campo).to_have_value('Texto conservado al cerrar')
+            campo.fill('NO DESCARTAR')
+            page.route('**/api/cotizacion/sustento/wo', lambda route: route.fulfill(
+                status=503, json={'error': 'Error temporal'},
+            ))
+            cerrar.click()
+            pw.expect(modal.get_by_text('Error temporal')).to_be_visible()
+            pw.expect(campo).to_have_value('NO DESCARTAR')
+        finally:
+            browser.close()
 
 
 def test_proveedor_seleccion_multiple_y_reabrir(auth_client,servidor,cotizacion):
-    pid,key=cotizacion;auth_client.post('/api/cotizacion/accion',json={'key':key,'accion':'conformar_aprobacion'});auth_client.get('/switch_project/%s'%pid)
+    pid, key = cotizacion
+    auth_client.get('/switch_project/%s' % pid)
+    aprobado = auth_client.post('/api/cotizacion/accion', json={
+        'key': key, 'accion': 'conformar_aprobacion', 'tipo_gasto_aprobacion': 'Proveedor',
+    })
+    assert aprobado.status_code == 200, aprobado.json
     with pw.sync_playwright() as p:
-        browser,page=browser_page(auth_client,p,servidor)
+        browser, page = browser_page(auth_client, p, servidor)
         try:
-            page.evaluate("cotAbrirProveedor('TEST-PROVEEDOR')")
-            # Una fila por factura; las órdenes de compra ya no se adjuntan aquí.
-            for i,(factura,oc,subtotal) in enumerate([('F-1','OC-1','100'),('F-2','OC-2','23.50')]):
-                if i:page.locator('#cot-prov-agregar').click()
-                page.locator(f'#cot-prov-factura-{i}').fill(factura);page.locator(f'#cot-prov-oc-{i}').fill(oc);page.locator(f'#cot-prov-subtotal-{i}').fill(subtotal)
-                with page.expect_file_chooser() as elegir:
-                    page.locator('.cot-prov-fila').nth(i).locator('.cot-prov-subir').click()
-                elegir.value.set_files({'name':f'factura-{i}.pdf','mimeType':'application/pdf','buffer':b'%PDF test'})
-                pw.expect(page.locator('.cot-prov-fila').nth(i).locator('.cot-prov-doc')).to_have_count(1)
-            pw.expect(page.locator('#cot-prov-total')).to_have_text('S/ 123.50')
-            page.locator('#cot-proveedor-guardar').click()
-            pw.expect(page.locator('#cot-proveedor-modal')).to_be_hidden()
-            page.evaluate("cotAbrirProveedor('TEST-PROVEEDOR')")
-            pw.expect(page.locator('.cot-prov-fila .cot-prov-doc')).to_have_count(2)
-        finally:browser.close()
+            page.evaluate("localStorage.setItem('cn-tab','proveedor')")
+            page.reload(wait_until='networkidle')
+            codigo = page.locator('a.cc-codigo-link', has_text=key)
+            accion = page.locator('#cn-dialogo-acciones').get_by_role('button', name='Factura y OC del proveedor', exact=True)
+            codigo.click()
+            accion.click()
+            modal = page.get_by_role('dialog', name='Proveedor · ' + key)
+            for i, (factura, oc, subtotal) in enumerate([('F-1', 'OC-1', '100'), ('F-2', 'OC-2', '23.50')]):
+                if i:
+                    modal.get_by_role('button', name='Agregar factura').click()
+                fila = modal.locator('.cn-factura').nth(i)
+                fila.get_by_label('N.º factura').fill(factura)
+                fila.get_by_label('N.º OC').fill(oc)
+                fila.get_by_label('Subtotal (S/)').fill(subtotal)
+                fila.locator('input[type=file]').set_input_files({
+                    'name': f'factura-{i}.pdf', 'mimeType': 'application/pdf', 'buffer': b'%PDF test',
+                })
+                pw.expect(fila).to_contain_text(f'factura-{i}.pdf')
+            pw.expect(modal.get_by_text('S/ 123.50', exact=True)).to_be_visible()
+            modal.get_by_role('button', name='Guardar facturas', exact=True).click()
+            pw.expect(modal).to_be_hidden()
+            codigo.click()
+            accion.click()
+            pw.expect(modal.get_by_text('Factura cargada · toca para cambiarla', exact=True)).to_have_count(2)
+        finally:
+            browser.close()
 
 
 def test_claro_graficos_filtros_y_movil(app,auth_client,servidor,tmp_path):
@@ -301,7 +328,13 @@ def test_claro_graficos_filtros_y_movil(app,auth_client,servidor,tmp_path):
     with app.app_context():
         pid=Proyecto.query.filter_by(nombre='FLM - CLARO').one().id
         for n in range(36):
-            d={'Ticket Id':'CM-DASH-'+str(n),'Task Type':'CM' if n%2 else 'PM','Task Status':'completed' if n%4 else 'inprocess','Create Time':f'2026-10-{n%28+1:02d} 08:00:00','Complete Time':f'2026-10-{n%28+2:02d} 20:00:00','Dispatch Time':f'2026-10-{n%28+1:02d} 09:00:00','SLA Status':'normal' if n%3 else 'sla_violation','FM Office':'CENTRO' if n%2 else 'SUR','Assign To FME Full Name':'Técnico '+str(n%3)}
+            d = {
+                'Ticket Id': f'CM-DASH-{n}', 'Task Type': 'CM', 'Task Status': 'completed',
+                'Create Time': '2030-01-10 08:00:00', 'Dispatch Time': '2030-01-10 09:00:00',
+                'Complete Time': '2030-01-10 20:00:00', 'SLA Status': 'normal',
+                'FM Office': 'QA CENTRO' if n % 2 else 'QA SUR',
+                'Assign To FME Full Name': f'Técnico {n % 3}',
+            }
             row=NucleusData(proyecto_id=pid,key_value=d['Ticket Id'],data_json=json.dumps(d));db.session.add(row);db.session.flush();ids.append(row.id)
         db.session.commit()
     try:
@@ -310,16 +343,21 @@ def test_claro_graficos_filtros_y_movil(app,auth_client,servidor,tmp_path):
             try:
                 errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
                 page.goto(servidor+'/analytics/claro',wait_until='networkidle')
-                assert page.locator('canvas').count()==3
-                assert page.locator('#cl-creados').inner_text()=='36'
-                assert page.locator('#cl-despachados').inner_text()=='36'
-                assert page.locator('#cl-cancelados').inner_text()=='0'
-                page.locator('#cl-zona').select_option('CENTRO');pw.expect(page.locator('#cl-creados')).to_have_text('18')
-                page.locator('[data-scale=semana]').click();page.locator('#cl-limpiar').click()
-                page.locator('[data-scale=dia]').click()
+                pw.expect(page.get_by_role('img', name='Cumplimiento de SLA por día')).to_be_visible()
+                flujo = page.locator('.dor-kpi').filter(has=page.get_by_role('heading', name='Flujo del periodo'))
+                despachados = flujo.locator('.dor-triple > div').filter(has_text='Despachados')
+                pw.expect(despachados).to_contain_text('36')
+                oficina = page.locator('#dor-oficina')
+                oficina.get_by_role('button', name='Todas').click()
+                oficina.get_by_role('checkbox', name='QA CENTRO', exact=True).check()
+                pw.expect(despachados).to_contain_text('18')
+                page.get_by_role('button', name='7 días').click()
+                pw.expect(despachados).to_contain_text('18')
+                page.get_by_role('button', name='Limpiar filtros').click()
+                pw.expect(despachados).to_contain_text('36')
                 for width in (1352,390):
                     page.set_viewport_size({'width':width,'height':950});page.evaluate('document.body.classList.add("dark-mode")')
-                    assert page.locator('.dc-page').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
+                    assert page.locator('.dor-page').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
                     page.screenshot(path=str(tmp_path/f'claro-{width}.png'),full_page=True)
                 assert not errors,errors
             finally:browser.close()

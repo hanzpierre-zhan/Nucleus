@@ -51,15 +51,18 @@ def test_sustento_solo_en_evidencia(app,auth_client,servidor,tmp_path):
                 assert 'SUSTENTO_' not in page.locator('#col-list').inner_text()
                 page.evaluate("Object.defineProperty(navigator.clipboard,'writeText',{value:async t=>{window.copiedTest=t},configurable:true});copiarRendicionTSV()")
                 assert 'SUSTENTO_' not in page.evaluate('window.copiedTest.split(\'\\n\')[0]')
-                assert '12.50' not in page.evaluate('window.copiedTest')
                 copied=page.evaluate('window.copiedTest').splitlines()
-                assert copied[1].split('\t')[copied[0].split('\t').index('ESTADO')]=='4.CON SUSTENTO'
+                tsv_headers = copied[0].split('\t')
+                tsv_row = next(row.split('\t') for row in copied[1:] if 'COB-TEST' in row.split('\t'))
+                assert '12.50' not in tsv_row
+                assert tsv_row[tsv_headers.index('ESTADO')]=='4.CON SUSTENTO'
                 exported=page.evaluate("(()=>{let rows;const old=XLSX.writeFile;XLSX.writeFile=wb=>{rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1})};try{descargarExcel()}finally{XLSX.writeFile=old}return rows})()")
-                assert exported[1][exported[0].index('ESTADO')]=='4.CON SUSTENTO'
+                excel_row = next(row for row in exported[1:] if 'COB-TEST' in row)
+                assert excel_row[exported[0].index('ESTADO')]=='4.CON SUSTENTO'
                 assert 'F1.Fecha Solicitud' in exported[0]
                 for campo,valor in [('Mes Solicitud','9.Septiembre'),('Día Solicitud',29),('Mes Pago','10.Octubre'),('Día Pago',1)]:
-                    assert exported[1][exported[0].index(campo)]==valor
-                    assert copied[1].split('\t')[copied[0].split('\t').index(campo)]==str(valor)
+                    assert excel_row[exported[0].index(campo)]==valor
+                    assert tsv_row[tsv_headers.index(campo)]==str(valor)
                 assert page.locator('.tabulator-col[tabulator-field="Marca temporal"]').inner_text().startswith('F1.Fecha Solicitud')
                 parts=page.evaluate("['01/01/2026','2026-02-28','31/02/2026','',null].map(v=>[rendParteFechaExport({'Marca temporal':v},'Mes Solicitud'),rendParteFechaExport({'Marca temporal':v},'Día Solicitud')])")
                 assert parts==[['1.Enero',1],['2.Febrero',28],['',''],['',''],['','']]

@@ -45,6 +45,13 @@
       const respuesta = await fetch(panel.dataset.excel, {
         cache: 'no-store', signal: consulta.signal, headers: etiqueta ? {'If-None-Match': etiqueta} : {},
       });
+      if ([401, 403].includes(respuesta.status) || respuesta.redirected) {
+        filas = [];
+        etiqueta = estado.dataset.vigente = '';
+        tabla.tHead.replaceChildren();
+        pintar();
+        throw Error('Tu sesión venció o ya no tienes acceso a la bitácora.');
+      }
       if (respuesta.status !== 304) {
         const datos = await respuesta.json().catch(() => ({}));
         if (!respuesta.ok) throw Error(datos.error || 'No se pudo consultar el Excel.');

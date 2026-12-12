@@ -25,7 +25,7 @@ def test_e2e_seleccionar_y_guardar_supervisor_integratel(app, auth_client, servi
         rid = fila.id
     try:
         with pw.sync_playwright() as playwright:
-            navegador = playwright.chromium.launch(channel='chrome')
+            navegador = playwright.chromium.launch()
             contexto = navegador.new_context()
             contexto.add_cookies([{'name': 'session', 'value': auth_client.get_cookie('session').value,
                                    'domain': '127.0.0.1', 'path': '/'}])
@@ -44,7 +44,7 @@ def test_e2e_seleccionar_y_guardar_supervisor_integratel(app, auth_client, servi
             with pagina.expect_response(
                 lambda r: '/api/cot-new/guardar' in r.url and r.request.method == 'POST', timeout=10000
             ) as guardado:
-                pagina.get_by_role('button', name='Guardar', exact=True).click()
+                pagina.get_by_role('button', name='Guardar borrador', exact=True).click()
             assert guardado.value.ok
             navegador.close()
         with app.app_context():

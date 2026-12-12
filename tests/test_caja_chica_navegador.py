@@ -4,7 +4,7 @@ import pytest
 _pw = pytest.importorskip('playwright.sync_api')
 sync_playwright, expect = _pw.sync_playwright, _pw.expect
 from test_e2e_navegador import servidor
-from test_caja_chica import tecnico
+from test_caja_chica import foto, tecnico
 
 
 def test_justificacion_en_etapas_y_editor_conserva_detalles(app, auth_client, servidor, tecnico, tmp_path):
@@ -79,26 +79,29 @@ def test_justificacion_en_etapas_y_editor_conserva_detalles(app, auth_client, se
             browser.close()
 
 
-def test_portal_tecnico_con_tres_filtros_y_botones_redondos(app, servidor, tecnico):
+def test_portal_tecnico_abre_depositos_y_vuelve_a_la_lista(app, auth_client, servidor, tecnico):
     cli, headers = tecnico
     result = cli.post('/mobile/caja-chica/solicitar', headers=headers, json={
         'proyecto': 'CLARO', 'motivo': 'Solicitud activa de prueba', 'banco': 'BCP',
         'cuenta': '00123456789012345678', 'items': [{'tipo_gasto': 'Peajes', 'monto': '50'}]})
     assert result.status_code == 200, result.json
+    sid = result.json['solicitud']['id']
+    assert auth_client.post(f'/api/caja-chica/{sid}/validar').status_code == 200
+    assert auth_client.post(f'/api/caja-chica/{sid}/depositar', data={'monto': '50', 'foto': foto()}).status_code == 200
     cookie = cli.get_cookie('session')
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
-            context = browser.new_context(viewport={'width': 390, 'height': 844})
+            context = browser.new_context(viewport={'width': 390, 'height': 844},
+                                          geolocation={'latitude': -12.04, 'longitude': -77.03},
+                                          permissions=['geolocation'])
             context.add_cookies([{'name': 'session', 'value': cookie.value, 'domain': '127.0.0.1', 'path': '/'}])
             page = context.new_page()
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(servidor + '/mobile/caja-chica')
             expect(page.locator('#cc-inicio')).to_be_visible()
-            assert page.locator('#cc-filtros button').count() == 3
-            assert 'Rechazado' not in page.locator('#cc-filtros').inner_text()
-            page.locator('[data-filtro=validar]').click()
+            expect(page.locator('#cc-filtros')).to_be_hidden()
             card = page.locator('#cc-lista button.deposit').filter(has_text=result.json['solicitud']['codigo'])
             expect(card).to_be_visible()
             assert card.evaluate('e=>getComputedStyle(e).borderRadius') == '24px'
@@ -129,7 +132,7 @@ def test_acciones_abren_detalle_y_header_valida_o_anula(app, auth_client, servid
             context.add_cookies([{'name': 'session', 'value': cookie.value, 'domain': '127.0.0.1', 'path': '/'}])
             page = context.new_page()
             posts = []
-            page.on('request', lambda r: posts.append(r.url) if r.method == 'POST' else None)
+            page.on('request', lambda r: posts.append(r.url) if r.method == 'POST' and '/api/caja-chica/' in r.url else None)
             page.goto(servidor + '/caja-chica/')
             page.locator('[data-tab="validacion"]').click()
             for titulo in ('Validar', 'Anular'):
@@ -139,6 +142,7 @@ def test_acciones_abren_detalle_y_header_valida_o_anula(app, auth_client, servid
                 page.locator('#cc-solicitud-dialogo [aria-label="Cerrar detalle"]').click()
             assert page.locator('#cc-lista button[title="Rechazar"]').count() == 0
             page.locator('#cc-lista a').filter(has_text=sol['codigo']).click()
+            page.locator('.cc-tiempo label').filter(has_text='No aplica').click()
             page.locator('#cc-solicitud-validar').click()
             confirmacion = page.get_by_role('dialog', name='Validar solicitud')
             expect(confirmacion).to_contain_text('pasará a Por depositar')

@@ -75,50 +75,54 @@ def test_fallo_de_red_no_repite_un_alta_que_pudo_haberse_guardado(pagina_numerac
 
 
 def test_editor_generar_usa_clave_confirmada_y_no_repite_alta_si_falla_pdf(app, auth_client, servidor):
-    from models import Proyecto
+    import json
+    from db import db
+    from models import Proyecto, NucleusData
+
+    clave = 'EN-2030-01-9000300'
     with app.app_context():
         pid = Proyecto.query.filter_by(nombre='Cotizaciones').one().id
-    auth_client.get(f'/switch_project/{pid}')
-    cookie = auth_client.get_cookie('session')
-    with playwright_api.sync_playwright() as p:
-        try:
+        fila = NucleusData(proyecto_id=pid, key_value=clave, data_json=json.dumps({
+            'N° COTIZACION': clave, 'CLIENTE': 'ENTEL', 'PROYECTO FLM': 'FLM - ENTEL',
+            'ESTADO COTIZACION': 'Pdt. Cotización', 'NOMBRE SITE': 'SITE QA', 'MOTIVO': 'Servicio',
+            'ITEMS_JSON': json.dumps([{'texto': 'Servicio', 'cantidad': '1', 'valor_unitario': '10'}]),
+        }))
+        db.session.add(fila)
+        db.session.commit()
+        rid = fila.id
+    try:
+        cookie = auth_client.get_cookie('session')
+        with playwright_api.sync_playwright() as p:
             browser = p.chromium.launch()
-        except Exception as error:
-            pytest.skip('Chromium no disponible: ' + str(error))
-        try:
-            context = browser.new_context()
-            context.add_cookies([{'name': 'session', 'value': cookie.value, 'domain': '127.0.0.1', 'path': '/'}])
-            page = context.new_page()
-            errors, altas, pdfs = [], [], []
-            page.on('pageerror', lambda error: errors.append(str(error)))
-            def alta(route):
-                altas.append(route.request.post_data_json)
-                route.fulfill(json={'success': True, 'key': 'EN-2026-10-9000300', 'numero': 'EN-2026-10-9000300'})
-            def pdf(route):
-                pdfs.append(route.request.post_data_json)
-                route.fulfill(status=400, json={'error': 'PDF de prueba no generado'})
-            page.route('**/api/rows/add', alta)
-            page.route('**/api/cotizacion/registro_generar', pdf)
-            page.goto(servidor + '/', wait_until='networkidle')
-            page.wait_for_function('typeof aniadirRegistroCotizaciones === "function"')
-            page.evaluate("""() => {
-                cotiEditMode=false;cotiEditKey=null;
-                const body=document.querySelector('#mar-fields');body.innerHTML='';
-                aniadirRegistroCotizaciones(body);
-                document.querySelector('#modal-add-registro').style.display='flex';
-                const cliente=body.querySelector('[data-field="CLIENTE"]');cliente.value='ENTEL';
-                cliente.dispatchEvent(new Event('change'));
-                cotRegRecoger=()=>[{texto:'Servicio',valor_total:'10.00'}];
-                guardarModalRegistro('generar');
-            }""")
-            page.wait_for_function('cotiEditKey === "EN-2026-10-9000300"')
-            page.get_by_text('PDF de prueba no generado', exact=True).wait_for()
-            assert len(altas) == 1
-            assert altas[0]['key'] == ''
-            assert altas[0]['numeracion_modo'] == 'automatico'
-            assert 'undefined' not in altas[0]['data']
-            assert pdfs == [{'key': 'EN-2026-10-9000300'}]
-            assert page.evaluate('cotiEditMode') is True
-            assert not errors, errors
-        finally:
-            browser.close()
+            try:
+                page = browser.new_page()
+                page.context.add_cookies([{'name': 'session', 'value': cookie.value,
+                                           'domain': '127.0.0.1', 'path': '/'}])
+                altas, pdfs, errors = [], [], []
+                page.on('pageerror', lambda error: errors.append(str(error)))
+                page.route('**/api/cot-new/agregar', lambda route: (
+                    altas.append(route.request.post_data_json), route.abort()))
+
+                def fallo_pdf(route):
+                    pdfs.append(route.request.post_data_json)
+                    route.fulfill(status=503, json={'error': 'PDF de prueba no generado'})
+
+                page.route('**/api/cot-new/generar', fallo_pdf)
+                page.goto(servidor + '/cot-new/', wait_until='networkidle')
+                fila_ui = page.locator('.cc-fila-solicitud').filter(has_text=clave)
+                fila_ui.get_by_role('button', name='Editar cotización', exact=True).click()
+                modal = page.locator('#cc-solicitud-dialogo')
+                for _ in range(2):
+                    modal.get_by_role('button', name='Generar cotización', exact=True).click()
+                    with page.expect_response('**/api/cot-new/generar'):
+                        page.locator('#nucleus-dialog-ok').click()
+                    playwright_api.expect(modal.get_by_text('PDF de prueba no generado', exact=True)).to_be_visible()
+                assert altas == []
+                assert pdfs == [{'key': clave}, {'key': clave}]
+                assert not errors, errors
+            finally:
+                browser.close()
+    finally:
+        with app.app_context():
+            db.session.delete(db.session.get(NucleusData, rid))
+            db.session.commit()
