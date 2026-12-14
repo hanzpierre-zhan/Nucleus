@@ -459,8 +459,7 @@
     const lista = el('div', 'fv-menu-lista');
     lista.append(el('div', 'fv-menu-etiqueta', 'Filtrar tickets'), filtros, bLista, bCols, bOrden, bImportar);
     if (esAdmin()) {
-      lista.append(el('div', 'fv-menu-etiqueta', 'Datos FLM'),
-        item('fv-abrir-enlace', 'fa-cloud-arrow-down', 'Enlace de OneDrive…', () => { cerrarMenu(); abrirEnlaceOneDrive(); }));
+      lista.append(item('fv-abrir-enlace', 'fa-cloud-arrow-down', 'Enlace', () => { cerrarMenu(); abrirEnlaceOneDrive(); }));
     }
     opciones.prepend(lista);
   }
@@ -468,7 +467,7 @@
   function abrirEnlaceOneDrive() {
     let cfg = {};
     try { cfg = JSON.parse(document.getElementById('flm-excel-config')?.textContent || '{}'); } catch (_) {}
-    const {d, cuerpo, pie, boton} = ventanaFv('Datos FLM desde OneDrive', 'fv-dialogo-ancho');
+    const {d, cuerpo, pie, boton} = ventanaFv('Enlace', 'fv-dialogo-ancho');
     const input = Object.assign(el('input'), {type: 'url', id: 'fv-enlace-onedrive', autocomplete: 'off',
       placeholder: 'https://empresa.sharepoint.com/:f:/g/...'});
     input.value = cfg.enlace || '';

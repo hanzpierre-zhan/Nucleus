@@ -107,7 +107,7 @@ def test_navegador_flm_excel_muestra_operacion_y_enlace(app, auth_client, monkey
                 enlace = pagina.locator('#fv-abrir-enlace')
                 pw.expect(enlace).to_be_visible(timeout=10000)
                 enlace.click()
-                pw.expect(pagina.get_by_role('heading', name='Datos FLM desde OneDrive')).to_be_visible()
+                pw.expect(pagina.get_by_role('heading', name='Enlace')).to_be_visible()
                 pw.expect(pagina.locator('#fv-enlace-onedrive')).to_be_visible()
             finally:
                 navegador.close()

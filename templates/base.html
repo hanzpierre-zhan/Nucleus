@@ -107,9 +107,10 @@
                 {% if _ve_flm %}
                 <div class="sidebar-section-label">FLM</div>
                 {% for operador, etiqueta in [('claro','Claro'),('entel','Entel'),('integratel','Integratel'),('pext','PEXT')] %}
-                {% if 'FLM - ' ~ operador|upper in _ve_flm %}
-                {% set ruta = url_for('vistas_nuevas.flm_excel', operador=operador) %}
-                <a href="{{ ruta }}" class="sidebar-link{% if request.path == ruta %} active{% endif %}" data-nav="{{ ruta }}" title="Excel FLM · {{ etiqueta }}">
+                {% set ns = namespace(proyecto=None) %}
+                {% for p in proyectos_list %}{% if p.nombre == 'FLM - ' ~ operador|upper %}{% set ns.proyecto = p %}{% endif %}{% endfor %}
+                {% if 'FLM - ' ~ operador|upper in _ve_flm and ns.proyecto %}
+                <a href="/switch_project/{{ ns.proyecto.id }}?next=/" class="sidebar-link{% if request.path == '/' and ns.proyecto.id == session.get('current_proyecto_id') %} active{% endif %}" data-nav="/" title="{{ etiqueta }}">
                     <img class="project-brand-icon" src="/static/img/project-{{ operador }}.svg?v=1" width="20" height="20" alt="">
                     <span class="sidebar-link-text">{{ etiqueta }}</span>
                 </a>
@@ -274,7 +275,7 @@
     <script src="{{ url_for('static', filename='js/catalogos-autocomplete.js') }}?v=1"></script>
 
     {# FLM: antes de la tabla, para que ajuste sus columnas antes del primer dibujo. #}
-    {% if _vista_flm %}<script src="/static/js/flm-vista.js?v=41"></script>{% endif %}
+    {% if _vista_flm %}<script src="/static/js/flm-vista.js?v=42"></script>{% endif %}
     {% block scripts %}{% endblock %}
 
     <!-- Bottom Nav Bar para móvil: se construye a partir del sidebar existente -->
