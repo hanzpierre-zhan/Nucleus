@@ -86,8 +86,12 @@ def flm_excel(operador):
     if operador not in ARCHIVOS:
         abort(404)
     _menu, proyecto, _ = _acceso_flm_excel(operador)
-    # Misma vista de Operación FLM (tabla, pestañas, SLA y tuerca).
-    return redirect(url_for('auth.switch_project', pid=proyecto.id, next=url_for('pages.index')))
+    # Misma vista de Operación FLM, pero el grupo FLM carga del Excel compartido.
+    session.pop('flm_resource_context', None)
+    session['flm_vista_excel'] = operador
+    session['current_proyecto_id'] = int(proyecto.id)
+    session['current_proyecto_nombre'] = proyecto.nombre
+    return redirect(url_for('pages.index'))
 
 
 @bp.get('/flm-excel/<operador>/datos')

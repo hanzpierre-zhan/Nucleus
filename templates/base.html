@@ -93,7 +93,7 @@
                 {% if _proyectos_flm or _sites_id %}
                 <div class="sidebar-section-label">Operación FLM</div>
                 {% for p in _proyectos_flm %}
-                <a href="/switch_project/{{ p.id }}?next=/" class="sidebar-link {% if request.path == '/' and (p.id == session.get('current_proyecto_id') or (flm_resource_context and p.id == flm_resource_context.flm_id)) %}active{% endif %}" data-nav="/" title="{{ p.nombre }}">
+                <a href="/switch_project/{{ p.id }}?next=/" class="sidebar-link {% if request.path == '/' and not session.get('flm_vista_excel') and (p.id == session.get('current_proyecto_id') or (flm_resource_context and p.id == flm_resource_context.flm_id)) %}active{% endif %}" data-nav="/" title="{{ p.nombre }}">
                     {% set operator_icon = {'FLM - ENTEL': 'entel', 'FLM - CLARO': 'claro', 'FLM - INTEGRATEL': 'integratel', 'FLM - PEXT': 'pext'}.get(p.nombre) %}
                     {% if operator_icon %}<img class="project-brand-icon" src="/static/img/project-{{ operator_icon }}.svg?v=1" width="20" height="20" alt="" aria-hidden="true">{% else %}<i class="fa-solid {{ p.icono or 'fa-folder-open' }}"></i>{% endif %} <span class="sidebar-link-text">{{ p.nombre.replace('FLM - ', '')|title if p.nombre.startswith('FLM - ') and p.nombre != 'FLM - PEXT' else p.nombre.replace('FLM - ', '') }}</span>
                 </a>
@@ -110,7 +110,8 @@
                 {% set ns = namespace(proyecto=None) %}
                 {% for p in proyectos_list %}{% if p.nombre == 'FLM - ' ~ operador|upper %}{% set ns.proyecto = p %}{% endif %}{% endfor %}
                 {% if 'FLM - ' ~ operador|upper in _ve_flm and ns.proyecto %}
-                <a href="/switch_project/{{ ns.proyecto.id }}?next=/" class="sidebar-link{% if request.path == '/' and ns.proyecto.id == session.get('current_proyecto_id') %} active{% endif %}" data-nav="/" title="{{ etiqueta }}">
+                {% set ruta = url_for('vistas_nuevas.flm_excel', operador=operador) %}
+                <a href="{{ ruta }}" class="sidebar-link{% if request.path == '/' and session.get('flm_vista_excel') == operador and ns.proyecto.id == session.get('current_proyecto_id') %} active{% endif %}" data-nav="{{ ruta }}" title="FLM · {{ etiqueta }}">
                     <img class="project-brand-icon" src="/static/img/project-{{ operador }}.svg?v=1" width="20" height="20" alt="">
                     <span class="sidebar-link-text">{{ etiqueta }}</span>
                 </a>

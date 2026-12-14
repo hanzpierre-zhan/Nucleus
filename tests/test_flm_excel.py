@@ -18,7 +18,7 @@ def test_flm_excel_lee_cambios_pagina_y_busca_sin_importar(app, auth_client, mon
     guardar('CM-ANTES')
     monkeypatch.setitem(app.config, 'FLM_EXCEL_DIR', str(tmp_path))
     pagina = auth_client.get('/flm-excel/claro/')
-    assert pagina.status_code == 302 and '/switch_project/' in pagina.headers['Location']
+    assert pagina.status_code == 302 and pagina.headers['Location'].endswith('/')
     principal = auth_client.get(pagina.headers['Location'], follow_redirects=True)
     assert principal.status_code == 200 and b'flm-excel-config' in principal.data
 
@@ -128,12 +128,15 @@ def test_flm_operacion_lee_desde_excel_y_guarda_enlace(app, auth_client, monkeyp
     monkeypatch.setitem(app.config, 'FLM_EXCEL_DIR', str(tmp_path))
     with app.app_context():
         pid = Proyecto.query.filter_by(nombre='FLM - CLARO').one().id
-    auth_client.get('/switch_project/%s?next=/' % pid)
-    pagina = auth_client.get('/')
+    pagina = auth_client.get('/flm-excel/claro/', follow_redirects=True)
     html = pagina.get_data(as_text=True)
     assert pagina.status_code == 200
     assert 'CM-EXCEL-UNICO' in html and 'flm-excel-config' in html
-    assert '"solo_lectura": true' in html
+    assert '"solo_lectura": true' in html and '"grupo_excel": true' in html
+    # Operación FLM (grupo original) sigue usando la base de datos, no el Excel.
+    auth_client.get('/switch_project/%s?next=/' % pid)
+    operacion = auth_client.get('/').get_data(as_text=True)
+    assert 'CM-EXCEL-UNICO' not in operacion and '"grupo_excel": false' in operacion
     try:
         malo = auth_client.post('/api/flm-excel/enlace', json={'enlace': 'http://malo'})
         assert malo.status_code == 400

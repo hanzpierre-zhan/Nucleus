@@ -196,18 +196,21 @@ def filas_operacion(operador):
 
 
 def filas_si_activo(nombre_proyecto):
-    """Devuelve filas del Excel si Operación FLM usa OneDrive; si no, None."""
+    """Filas del Excel solo para el grupo FLM (modo OneDrive); None para Operación FLM."""
+    from flask import session
     nombre = str(nombre_proyecto or '').strip()
     if not nombre.upper().startswith('FLM - '):
         return None
     operador = nombre[6:].strip().lower()
-    if operador not in ARCHIVOS or not modo_operacion(operador):
+    if operador not in ARCHIVOS or session.get('flm_vista_excel') != operador:
         return None
+    if not modo_operacion(operador):
+        return []
     try:
         return filas_operacion(operador)[0]
     except Exception:
         current_app.logger.warning('No se pudo leer el Excel FLM de %s', operador, exc_info=True)
-        return None
+        return []
 
 
 def fuente_vigente(operador):

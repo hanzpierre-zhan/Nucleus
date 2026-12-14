@@ -222,20 +222,23 @@ def index():
     proy_actual_nombre = proy_actual.nombre.strip() if proy_actual and proy_actual.nombre else ''
     vistas_operativas_flm = False
     flm_operador = proy_actual_nombre.removeprefix('FLM - ').lower() if proy_actual_nombre in FLM_NOMBRES else ''
+    flm_grupo_excel = bool(flm_operador and session.get('flm_vista_excel') == flm_operador)
     flm_excel_activo = False
     flm_excel_aviso = ''
     flm_excel_enlace = ''
     flm_filas, flm_columnas, flm_campo = [], [], ''
-    if flm_operador:
+    if flm_grupo_excel:
         from services import flm_excel as flm_excel_srv
         flm_excel_enlace = flm_excel_srv.enlace_actual()
+        flm_excel_activo = True
         if flm_excel_srv.modo_operacion(flm_operador):
             try:
                 flm_filas, flm_columnas, flm_campo = flm_excel_srv.filas_operacion(flm_operador)
-                flm_excel_activo = True
             except Exception:
                 current_app.logger.warning('No se pudo leer el Excel FLM de %s', flm_operador, exc_info=True)
-                flm_excel_aviso = 'No se pudo leer el Excel compartido de OneDrive. Se muestran los datos guardados.'
+                flm_excel_aviso = 'No se pudo leer el Excel compartido de OneDrive. Revisa el enlace en la tuerca.'
+        else:
+            flm_excel_aviso = 'Configura el enlace de OneDrive en la tuerca (Enlace) para cargar los datos.'
     if proy_actual_nombre in FLM_NOMBRES and not contexto_recursos():
         from blueprints.operaciones import _proyecto_y_restricciones, renderizar_tablero
         clave_operativa = proy_actual_nombre.removeprefix('FLM - ').lower()
@@ -358,10 +361,11 @@ def index():
     # proyectos con miles de filas).
     if flm_excel_activo:
         manual_cols_data = []
-        columns_set = {c for c in flm_columnas if c and not str(c).startswith('_')}
-        for k in kpi_configs:
-            if k.tipo == 'DILACION':
-                columns_set.add(f"KPI_{k.nombre}")
+        if flm_columnas:
+            columns_set = {c for c in flm_columnas if c and not str(c).startswith('_')}
+            for k in kpi_configs:
+                if k.tipo == 'DILACION':
+                    columns_set.add(f"KPI_{k.nombre}")
         raw_data = []
         for fila_excel in flm_filas:
             d = dict(fila_excel)
@@ -472,7 +476,7 @@ def index():
 
     config_key = app_cfg.get('primary_key')
     pk = config_key.valor if config_key else 'NO_DEF'
-    if flm_excel_activo:
+    if flm_excel_activo and flm_campo:
         pk = flm_campo
 
     # Keys con MÁS DE UN cambio de estado registrado (por importación o manual).
@@ -591,7 +595,8 @@ def index():
                           puede_rendicion=puede_rend,
                           filtros_flm=filtros_flm, vistas_operativas_flm=vistas_operativas_flm,
                           flm_solo_lectura=flm_excel_activo, flm_onedrive_link=flm_excel_enlace,
-                          flm_excel_aviso=flm_excel_aviso, flm_operador=flm_operador)
+                          flm_excel_aviso=flm_excel_aviso, flm_operador=flm_operador,
+                          flm_grupo_excel=flm_grupo_excel)
 
     return html.replace(_MARCADOR_DATOS_TABLA, datos_json)
 
