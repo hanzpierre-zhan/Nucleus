@@ -431,11 +431,24 @@ def vista_movil_pantalla(nombre):
     _acceso()
     hoy = ahora_peru().date().isoformat()
     if nombre == 'material':
-        return render_template(
-            'material_movil.html',
-            tecnico={'nombre': 'Técnico de ejemplo', 'documento': '45212345', 'proyecto': 'ENTEL'},
-            catalogo=mat.catalogo(), csrf='preview', hoy=hoy, registrados=[],
-        )
+        tecnico = {'nombre': 'Técnico de ejemplo', 'documento': '45212345', 'proyecto': 'ENTEL'}
+        vista = request.args.get('vista')
+        if vista == 'liquidacion':
+            return render_template(
+                'material_movil.html',
+                tecnico=tecnico, catalogo=mat.catalogo(), csrf='preview', hoy=hoy,
+                registrados=[], prueba=True,
+            )
+        if vista == 'stock':
+            return render_template(
+                'material_stock_movil.html', tecnico=tecnico, prueba=True,
+                stock=[{
+                    'descripcion': 'Trapo industrial', 'cantidad_texto': '25', 'unidad': 'kg',
+                    'codigo': 'MAT001', 'guia': 'G-001', 'oc': 'OC-001', 'fecha_texto': '14/12/2026',
+                    'foto': False, 'id': 0,
+                }],
+            )
+        return render_template('material_inicio_movil.html', prueba=True)
     if nombre == 'caja':
         return render_template('caja_chica_inicio_tecnico.html', prueba=True)
     if nombre == 'asistencia':
@@ -475,6 +488,14 @@ def pantalla_movil():
     tecnico = _tecnico_movil()
     if not tecnico:
         return redirect(url_for('form_pruebas.inicio'))
+    return render_template('material_inicio_movil.html', prueba=False)
+
+
+@bp.get('/mobile/material/liquidacion')
+def pantalla_movil_liquidacion():
+    tecnico = _tecnico_movil()
+    if not tecnico:
+        return redirect(url_for('form_pruebas.inicio'))
     from blueprints.formularios_prueba import csrf
     from services.asistencia_movil import ficha
 
@@ -484,6 +505,22 @@ def pantalla_movil():
         registrados=[mat.a_dict(f) for f in MaterialMovimiento.query.filter_by(
             tipo='LIQUIDACION', tecnico_documento=tecnico['documento'])
             .order_by(MaterialMovimiento.id.desc()).limit(20).all()],
+    )
+
+
+@bp.get('/mobile/material/stock')
+def pantalla_movil_stock():
+    tecnico = _tecnico_movil()
+    if not tecnico:
+        return redirect(url_for('form_pruebas.inicio'))
+    from services.asistencia_movil import ficha
+
+    filas = MaterialMovimiento.query.filter_by(
+        tipo='INGRESO', tecnico_documento=tecnico['documento']
+    ).order_by(MaterialMovimiento.id.desc()).limit(100).all()
+    return render_template(
+        'material_stock_movil.html', tecnico=ficha(tecnico), prueba=False,
+        stock=[mat.a_dict(f) for f in filas],
     )
 
 

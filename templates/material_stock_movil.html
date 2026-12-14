@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Stock · Nucleus Mobile</title>
+  <link rel="icon" type="image/svg+xml" href="/static/img/brand-symbol.svg?v=5">
+  <script src="{{ url_for('static', filename='js/form-pruebas-theme.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/form-pruebas.css', v=21) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/abastecimiento.css', v=29) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/material-movil.css', v=8) }}">
+</head>
+<body>
+  <main class="shell">
+    <header class="ab-mobile-cabecera">
+      <div class="ab-mobile-titulo">
+        <a class="ab-mobile-volver" href="{{ url_for('material.vista_movil_pantalla', nombre='material') if prueba else url_for('material.pantalla_movil') }}" aria-label="Volver a Material">←</a>
+        <h1>Stock</h1>
+      </div>
+    </header>
+    <section class="mat-movil-lista mat-movil-stock" aria-labelledby="mat-movil-stock-titulo">
+      <h2 id="mat-movil-stock-titulo">Material asignado</h2>
+      {% for fila in stock %}
+      <article class="card mat-movil-registro">
+        <div>
+          <strong>{{ fila.descripcion }}</strong>
+          <span>{{ fila.cantidad_texto }} {{ fila.unidad }} · {{ fila.codigo }}</span>
+          <small>Guía {{ fila.guia }}{% if fila.oc %} · OC {{ fila.oc }}{% endif %} · {{ fila.fecha_texto }}</small>
+        </div>
+        {% if fila.foto %}<a href="{{ url_for('material.foto_movil', rid=fila.id) }}" target="_blank" rel="noopener">Ver foto</a>{% endif %}
+      </article>
+      {% else %}
+      <p class="hint" id="mat-movil-stock-vacio">No tienes material asignado en stock.</p>
+      {% endfor %}
+    </section>
+  </main>
+</body>
+</html>

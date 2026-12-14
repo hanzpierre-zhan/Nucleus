@@ -93,3 +93,6 @@
 }
 .mat-movil-datos span { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #596b83; }
 .mat-movil-datos strong { font-size: 12px; color: #182437; overflow-wrap: anywhere; }
+
+.mat-movil-stock .mat-movil-registro { margin-bottom: 10px; align-items: flex-start; }
+.mat-movil-stock .mat-movil-registro small { display: block; }

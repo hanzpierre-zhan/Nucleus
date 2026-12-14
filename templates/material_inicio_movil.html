@@ -1,0 +1,33 @@
+{% from '_nucleus_mobile_inicio.html' import tarjeta %}
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Material · Nucleus Mobile</title>
+  <link rel="icon" type="image/svg+xml" href="/static/img/brand-symbol.svg?v=5">
+  <script src="{{ url_for('static', filename='js/form-pruebas-theme.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/form-pruebas.css', v=21) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/abastecimiento.css', v=29) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/material-movil.css', v=8) }}">
+</head>
+<body>
+  <main class="shell">
+    <header class="ab-mobile-cabecera">
+      <div class="ab-mobile-titulo">
+        <a class="ab-mobile-volver" href="{{ url_for('material.vista_movil_pantalla', nombre='inicio') if prueba else url_for('form_pruebas.inicio') }}" aria-label="Volver a Nucleus">←</a>
+        <h1>Material</h1>
+      </div>
+    </header>
+    <nav class="actions ab-mobile-portada" aria-label="Opciones de Material">
+      {% if prueba %}
+      {{ tarjeta('Liquidación', 'Registra los materiales usados en tu site', '📦', url_for('material.vista_movil_pantalla', nombre='material', vista='liquidacion'), 'request-action') }}
+      {{ tarjeta('Stock', 'Revisa el material asignado', '▤', url_for('material.vista_movil_pantalla', nombre='material', vista='stock')) }}
+      {% else %}
+      {{ tarjeta('Liquidación', 'Registra los materiales usados en tu site', '📦', url_for('material.pantalla_movil_liquidacion'), 'request-action') }}
+      {{ tarjeta('Stock', 'Revisa el material asignado', '▤', url_for('material.pantalla_movil_stock')) }}
+      {% endif %}
+    </nav>
+  </main>
+</body>
+</html>

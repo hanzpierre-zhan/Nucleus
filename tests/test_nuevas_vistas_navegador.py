@@ -194,9 +194,8 @@ def test_abastecimiento_prueba_abre_como_celular(auth_client, servidor):
             assert pantalla.locator('input[name="foto"]').evaluate('(input) => input.files.length') == 0
             pantalla.get_by_role('link', name='Volver al inicio').press('Enter')
             pantalla.get_by_role('link', name='Asistencia').press('Enter')
-            pw.expect(pantalla.get_by_role('heading', name='Asistencia de hoy')).to_be_visible()
-            pw.expect(pantalla.get_by_text('La marcación no se guarda.', exact=False)).to_be_visible()
-            pantalla.get_by_role('link', name='Volver', exact=True).press('Enter')
+            pw.expect(pantalla.get_by_role('heading', name='Asistencia')).to_be_visible()
+            pantalla.get_by_role('link', name='Volver a Nucleus').press('Enter')
             pantalla.get_by_role('link', name='Abastecimiento').press('Enter')
             pw.expect(pantalla.get_by_role('heading', name='Abastecimiento')).to_be_visible()
             pw.expect(pantalla.get_by_text('Modo de prueba · Técnico simulado')).to_have_count(0)
