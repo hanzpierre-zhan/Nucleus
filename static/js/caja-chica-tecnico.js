@@ -464,7 +464,7 @@
       if (sol.estado === 'DEPOSITADO' && sol.rendicion_cerrada
           && ['POR_RENDIR', 'RECHAZADO'].includes(item.estado)) {
         fila.append(el('p', 'cc-item-saldo',
-          'El plazo para rendir cerró el 5 de diciembre a las 13:00. Este caso ya no se puede rendir.'));
+          'Solo se pueden rendir los casos de noviembre en adelante. Este caso ya no se puede rendir.'));
       }
       if (rindiendo) {
         fila.classList.add('cc-rindiendo');
@@ -546,7 +546,7 @@
     cajaAnteriores.hidden = !anteriores.length;
     for (const sol of anteriores) {
       const ficha = el('div', 'deposit cc-cerrado');
-      ficha.append(...fichaDeposito(sol), el('p', 'hint', 'Cerrado: solo se rinden los casos de diciembre.'));
+      ficha.append(...fichaDeposito(sol), el('p', 'hint', 'Cerrado: solo se rinden los casos de noviembre en adelante.'));
       listaAnteriores.append(ficha);
     }
     actualizarAntiguedad();

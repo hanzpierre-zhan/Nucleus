@@ -34,8 +34,8 @@ from services.identidades import nombre_usuario
 
 MODULO = 'Caja Chica'
 CORTE_FISCAL_2026 = datetime(2026, 12, 5, 18, 0, tzinfo=timezone.utc)  # 13:00 en Perú.
-# Solo los casos creados desde diciembre de 2026 se pueden rendir.
-INICIO_RENDICION = datetime(2026, 12, 1, 5, 0, tzinfo=timezone.utc)  # 00:00 en Perú.
+# Se pueden rendir los casos creados desde noviembre de 2026 en adelante.
+INICIO_RENDICION = datetime(2026, 11, 1, 5, 0, tzinfo=timezone.utc)  # 00:00 en Perú.
 MAX_ITEMS = 20
 MAX_FOTOS = 5
 MAX_COMPROBANTES = None  # sin tope: el técnico rinde todas las boletas o facturas que tenga
@@ -798,7 +798,7 @@ def sustentable(sol):
 
 
 def rendicion_cerrada(sol):
-    """Solo se rinden los casos de diciembre de 2026; los anteriores quedan cerrados."""
+    """Se rinden los casos de noviembre de 2026 en adelante; los anteriores quedan cerrados."""
     creado = getattr(sol, 'creado', None)
     if not creado:
         return False
@@ -806,7 +806,7 @@ def rendicion_cerrada(sol):
     return creado < INICIO_RENDICION
 
 
-MENSAJE_CORTE = ('Solo se pueden rendir los casos de diciembre. '
+MENSAJE_CORTE = ('Solo se pueden rendir los casos de noviembre en adelante. '
                  'Los casos anteriores ya no admiten rendición.')
 
 
