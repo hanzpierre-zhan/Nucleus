@@ -260,15 +260,20 @@ def _filas_alertas(proyecto):
 
 def casos(proyecto, ahora=None, solo_alertas=False):
     """Casos del proyecto con lo necesario para el SLA (sin cancelados)."""
-    filas = (NucleusData.query.filter_by(proyecto_id=proyecto.id)
-             .with_entities(NucleusData.key_value, NucleusData.data_json))
+    from services.flm_excel import filas_si_activo
+    filas_excel = filas_si_activo(proyecto.nombre)
+    if filas_excel is not None:
+        filas = ((d.get('_key'), d) for d in filas_excel)
+    else:
+        filas = (NucleusData.query.filter_by(proyecto_id=proyecto.id)
+                 .with_entities(NucleusData.key_value, NucleusData.data_json))
+        if solo_alertas:
+            filas = _filas_alertas(proyecto)
     nombres, salida = {}, []
     es_entel = proyecto.nombre == 'FLM - ENTEL'
     es_integratel = proyecto.nombre == 'FLM - INTEGRATEL'
     from datetime import datetime, timedelta
     ahora = ahora or (datetime.utcnow() - timedelta(hours=5))  # hora de Perú, como vienen las fechas
-    if solo_alertas:
-        filas = _filas_alertas(proyecto)
     cantidad, bytes_datos = 0, 0
     for clave, crudo in filas:
         if solo_alertas:

@@ -24,6 +24,7 @@ ARCHIVOS = {
     'integratel': 'WOs All Integratel.xlsx',
     'pext': 'WOs All Pext.xlsx',
 }
+CLAVE_ENLACE = 'flm_excel_onedrive_link'
 LIMITE = 30 * 1024 * 1024
 POR_PAGINA = 50
 _BLOQUEOS_EXCEL = {operador: Lock() for operador in ARCHIVOS}
@@ -94,11 +95,126 @@ def _metadatos_carpeta_compartida(enlace, nombre):
     return consultar_onedrive(ruta + ':/' + quote(nombre, safe='') + '?$select=eTag,lastModifiedDateTime,@microsoft.graph.downloadUrl')
 
 
+def _proyecto_enlace():
+    from models import Proyecto
+    from services.recursos_flm import FLM_NOMBRES
+    return (Proyecto.query.filter_by(nombre='FLM - ENTEL').first()
+            or Proyecto.query.filter(Proyecto.nombre.in_(FLM_NOMBRES)).order_by(Proyecto.id).first())
+
+
+def enlace_guardado():
+    from models import AppConfig
+    proyecto = _proyecto_enlace()
+    if proyecto is None:
+        return ''
+    cfg = AppConfig.query.filter_by(proyecto_id=proyecto.id, clave=CLAVE_ENLACE).first()
+    return (cfg.valor or '').strip() if cfg else ''
+
+
+def enlace_actual():
+    cache = current_app.extensions.setdefault('flm_enlace_cache', {})
+    if 'guardado' not in cache:
+        cache['guardado'] = enlace_guardado()
+    guardado = cache['guardado']
+    if guardado:
+        return guardado
+    return str(current_app.config.get('FLM_EXCEL_ONEDRIVE_LINK') or '').strip()
+
+
+def guardar_enlace(enlace):
+    enlace = str(enlace or '').strip()
+    if enlace:
+        direccion = urlsplit(enlace)
+        host = direccion.hostname or ''
+        if direccion.scheme != 'https' or not (
+                host.endswith('.sharepoint.com') or host in ('onedrive.live.com', '1drv.ms')):
+            raise ValueError('Pega un enlace HTTPS compartido de OneDrive o SharePoint.')
+    from db import db
+    from models import AppConfig
+    proyecto = _proyecto_enlace()
+    if proyecto is None:
+        raise ValueError('No se encontró el proyecto FLM para guardar el enlace.')
+    cfg = AppConfig.query.filter_by(proyecto_id=proyecto.id, clave=CLAVE_ENLACE).first()
+    if cfg is None:
+        cfg = AppConfig(proyecto_id=proyecto.id, clave=CLAVE_ENLACE, valor='')
+        db.session.add(cfg)
+    cfg.valor = enlace
+    db.session.commit()
+    for clave in ('flm_carpeta_compartida', 'flm_excel_onedrive', 'flm_excel_operacion', 'flm_enlace_cache'):
+        current_app.extensions.pop(clave, None)
+    return enlace
+
+
+def modo_operacion(operador):
+    """Indica si la vista de operación debe leer este Excel en lugar de Neon."""
+    if operador not in ARCHIVOS:
+        return False
+    local = current_app.config.get('FLM_EXCEL_DIR')
+    if local:
+        return (Path(local) / ARCHIVOS[operador]).is_file()
+    return bool(enlace_actual() or current_app.config.get('FLM_EXCEL_ONEDRIVE_DIR'))
+
+
+def _campo_clave(operador, columnas):
+    preferidos = {'claro': ('ticket id',), 'integratel': ('task id',),
+                  'entel': ('numero de wo',), 'pext': ('numero de wo',)}
+    genericos = ('numero de wo', 'ticket id', 'task id', 'ticket id(create)', 'task id(create)')
+    normalizadas = [(col, _normalizar(col)) for col in columnas]
+    for buscado in preferidos.get(operador, ()) + genericos:
+        for col, clave in normalizadas:
+            if clave == buscado:
+                return col
+    for col, clave in normalizadas:
+        if 'wo' in clave.split() or 'ticket id' in clave or 'task id' in clave:
+            return col
+    return columnas[0] if columnas else ''
+
+
+def filas_operacion(operador):
+    """Filas del Excel listas para la tabla de Operación FLM (en memoria, sin Neon)."""
+    version, _actualizado, leer = fuente_vigente(operador)
+    columnas, filas = leer()
+    cache = current_app.extensions.setdefault('flm_excel_operacion', {})
+    anterior = cache.get(operador)
+    if anterior and anterior[0] == version:
+        return anterior[1], anterior[2], anterior[3]
+    campo = _campo_clave(operador, columnas)
+    indice = columnas.index(campo) if campo in columnas else 0
+    resultado, vistos = [], set()
+    for fila in filas:
+        if indice >= len(fila):
+            continue
+        clave = str(fila[indice] or '').strip()
+        if not clave or clave in vistos:
+            continue
+        vistos.add(clave)
+        datos = {col: str(fila[i] if i < len(fila) else '') for i, col in enumerate(columnas) if col}
+        datos['_key'] = clave
+        resultado.append(datos)
+    cache[operador] = (version, resultado, columnas, campo)
+    return resultado, columnas, campo
+
+
+def filas_si_activo(nombre_proyecto):
+    """Devuelve filas del Excel si Operación FLM usa OneDrive; si no, None."""
+    nombre = str(nombre_proyecto or '').strip()
+    if not nombre.upper().startswith('FLM - '):
+        return None
+    operador = nombre[6:].strip().lower()
+    if operador not in ARCHIVOS or not modo_operacion(operador):
+        return None
+    try:
+        return filas_operacion(operador)[0]
+    except Exception:
+        current_app.logger.warning('No se pudo leer el Excel FLM de %s', operador, exc_info=True)
+        return None
+
+
 def fuente_vigente(operador):
     nombre = ARCHIVOS[operador]
     local = current_app.config.get('FLM_EXCEL_DIR')
     remoto = current_app.config.get('FLM_EXCEL_ONEDRIVE_DIR')
-    enlace = current_app.config.get('FLM_EXCEL_ONEDRIVE_LINK', '').strip()
+    enlace = enlace_actual()
     if local or not (remoto or enlace):
         carpeta = Path(local) if local else Path(current_app.root_path).parent / 'Bot' / 'ETL' / 'FLM' / 'Proyectos'
         archivo = carpeta / nombre

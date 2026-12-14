@@ -458,7 +458,47 @@
     if (!$('btn-top-import')) bImportar.hidden = true;
     const lista = el('div', 'fv-menu-lista');
     lista.append(el('div', 'fv-menu-etiqueta', 'Filtrar tickets'), filtros, bLista, bCols, bOrden, bImportar);
+    if (esAdmin()) {
+      lista.append(el('div', 'fv-menu-etiqueta', 'Datos FLM'),
+        item('fv-abrir-enlace', 'fa-cloud-arrow-down', 'Enlace de OneDrive…', () => { cerrarMenu(); abrirEnlaceOneDrive(); }));
+    }
     opciones.prepend(lista);
+  }
+
+  function abrirEnlaceOneDrive() {
+    let cfg = {};
+    try { cfg = JSON.parse(document.getElementById('flm-excel-config')?.textContent || '{}'); } catch (_) {}
+    const {d, cuerpo, pie, boton} = ventanaFv('Datos FLM desde OneDrive', 'fv-dialogo-ancho');
+    const input = Object.assign(el('input'), {type: 'url', id: 'fv-enlace-onedrive', autocomplete: 'off',
+      placeholder: 'https://empresa.sharepoint.com/:f:/g/...'});
+    input.value = cfg.enlace || '';
+    input.setAttribute('aria-label', 'Enlace de la carpeta compartida de OneDrive');
+    const estado = el('p', 'fv-dialogo-nota',
+      cfg.aviso || (cfg.solo_lectura
+        ? 'Ahora se muestran los datos del Excel compartido (solo lectura).'
+        : 'Ahora se muestran los datos guardados en la base de datos.'));
+    const ayuda = el('p', 'fv-dialogo-nota',
+      'Pega el enlace de la carpeta compartida que contiene WOs All Claro.xlsx, WOs All Entel.xlsx, WOs All Integratel.xlsx y WOs All Pext.xlsx.');
+    cuerpo.append(ayuda, input, estado);
+    pie.textContent = 'Si el enlace está vacío, se vuelve a usar la base de datos.';
+    boton('fa-check', 'Guardar enlace', 'fv-verde', async () => {
+      const enlace = input.value.trim();
+      estado.textContent = 'Guardando…';
+      try {
+        const respuesta = await fetch('/api/flm-excel/enlace', {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({enlace}),
+        });
+        const datos = await respuesta.json().catch(() => ({}));
+        if (!respuesta.ok) throw Error(datos.error || 'No se pudo guardar el enlace.');
+        d.close();
+        (window.nucleusAlert || alert)('Enlace guardado. Se recargará la vista con los datos del Excel.');
+        window.location.reload();
+      } catch (error) {
+        estado.textContent = error.message;
+      }
+    });
+    d.showModal();
+    input.focus();
   }
 
   // ── Ventanas (mismo formato: título y botones redondos junto a la X) ──

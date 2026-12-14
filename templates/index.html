@@ -412,7 +412,7 @@
 
 
 
-    {% if proy_nombre in ['flm - entel', 'pext', 'flm - claro', 'flm - integratel', 'flm - pext'] and session.get('rol') not in ['contrata'] %}
+    {% if proy_nombre in ['flm - entel', 'pext', 'flm - claro', 'flm - integratel', 'flm - pext'] and session.get('rol') not in ['contrata'] and not flm_solo_lectura %}
 
     <!-- Botón Nuevo WO (Azul): alta de WO (no disponible para Contrata, que solo completa la información) -->
 
@@ -426,7 +426,7 @@
 
 
 
-    {% if session.get('rol') in ['zeno', 'suport', 'supervisor'] and proy_nombre != 'rendicion' %}
+    {% if session.get('rol') in ['zeno', 'suport', 'supervisor'] and proy_nombre != 'rendicion' and not flm_solo_lectura %}
 
     <!-- Botón Importar Masivo (Teal) -->
 
@@ -454,7 +454,7 @@
 
 
 
-    {% if session.get('rol') in ['zeno', 'suport', 'supervisor'] %}
+    {% if session.get('rol') in ['zeno', 'suport', 'supervisor'] and not flm_solo_lectura %}
 
     <!-- Botón Eliminar (Rojo - aparece al seleccionar filas) - solo admin.
 
@@ -603,6 +603,10 @@
 <div id="data-stats" class="data-stats"></div>
 {% endif %}
 
+{% if session.get('current_proyecto_nombre') in ['FLM - ENTEL', 'FLM - INTEGRATEL', 'FLM - CLARO', 'FLM - PEXT'] %}
+<script id="flm-excel-config" type="application/json">{{ {'enlace': flm_onedrive_link|default(''), 'solo_lectura': flm_solo_lectura|default(false), 'aviso': flm_excel_aviso|default('')}|tojson }}</script>
+{% endif %}
+{% if flm_excel_aviso %}<div class="notice" role="status">{{ flm_excel_aviso }}</div>{% endif %}
 <div id="data-grid" class="excel-grid" style="flex: 1; min-height: 0; width: 100%;"></div>
 
 

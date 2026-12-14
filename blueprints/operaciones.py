@@ -100,7 +100,14 @@ def renderizar_tablero(proy, restricciones, clave, disponibles=(), vista_operati
     from services.operaciones import ahora_peru
     cuadrillas = [{'documento': c.documento, 'junior_documento': c.junior_documento, 'junior_nombre': c.junior_nombre}
                   for c in AsistenciaCuadrilla.query.filter_by(fecha=ahora_peru().date(), proyecto=nombre_proyecto).all()]
-    datos = indicadores(_filas(proy.id, restricciones), _filas(dataper.id) if dataper else (), nombre_proyecto, mapeo, cuadrillas=cuadrillas)
+    from services.flm_excel import filas_si_activo
+    filas_excel = filas_si_activo(nombre_proyecto)
+    if filas_excel is not None:
+        tickets = (d for d in filas_excel
+                   if restricciones is None or apply_data_restrictions([d], restricciones))
+    else:
+        tickets = _filas(proy.id, restricciones)
+    datos = indicadores(tickets, _filas(dataper.id) if dataper else (), nombre_proyecto, mapeo, cuadrillas=cuadrillas)
     datos['clave'] = clave
     nombres = {p['documento']: p['nombre'] for p in datos['personas']}
     datos['mapeados'] = sorted(({'nombre': k, 'documento': v, 'persona': nombres.get(v, '')}

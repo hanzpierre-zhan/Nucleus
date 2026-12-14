@@ -64,6 +64,20 @@ def _acceso_flm_excel(operador):
     return menu, proyecto, restricciones
 
 
+@bp.post('/api/flm-excel/enlace')
+@login_required
+def flm_excel_enlace():
+    if _rol() not in ('zeno', 'suport', 'admin'):
+        return jsonify(error='No tienes permiso para configurar el enlace de FLM.'), 403
+    from services.flm_excel import guardar_enlace
+    datos = request.get_json(silent=True) or {}
+    try:
+        enlace = guardar_enlace(datos.get('enlace', ''))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(ok=True, enlace=enlace)
+
+
 @bp.get('/flm-excel/<operador>/')
 @login_required
 def flm_excel(operador):

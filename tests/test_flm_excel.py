@@ -112,3 +112,37 @@ def test_navegador_flm_retira_datos_si_se_revoca_acceso(app, auth_client, monkey
     finally:
         servidor.shutdown()
         hilo.join(timeout=5)
+
+
+def test_flm_operacion_lee_desde_excel_y_guarda_enlace(app, auth_client, monkeypatch, tmp_path):
+    from models import AppConfig, Proyecto
+    from db import db
+
+    libro = Workbook()
+    hoja = libro.active
+    hoja.append(['Ticket Id', 'Task Type', 'Task Status', 'Site Name'])
+    hoja.append(['CM-EXCEL-UNICO', 'CM', 'completed', 'Site Excel'])
+    libro.save(tmp_path / 'WOs All Claro.xlsx')
+    monkeypatch.setitem(app.config, 'FLM_EXCEL_DIR', str(tmp_path))
+    with app.app_context():
+        pid = Proyecto.query.filter_by(nombre='FLM - CLARO').one().id
+    auth_client.get('/switch_project/%s?next=/' % pid)
+    pagina = auth_client.get('/')
+    html = pagina.get_data(as_text=True)
+    assert pagina.status_code == 200
+    assert 'CM-EXCEL-UNICO' in html and 'flm-excel-config' in html
+    assert '"solo_lectura": true' in html
+    try:
+        malo = auth_client.post('/api/flm-excel/enlace', json={'enlace': 'http://malo'})
+        assert malo.status_code == 400
+        bueno = auth_client.post('/api/flm-excel/enlace',
+                                 json={'enlace': 'https://empresa.sharepoint.com/:f:/g/carpeta'})
+        assert bueno.status_code == 200 and bueno.json['ok']
+        with app.app_context():
+            cfg = AppConfig.query.filter_by(clave='flm_excel_onedrive_link').first()
+            assert cfg.valor == 'https://empresa.sharepoint.com/:f:/g/carpeta'
+    finally:
+        auth_client.post('/api/flm-excel/enlace', json={'enlace': ''})
+        with app.app_context():
+            AppConfig.query.filter_by(clave='flm_excel_onedrive_link').delete()
+            db.session.commit()

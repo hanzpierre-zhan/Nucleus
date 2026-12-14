@@ -221,6 +221,21 @@ def index():
     proy_actual = db.session.get(Proyecto, pid)
     proy_actual_nombre = proy_actual.nombre.strip() if proy_actual and proy_actual.nombre else ''
     vistas_operativas_flm = False
+    flm_operador = proy_actual_nombre.removeprefix('FLM - ').lower() if proy_actual_nombre in FLM_NOMBRES else ''
+    flm_excel_activo = False
+    flm_excel_aviso = ''
+    flm_excel_enlace = ''
+    flm_filas, flm_columnas, flm_campo = [], [], ''
+    if flm_operador:
+        from services import flm_excel as flm_excel_srv
+        flm_excel_enlace = flm_excel_srv.enlace_actual()
+        if flm_excel_srv.modo_operacion(flm_operador):
+            try:
+                flm_filas, flm_columnas, flm_campo = flm_excel_srv.filas_operacion(flm_operador)
+                flm_excel_activo = True
+            except Exception:
+                current_app.logger.warning('No se pudo leer el Excel FLM de %s', flm_operador, exc_info=True)
+                flm_excel_aviso = 'No se pudo leer el Excel compartido de OneDrive. Se muestran los datos guardados.'
     if proy_actual_nombre in FLM_NOMBRES and not contexto_recursos():
         from blueprints.operaciones import _proyecto_y_restricciones, renderizar_tablero
         clave_operativa = proy_actual_nombre.removeprefix('FLM - ').lower()
@@ -341,42 +356,63 @@ def index():
     # Solo se necesitan key_value + data_json: pedir esas dos columnas evita
     # cargar entidades ORM completas (menos memoria y menos sobrecarga en
     # proyectos con miles de filas).
-    filas = db.session.query(
-        NucleusData.key_value, NucleusData.data_json
-    ).filter_by(proyecto_id=pid).all()
-    transito_cotizaciones = {}
-    if proy_actual_nombre == 'Cotizaciones':
-        from services.cotizacion_transito import indice_transito
-        transito_cotizaciones = indice_transito()
-    raw_data = []
-    for key_value, data_json in filas:
-        d = json.loads(data_json)
+    if flm_excel_activo:
+        manual_cols_data = []
+        columns_set = {c for c in flm_columnas if c and not str(c).startswith('_')}
+        for k in kpi_configs:
+            if k.tipo == 'DILACION':
+                columns_set.add(f"KPI_{k.nombre}")
+        raw_data = []
+        for fila_excel in flm_filas:
+            d = dict(fila_excel)
+            d['_key'] = str(d.get('_key') or d.get(flm_campo) or '').strip()
+            wo_val = str(d.get(flm_campo) or d.get('Número de WO') or d.get('Numero de WO')
+                         or d.get('NUMERO DE WO') or d.get('WO NUMBER') or d.get('WO Number') or '').strip()
+            if wo_val:
+                prefix = wo_val.split('-')[0]
+                if prefix and prefix[0].isalpha():
+                    d['Tipo WO'] = prefix
+                    columns_set.add('Tipo WO')
+            raw_data.append(d)
+    else:
+        filas = db.session.query(
+            NucleusData.key_value, NucleusData.data_json
+        ).filter_by(proyecto_id=pid).all()
+        transito_cotizaciones = {}
         if proy_actual_nombre == 'Cotizaciones':
-            d['_COTIZACION_TRANSITO'] = transito_cotizaciones.get(key_value)
-        if personal_rendicion is not None:
-            completar_personal(d, personal_rendicion)
-            d = presentar_beneficiario_dataper(d, personal_rendicion)
-        d = presentar_columnas_fuente(d, proy_actual_nombre, key_value)
-        if proy_actual_nombre == 'Dataper':
-            d = presentar_personal(d)
-        if proy_actual_nombre in ('Material','SITE','Generadores'):
-            d = presentar_proyecto(d)
-        d['_key'] = key_value
-        if proy_actual_nombre in ('FLM', 'FLM - ENTEL', 'PEXT', 'FLM - PEXT') and not d.get('GESTOR'):
-            d['GESTOR'] = d.get('EDITADO POR') or d.get('_ultimo_usuario_manual') or ''
+            from services.cotizacion_transito import indice_transito
+            transito_cotizaciones = indice_transito()
+        raw_data = []
+        for key_value, data_json in filas:
+            d = json.loads(data_json)
+            if proy_actual_nombre == 'Cotizaciones':
+                d['_COTIZACION_TRANSITO'] = transito_cotizaciones.get(key_value)
+            if personal_rendicion is not None:
+                completar_personal(d, personal_rendicion)
+                d = presentar_beneficiario_dataper(d, personal_rendicion)
+            d = presentar_columnas_fuente(d, proy_actual_nombre, key_value)
+            if proy_actual_nombre == 'Dataper':
+                d = presentar_personal(d)
+            if proy_actual_nombre in ('Material','SITE','Generadores'):
+                d = presentar_proyecto(d)
+            d['_key'] = key_value
+            if proy_actual_nombre in ('FLM', 'FLM - ENTEL', 'PEXT', 'FLM - PEXT') and not d.get('GESTOR'):
+                d['GESTOR'] = d.get('EDITADO POR') or d.get('_ultimo_usuario_manual') or ''
             
-        wo_val = str(d.get('NUMERO DE WO') or d.get('WO NUMBER') or d.get('WO Number') or d.get('Número de WO') or '').strip()
-        if wo_val:
-            prefix = wo_val.split('-')[0]
-            if prefix and prefix[0].isalpha():
-                d['Tipo WO'] = prefix
-                columns_set.add('Tipo WO')
+            wo_val = str(d.get('NUMERO DE WO') or d.get('WO NUMBER') or d.get('WO Number') or d.get('Número de WO') or '').strip()
+            if wo_val:
+                prefix = wo_val.split('-')[0]
+                if prefix and prefix[0].isalpha():
+                    d['Tipo WO'] = prefix
+                    columns_set.add('Tipo WO')
 
-        raw_data.append(d)
+            raw_data.append(d)
+
 
     # Las filas crudas ya están decodificadas: se liberan antes de transformar y
     # serializar para no mantener a la vez los JSON de origen y los dicts.
-    del filas
+    if not flm_excel_activo:
+        del filas
 
     # Dataper y Material: solo mostrar registros cuyo campo PROYECTO sea FLM/PEXT/Claro/Integratel
     # según los proyectos asignados al usuario (si tiene varios, muestra todos). Comparación case-insensitive.
@@ -391,7 +427,7 @@ def index():
     # Cruce dinámico: Site Name → FLM. Se agregan a cada fila de FLM las columnas
     # DIRECCION, LATITUD, LONGITUD tomadas del proyecto "Site Name" cruzando por
     # la columna "Nombre de Site" ↔ "NOMBRE DE SITE", solo registros ACTIVOS.
-    if proy_actual_nombre in ('FLM', 'FLM - ENTEL'):
+    if proy_actual_nombre in ('FLM', 'FLM - ENTEL') and not flm_excel_activo:
         site_proy = Proyecto.query.filter_by(nombre='Site Name').first()
         if site_proy:
             site_map = _get_site_map()
@@ -436,20 +472,24 @@ def index():
 
     config_key = app_cfg.get('primary_key')
     pk = config_key.valor if config_key else 'NO_DEF'
-    
+    if flm_excel_activo:
+        pk = flm_campo
+
     # Keys con MÁS DE UN cambio de estado registrado (por importación o manual).
     # Cada transición de estado genera una fila en historial_cambios; el filtro
     # solo muestra los WO con más de una transición registrada (>= 2).
-    WO_STATE_COL_CH = 'Estado de la tarea (WO State)'
-    hist_counts = db.session.query(
-        HistorialCambios.key_value,
-        db.func.count(HistorialCambios.id)
-    ).filter(
-        HistorialCambios.proyecto_id == pid,
-        HistorialCambios.campo_modificado == WO_STATE_COL_CH
-    ).group_by(HistorialCambios.key_value).all()
-    changed_keys_set = set(k for k, cnt in hist_counts if cnt > 1)
-    changed_keys = sorted(changed_keys_set)
+    changed_keys = []
+    if not flm_excel_activo:
+        WO_STATE_COL_CH = 'Estado de la tarea (WO State)'
+        hist_counts = db.session.query(
+            HistorialCambios.key_value,
+            db.func.count(HistorialCambios.id)
+        ).filter(
+            HistorialCambios.proyecto_id == pid,
+            HistorialCambios.campo_modificado == WO_STATE_COL_CH
+        ).group_by(HistorialCambios.key_value).all()
+        changed_keys_set = set(k for k, cnt in hist_counts if cnt > 1)
+        changed_keys = sorted(changed_keys_set)
     
     cols = sorted(list(columns_set))
     if '_key' in cols: cols.remove('_key')
@@ -507,7 +547,7 @@ def index():
     # Exportar / Sincronizar y botones del flujo: para quien tenga Rendicion.
     puede_rend = puede_rendicion(user_id, user_rol, session.get('current_proyecto_nombre'))
     filtros_flm = []
-    if proy_actual_nombre in FLM_NOMBRES:
+    if proy_actual_nombre in FLM_NOMBRES and not flm_excel_activo:
         from services.recursos_flm import vinculos_tickets
         puede_caja = any(p.nombre == 'Caja Chica' for p in proyectos)
         filtros_flm = [tipo for tipo, permitido in (('cotizacion', puede_coti), ('caja', puede_caja)) if permitido]
@@ -549,7 +589,9 @@ def index():
                           proyectos_list=proyectos,
                           puede_cotizaciones=puede_coti,
                           puede_rendicion=puede_rend,
-                          filtros_flm=filtros_flm, vistas_operativas_flm=vistas_operativas_flm)
+                          filtros_flm=filtros_flm, vistas_operativas_flm=vistas_operativas_flm,
+                          flm_solo_lectura=flm_excel_activo, flm_onedrive_link=flm_excel_enlace,
+                          flm_excel_aviso=flm_excel_aviso, flm_operador=flm_operador)
 
     return html.replace(_MARCADOR_DATOS_TABLA, datos_json)
 
