@@ -8,7 +8,7 @@ import json
 from hashlib import sha256
 from decimal import Decimal, InvalidOperation
 
-from flask import Blueprint, Response, abort, current_app, jsonify, render_template, request, send_file, session, url_for
+from flask import Blueprint, Response, abort, current_app, jsonify, redirect, render_template, request, send_file, session, url_for
 
 from models import AccesoProyecto, AppConfig, NucleusData, Proyecto
 from services import get_menu_proyectos, login_required
@@ -83,9 +83,11 @@ def flm_excel_enlace():
 def flm_excel(operador):
     from services.flm_excel import ARCHIVOS
 
-    menu, proyecto, _ = _acceso_flm_excel(operador)
-    return render_template('flm_excel.html', proyectos_list=menu, proyecto=proyecto,
-                           operador=operador, archivo=ARCHIVOS[operador])
+    if operador not in ARCHIVOS:
+        abort(404)
+    _menu, proyecto, _ = _acceso_flm_excel(operador)
+    # Misma vista de Operación FLM (tabla, pestañas, SLA y tuerca).
+    return redirect(url_for('auth.switch_project', pid=proyecto.id, next=url_for('pages.index')))
 
 
 @bp.get('/flm-excel/<operador>/datos')

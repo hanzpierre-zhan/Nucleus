@@ -18,8 +18,9 @@ def test_flm_excel_lee_cambios_pagina_y_busca_sin_importar(app, auth_client, mon
     guardar('CM-ANTES')
     monkeypatch.setitem(app.config, 'FLM_EXCEL_DIR', str(tmp_path))
     pagina = auth_client.get('/flm-excel/claro/')
-    assert pagina.status_code == 200
-    assert b'WOs All Claro.xlsx' in pagina.data and b'/flm-excel/entel/' in pagina.data
+    assert pagina.status_code == 302 and '/switch_project/' in pagina.headers['Location']
+    principal = auth_client.get(pagina.headers['Location'], follow_redirects=True)
+    assert principal.status_code == 200 and b'flm-excel-config' in principal.data
 
     ruta = '/flm-excel/claro/datos'
     primero = auth_client.get(ruta)
@@ -74,7 +75,7 @@ def test_flm_usa_una_carpeta_compartida_para_los_cuatro_excel(app, auth_client, 
                for operador, ruta in zip(('Claro', 'Entel', 'Integratel', 'Pext'), llamadas[1:]))
 
 
-def test_navegador_flm_retira_datos_si_se_revoca_acceso(app, auth_client, monkeypatch, tmp_path):
+def test_navegador_flm_excel_muestra_operacion_y_enlace(app, auth_client, monkeypatch, tmp_path):
     import os
     from threading import Thread
 
@@ -83,8 +84,8 @@ def test_navegador_flm_retira_datos_si_se_revoca_acceso(app, auth_client, monkey
 
     pw = pytest.importorskip('playwright.sync_api')
     libro = Workbook()
-    libro.active.append(['Ticket Id', 'Site Name'])
-    libro.active.append(['CM-VISIBLE', 'Estación'])
+    libro.active.append(['Ticket Id', 'Task Type', 'Task Status', 'Site Name'])
+    libro.active.append(['CM-VISIBLE', 'CM', 'completed', 'Estación'])
     libro.save(tmp_path / 'WOs All Claro.xlsx')
     monkeypatch.setitem(app.config, 'FLM_EXCEL_DIR', str(tmp_path))
     servidor = make_server('127.0.0.1', 0, app, threaded=True)
@@ -102,11 +103,12 @@ def test_navegador_flm_retira_datos_si_se_revoca_acceso(app, auth_client, monkey
                     json={'perfil': {'fecha_nacimiento': '1980-01-01'}, 'cumpleanos': []}))
                 pagina.goto(f'http://127.0.0.1:{servidor.server_port}/flm-excel/claro/')
                 pw.expect(pagina.get_by_text('CM-VISIBLE')).to_be_visible()
-                pagina.route('**/flm-excel/claro/datos?*', lambda route: route.fulfill(
-                    status=403, json={'error': 'Acceso revocado'}))
-                pagina.get_by_role('button', name='Actualizar').click()
-                pw.expect(pagina.get_by_text('CM-VISIBLE')).to_have_count(0)
-                pw.expect(pagina.get_by_role('status').filter(has_text='ya no tienes acceso')).to_be_visible()
+                pagina.click('#btn-module-settings')
+                enlace = pagina.locator('#fv-abrir-enlace')
+                pw.expect(enlace).to_be_visible(timeout=10000)
+                enlace.click()
+                pw.expect(pagina.get_by_role('heading', name='Datos FLM desde OneDrive')).to_be_visible()
+                pw.expect(pagina.locator('#fv-enlace-onedrive')).to_be_visible()
             finally:
                 navegador.close()
     finally:
