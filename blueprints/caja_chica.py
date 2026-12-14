@@ -34,8 +34,8 @@ from blueprints.formularios_prueba import (BANCOS, CATALOGO_GASTOS, PROYECTOS, c
 bp = Blueprint('caja_chica', __name__)
 ROLES_TODO = ('zeno', 'suport', 'admin')
 ROLES_ELIMINAR = ('zeno', 'admin')
-# Conceptos de gasto: todos los ven; solo el supervisor (y zeno) los edita.
-ROLES_EDITAR_CATALOGO = ('zeno', 'supervisor')
+# Conceptos de gasto: todos los ven; solo zeno y suport los editan.
+ROLES_EDITAR_CATALOGO = ('zeno', 'suport')
 CLAVE_CATALOGO = 'catalogo_gastos'
 CLAVE_COLUMNAS = 'orden_columnas'  # orden de columnas de la tabla, igual para todos
 # Los asignados de Caja Chica (depositantes) también piden, con sus propios proyectos y aprobados por ellos mismos.
@@ -471,7 +471,7 @@ def gestion():
                            proyectos=TODOS_PROYECTOS if alcance is None or es_asignado else PROYECTOS,
                            puede_gestionar=str(session.get('rol') or '').lower() not in ('demo', 'contrata'),
                            puede_eliminar=str(session.get('rol') or '').lower() in ROLES_ELIMINAR,
-                           administra_catalogo=session.get('rol', '').lower() in ROLES_TODO,
+                           administra_catalogo=session.get('rol', '').lower() in ROLES_EDITAR_CATALOGO,
                            ve_catalogo=str(session.get('rol') or '').lower() not in ('demo', 'contrata'),
                            orden_columnas=_orden_columnas(),
                            proyectos_list=get_menu_proyectos(session.get('user_id'), session.get('rol')))

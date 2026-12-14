@@ -155,9 +155,8 @@
                 {% set _backup = [] %}
                 {% for nombre, etiqueta, icono in [('Rendicion','Rendición','fa-wallet'),('Backup FLM ENTEL','FLM Entel old','fa-tower-cell')] %}{% for p in proyectos_list %}{% if p.nombre == nombre %}{% set _ = _backup.append((p, etiqueta, icono)) %}{% endif %}{% endfor %}{% endfor %}
                 {% set _es_admin = _rol in ['zeno', 'suport'] %}
-                {% if _es_admin or _backup or _ve_combustible %}
-                <div class="sidebar-section-label">Administración</div>
                 {% if _es_admin %}
+                <div class="sidebar-section-label">Administración</div>
                 <a href="/vista/usuarios/" class="sidebar-link {% if request.path.startswith('/vista/usuarios') or request.path == '/usuarios' or (request.path == '/espacios' and request.args.get('administrar') == '1') %}active{% endif %}" data-nav="/vista/usuarios/" title="Usuarios">
                     <i class="fa-solid fa-users-gear"></i> <span class="sidebar-link-text">Usuarios</span>
                 </a>
@@ -168,7 +167,6 @@
                 <a href="{{ url_for('auth.avisos_configuracion') }}" class="sidebar-link {% if request.endpoint == 'auth.avisos_configuracion' %}active{% endif %}" title="Avisos">
                     <i class="fa-solid fa-bullhorn"></i> <span class="sidebar-link-text">Avisos</span>
                 </a>
-                {% endif %}
                 {% if _backup or _ve_combustible %}
                 <div class="sb-grupo" data-grupo="backup-config" data-cerrado="1">
                     <button type="button" class="sb-grupo-btn" aria-expanded="false">

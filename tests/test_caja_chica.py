@@ -866,7 +866,7 @@ def test_orden_de_columnas_es_el_mismo_para_todos(auth_client, cambiar_rol):
     assert auth_client.post(ruta, headers=csrf, json={'columnas': ['codigo']}).status_code == 403
 
 
-def test_conceptos_los_ven_todos_y_solo_edita_el_supervisor(auth_client, cambiar_rol, monkeypatch):
+def test_conceptos_los_ven_todos_y_solo_editan_suport_y_zeno(auth_client, cambiar_rol, monkeypatch):
     import blueprints.caja_chica as modulo
     original = modulo.get_menu_proyectos
     # Cualquier rol con el módulo Caja Chica asignado.
@@ -883,7 +883,12 @@ def test_conceptos_los_ven_todos_y_solo_edita_el_supervisor(auth_client, cambiar
     assert auth_client.post(ruta, json=catalogo, headers={'X-CSRF-Token': token}).status_code == 403
     cambiar_rol(auth_client, 'supervisor')
     pagina = auth_client.get(ruta).get_data(as_text=True)
+    assert 'cc-catalogo-agregar' not in pagina and 'Solo lectura' in pagina
+    assert auth_client.post(ruta, json=catalogo, headers={'X-CSRF-Token': token}).status_code == 403
+    cambiar_rol(auth_client, 'suport')
+    pagina = auth_client.get(ruta).get_data(as_text=True)
     assert 'cc-catalogo-agregar' in pagina and 'Solo lectura' not in pagina
+    assert auth_client.post(ruta, json=catalogo, headers={'X-CSRF-Token': token}).status_code != 403
     cambiar_rol(auth_client, 'demo')
     assert auth_client.get(ruta).status_code == 403
     cambiar_rol(auth_client, 'zeno')
