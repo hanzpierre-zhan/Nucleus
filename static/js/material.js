@@ -124,73 +124,38 @@
     pintarSeleccion();
   }
 
-  // ── Ventana de registro: liquidación / requerimiento / ingreso ──
+  // ── Ventana de Nuevo stock ──
   const movimiento = document.getElementById('mat-movimiento-dialogo');
   if (movimiento) {
-    const bloques = {
-      liquidacion: movimiento.querySelectorAll('.mat-solo-liquidacion'),
-      ingreso: movimiento.querySelectorAll('.mat-solo-ingreso'),
-    };
-    const tecnicoLista = movimiento.querySelector('.mat-tecnico-lista');
-    const tecnicoLibre = movimiento.querySelector('.mat-tecnico-libre');
-    const foto = movimiento.querySelector('input[name="foto"]');
-    const site = movimiento.querySelector('input[name="site"]');
-    const guia = movimiento.querySelector('input[name="guia"]');
-    const oc = movimiento.querySelector('input[name="oc"]');
-    const selectTecnico = movimiento.querySelector('select[name="tecnico"]');
-    const libre = movimiento.querySelector('input[name="tecnico_nombre"]');
-
-    const pintarTipo = () => {
-      const tipo = movimiento.querySelector('input[name="accion"]:checked')?.value || 'liquidacion';
-      bloques.liquidacion.forEach((bloque) => { bloque.hidden = tipo === 'ingreso'; });
-      bloques.ingreso.forEach((bloque) => { bloque.hidden = tipo !== 'ingreso'; });
-      if (site) site.required = tipo !== 'ingreso';
-      if (foto) foto.required = tipo === 'liquidacion';
-      if (guia) guia.required = tipo === 'ingreso';
-      if (oc) oc.required = tipo === 'ingreso';
-      const esIngreso = tipo === 'ingreso';
-      if (tecnicoLista) tecnicoLista.hidden = esIngreso;
-      if (tecnicoLibre) tecnicoLibre.hidden = !esIngreso;
-      if (selectTecnico) selectTecnico.required = !esIngreso;
-      if (libre) libre.required = esIngreso;
-      const titulo = movimiento.querySelector('#mat-movimiento-titulo');
-      if (titulo) {
-        titulo.textContent = tipo === 'ingreso' ? 'Nuevo ingreso'
-          : tipo === 'requerimiento' ? 'Nuevo requerimiento' : 'Nueva liquidación';
-      }
-    };
-    movimiento.querySelectorAll('input[name="accion"]').forEach((radio) =>
-      radio.addEventListener('change', pintarTipo));
-    pintarTipo();
-
-    const filtro = movimiento.querySelector('.mat-buscar-material');
     const seleccion = movimiento.querySelector('.mat-material');
-    filtro?.addEventListener('input', () => {
-      const texto = filtro.value.trim().toLowerCase();
-      let visibles = 0;
-      for (const opcion of seleccion.options) {
-        if (!opcion.value) continue;
-        const coincide = !texto || (opcion.dataset.texto || opcion.textContent.toLowerCase()).includes(texto);
-        opcion.hidden = !coincide;
-        if (coincide) visibles += 1;
-      }
-      if (visibles === 1) {
-        const unica = [...seleccion.options].find((opcion) => opcion.value && !opcion.hidden);
-        if (unica) seleccion.value = unica.value;
-      }
-    });
-
     // La cantidad se pide en la unidad del material (kg, paquete de 100, UND…).
     const unidadNota = movimiento.querySelector('[data-mat-unidad]');
     const cantidad = movimiento.querySelector('input[name="cantidad"]');
     const actualizarUnidad = () => {
-      const unidad = seleccion.selectedOptions[0]?.dataset.unidad || '';
+      const unidad = seleccion?.selectedOptions[0]?.dataset.unidad || '';
       if (unidadNota) unidadNota.textContent = unidad ? 'Unidad: ' + unidad : 'según la unidad del material';
       if (cantidad) cantidad.placeholder = unidad ? '0 ' + unidad : '0';
     };
-    seleccion.addEventListener('change', actualizarUnidad);
+    seleccion?.addEventListener('change', actualizarUnidad);
     actualizarUnidad();
   }
+
+  // ── Materiales declarados (tuerca) ──
+  const catalogoDialogo = document.getElementById('mat-catalogo-dialogo');
+  document.querySelectorAll('[data-mat-catalogo]').forEach((boton) =>
+    boton.addEventListener('click', () => {
+      if (!catalogoDialogo) return;
+      const buscar = document.getElementById('mat-catalogo-buscar');
+      if (buscar) buscar.value = '';
+      catalogoDialogo.querySelectorAll('#mat-catalogo-cuerpo tr').forEach((fila) => { fila.hidden = false; });
+      if (!catalogoDialogo.open) catalogoDialogo.showModal();
+    }));
+  document.getElementById('mat-catalogo-buscar')?.addEventListener('input', (evento) => {
+    const texto = evento.target.value.trim().toLowerCase();
+    catalogoDialogo?.querySelectorAll('#mat-catalogo-cuerpo tr').forEach((fila) => {
+      fila.hidden = Boolean(texto) && !(fila.dataset.texto || '').includes(texto);
+    });
+  });
 
   // ── Sugerencias de site (todos los del proyecto) y CM/PM según el site ──
   const campo = document.querySelector('input[name="site"][list="mat-sites"]');

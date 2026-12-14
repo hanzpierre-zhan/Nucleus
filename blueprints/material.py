@@ -1,4 +1,4 @@
-"""Módulo Material: catálogo MP, bandeja de liquidaciones, liquidados, requerimientos e ingresos."""
+"""Módulo Material: catálogo MP, bandeja de liquidaciones, liquidados y stock."""
 import csv
 import io
 import json
@@ -19,14 +19,12 @@ ROLES_EDICION = ('zeno', 'suport', 'admin', 'supervisor', 'gestor')
 PESTANAS = (
     ('bandeja', 'Bandeja', 'fa-inbox'),
     ('liquidado', 'Liquidado', 'fa-clipboard-check'),
-    ('requerimiento', 'Requerimiento', 'fa-clipboard-list'),
-    ('ingreso', 'Ingreso', 'fa-truck-ramp-box'),
+    ('stock', 'Stock', 'fa-warehouse'),
 )
 TIPOS = {
     'bandeja': ('LIQUIDACION', 'BANDEJA'),
     'liquidado': ('LIQUIDACION', 'LIQUIDADO'),
-    'requerimiento': ('REQUERIMIENTO', None),
-    'ingreso': ('INGRESO', None),
+    'stock': ('INGRESO', None),
 }
 COLUMNAS = {
     'bandeja': [('fecha', 'Fecha', 'fecha'), ('tipo_mtto', 'CM / PM', 'texto'),
@@ -38,13 +36,9 @@ COLUMNAS = {
                   ('codigo', 'Código', 'texto'), ('descripcion', 'Material', 'texto'),
                   ('cantidad', 'Cantidad', 'numero'), ('foto', 'Foto', 'texto'),
                   ('validado', 'Validado', 'texto')],
-    'requerimiento': [('fecha', 'Fecha', 'fecha'), ('tipo_mtto', 'CM / PM', 'texto'),
-                      ('site', 'Site', 'texto'), ('tecnico', 'Técnico', 'texto'),
-                      ('codigo', 'Código', 'texto'), ('descripcion', 'Material', 'texto'),
-                      ('cantidad', 'Cantidad', 'numero'), ('estado', 'Estado', 'texto')],
-    'ingreso': [('fecha', 'Fecha', 'fecha'), ('guia', 'Guía', 'texto'), ('oc', 'OC', 'texto'),
-                ('tecnico', 'Técnico', 'texto'), ('codigo', 'Código', 'texto'),
-                ('descripcion', 'Material', 'texto'), ('cantidad', 'Cantidad', 'numero')],
+    'stock': [('fecha', 'Fecha', 'fecha'), ('guia', 'Guía', 'texto'), ('oc', 'OC', 'texto'),
+              ('tecnico', 'Técnico', 'texto'), ('codigo', 'Código', 'texto'),
+              ('descripcion', 'Material', 'texto'), ('cantidad', 'Cantidad', 'numero')],
 }
 
 
@@ -160,8 +154,7 @@ def guardar():
         abort(403)
     _comprobar_csrf()
     accion = request.form.get('accion', '')
-    pestanas_destino = {'liquidacion': 'bandeja', 'ingreso': 'ingreso',
-                        'requerimiento': 'requerimiento', 'declarar': 'bandeja'}
+    pestanas_destino = {'liquidacion': 'bandeja', 'stock': 'stock', 'ingreso': 'stock', 'declarar': 'bandeja'}
     pestana = pestanas_destino.get(accion, _pestana(request.form.get('tab')))
     try:
         if accion == 'declarar':
@@ -174,24 +167,23 @@ def guardar():
             })
             aviso = f"Material declarado: {datos['COD_MATERIAL']} · {datos['DESCRIPCION_MATERIAL']}."
             return redirect(url_for('material.pagina', tab=pestana, aviso=aviso))
-        if accion not in ('liquidacion', 'ingreso', 'requerimiento'):
+        if accion not in ('liquidacion', 'stock', 'ingreso'):
             raise ValueError('Acción no válida.')
-        if accion == 'ingreso':
+        if accion in ('stock', 'ingreso'):
             tecnico = _tecnico_formulario(permitir_libre=True)
         else:
             tecnico = _tecnico_formulario()
         if not tecnico:
             raise ValueError('Selecciona al técnico de la lista.')
         fila = mat.registrar(
-            {'liquidacion': 'LIQUIDACION', 'ingreso': 'INGRESO',
-             'requerimiento': 'REQUERIMIENTO'}[accion],
+            'LIQUIDACION' if accion == 'liquidacion' else 'INGRESO',
             tecnico, request.form.to_dict(), request.files.get('foto'),
             creado_por=session.get('username') or '',
         )
     except ValueError as exc:
         db.session.rollback()
         return redirect(url_for('material.pagina', tab=pestana, error=str(exc)))
-    destino = 'bandeja' if accion == 'liquidacion' else pestana
+    destino = 'bandeja' if accion == 'liquidacion' else 'stock'
     return redirect(url_for('material.pagina', tab=destino, aviso=(
         f"Registrado: {fila.material_codigo} · {fila.material_descripcion} ({fila.cantidad:g} {fila.unidad}).")))
 
@@ -228,20 +220,6 @@ def devolver():
     return redirect(url_for('material.pagina', tab='bandeja', aviso=f'{total} material(es) volvieron a la Bandeja.'))
 
 
-@bp.post('/material/atender')
-@login_required
-def atender():
-    _acceso()
-    if not _puede_gestionar():
-        abort(403)
-    _comprobar_csrf()
-    try:
-        total = mat.atender(_ids(), session.get('username') or '')
-    except ValueError as exc:
-        return redirect(url_for('material.pagina', tab='requerimiento', error=str(exc)))
-    return redirect(url_for('material.pagina', tab='requerimiento', aviso=f'{total} requerimiento(s) marcados como atendidos.'))
-
-
 @bp.get('/material/exportar')
 @login_required
 def exportar():
@@ -254,23 +232,17 @@ def exportar():
     if pestana in ('bandeja', 'liquidado'):
         escritor.writerow(['Fecha', 'CM/PM', 'Site', 'Técnico', 'Documento', 'Código', 'Material',
                            'Cantidad', 'Unidad', 'Estado', 'Validado por', 'Validado en'])
-    elif pestana == 'requerimiento':
-        escritor.writerow(['Fecha', 'CM/PM', 'Site', 'Técnico', 'Documento', 'Código', 'Material',
-                           'Cantidad', 'Unidad', 'Estado'])
     else:
         escritor.writerow(['Fecha', 'Guía', 'OC', 'Técnico', 'Código', 'Material', 'Cantidad', 'Unidad'])
     for fila in filas:
         base = [fila.fecha.strftime('%d/%m/%Y')]
         if pestana in ('bandeja', 'liquidado'):
             base += [fila.tipo_mtto, fila.site, fila.tecnico_nombre, fila.tecnico_documento]
-        elif pestana == 'requerimiento':
-            base += [fila.tipo_mtto, fila.site, fila.tecnico_nombre, fila.tecnico_documento]
         else:
             base += [fila.guia, fila.oc, fila.tecnico_nombre]
         base += [fila.material_codigo, fila.material_descripcion, fila.cantidad, fila.unidad]
-        if pestana in ('bandeja', 'liquidado', 'requerimiento'):
-            base += [fila.estado]
         if pestana in ('bandeja', 'liquidado'):
+            base += [fila.estado]
             base += [fila.validado_por,
                      fila.validado_en.strftime('%d/%m/%Y %H:%M') if fila.validado_en else '']
         escritor.writerow(base)

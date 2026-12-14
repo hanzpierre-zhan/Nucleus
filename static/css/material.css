@@ -385,3 +385,23 @@
   .mat-tabs a { flex: 1 1 calc(50% - 10px); justify-content: center; padding: 0 10px; }
   .mat-dialogo-fila { grid-template-columns: 1fr; }
 }
+
+/* Lista de materiales declarados (tuerca). */
+.mat-dialogo-catalogo { width: min(720px, calc(100% - 28px)); }
+#mat-catalogo-buscar {
+  width: 100%; min-height: 38px; box-sizing: border-box;
+  padding: 8px 11px; border-radius: 9px; border: 1px solid var(--ios-hairline);
+  background: var(--ios-fill); color: var(--ios-label); font: inherit;
+}
+.mat-catalogo-lista {
+  max-height: 55vh; overflow: auto; margin-top: 10px;
+  border: 1px solid var(--ios-hairline); border-radius: 10px;
+}
+.mat-catalogo-tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mat-catalogo-tabla th {
+  position: sticky; top: 0; z-index: 1; padding: 8px 10px; text-align: left;
+  background: var(--ios-fill); color: var(--ios-secondary);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .04em;
+}
+.mat-catalogo-tabla td { padding: 8px 10px; border-top: 1px solid var(--ios-hairline); }
+.mat-catalogo-tabla tbody tr:nth-child(even) { background: color-mix(in srgb, var(--ios-fill) 40%, transparent); }

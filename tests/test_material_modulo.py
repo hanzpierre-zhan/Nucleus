@@ -35,7 +35,7 @@ def test_pagina_material_muestra_las_pestanas(app, auth_client):
     respuesta = auth_client.get('/material/')
     assert respuesta.status_code == 200
     texto = respuesta.data.decode('utf-8')
-    for nombre in ('Bandeja', 'Liquidado', 'Requerimiento', 'Ingreso'):
+    for nombre in ('Bandeja', 'Liquidado', 'Stock'):
         assert nombre in texto
     assert 'Declarar material' in texto
 
@@ -43,7 +43,7 @@ def test_pagina_material_muestra_las_pestanas(app, auth_client):
 def test_ingreso_material_acepta_tecnico_libre(app, auth_client):
     auth_client.get('/material/?tab=ingreso')
     respuesta = auth_client.post('/material/guardar', data={
-        'csrf': _csrf(auth_client), 'accion': 'ingreso', 'fecha': '2026-12-10',
+        'csrf': _csrf(auth_client), 'accion': 'stock', 'fecha': '2026-12-10',
         'guia': 'G-100', 'oc': 'OC-100', 'tecnico_nombre': 'ALMACEN01',
         'material': 'MAT001', 'cantidad': '2',
     })
@@ -70,26 +70,6 @@ def test_liquidacion_sin_foto_no_se_guarda(app, auth_client):
     assert respuesta.status_code == 302
     with app.app_context():
         assert MaterialMovimiento.query.filter_by(tipo='LIQUIDACION').count() == antes
-
-
-def test_requerimiento_entra_pendiente_y_se_atiende(app, auth_client):
-    with app.app_context():
-        documento = _tecnico_prueba(app)
-    auth_client.get('/material/?tab=requerimiento')
-    respuesta = auth_client.post('/material/guardar', data={
-        'csrf': _csrf(auth_client), 'accion': 'requerimiento', 'fecha': '2026-12-10',
-        'tipo_mtto': 'PM', 'site': 'SITE-REQ', 'tecnico': documento,
-        'material': 'MAT002', 'cantidad': '3',
-    })
-    assert respuesta.status_code == 302
-    with app.app_context():
-        fila = MaterialMovimiento.query.filter_by(site='SITE-REQ').first()
-        assert fila is not None and fila.tipo == 'REQUERIMIENTO' and fila.estado == 'PENDIENTE'
-        ident = fila.id
-    respuesta = auth_client.post('/material/atender', data={'csrf': _csrf(auth_client), 'ids': str(ident)})
-    assert respuesta.status_code == 302
-    with app.app_context():
-        assert db.session.get(MaterialMovimiento, ident).estado == 'ATENDIDO'
 
 
 def test_bandeja_pasa_a_liquidado_y_vuelve(app, auth_client):
