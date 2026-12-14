@@ -475,16 +475,15 @@
       placeholder: 'https://empresa.sharepoint.com/:f:/g/...'});
     input.value = cfg.enlace || '';
     input.setAttribute('aria-label', 'Enlace de la carpeta compartida de OneDrive');
-    const estado = el('p', 'fv-dialogo-nota',
-      cfg.aviso || (cfg.solo_lectura
-        ? 'Ahora se muestran los datos del Excel compartido (solo lectura).'
-        : 'Ahora se muestran los datos guardados en la base de datos.'));
+    const estado = el('p', 'fv-dialogo-nota', cfg.aviso || '');
+    estado.hidden = !cfg.aviso;
     const ayuda = el('p', 'fv-dialogo-nota',
       'Pega el enlace de la carpeta compartida que contiene WOs All Claro.xlsx, WOs All Entel.xlsx, WOs All Integratel.xlsx y WOs All Pext.xlsx.');
     cuerpo.append(ayuda, input, estado);
     pie.textContent = 'Si el enlace está vacío, se vuelve a usar la base de datos.';
     boton('fa-check', 'Guardar enlace', 'fv-verde', async () => {
       const enlace = input.value.trim();
+      estado.hidden = false;
       estado.textContent = 'Guardando…';
       try {
         const respuesta = await fetch('/api/flm-excel/enlace', {
@@ -496,6 +495,7 @@
         (window.nucleusAlert || alert)('Enlace guardado. Se recargará la vista con los datos del Excel.');
         window.location.reload();
       } catch (error) {
+        estado.hidden = false;
         estado.textContent = error.message;
       }
     });

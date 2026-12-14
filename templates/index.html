@@ -606,7 +606,6 @@
 {% if session.get('current_proyecto_nombre') in ['FLM - ENTEL', 'FLM - INTEGRATEL', 'FLM - CLARO', 'FLM - PEXT'] %}
 <script id="flm-excel-config" type="application/json">{{ {'enlace': flm_onedrive_link|default(''), 'solo_lectura': flm_solo_lectura|default(false), 'grupo_excel': flm_grupo_excel|default(false), 'aviso': flm_excel_aviso|default('')}|tojson }}</script>
 {% endif %}
-{% if flm_excel_aviso %}<div class="notice" role="status">{{ flm_excel_aviso }}</div>{% endif %}
 <div id="data-grid" class="excel-grid" style="flex: 1; min-height: 0; width: 100%;"></div>
 
 

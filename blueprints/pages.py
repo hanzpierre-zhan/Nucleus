@@ -238,7 +238,7 @@ def index():
                 current_app.logger.warning('No se pudo leer el Excel FLM de %s', flm_operador, exc_info=True)
                 flm_excel_aviso = 'No se pudo leer el Excel compartido de OneDrive. Revisa el enlace en la tuerca.'
         else:
-            flm_excel_aviso = 'Configura el enlace de OneDrive en la tuerca (Enlace) para cargar los datos.'
+            flm_excel_aviso = ''
     if proy_actual_nombre in FLM_NOMBRES and not contexto_recursos():
         from blueprints.operaciones import _proyecto_y_restricciones, renderizar_tablero
         clave_operativa = proy_actual_nombre.removeprefix('FLM - ').lower()
@@ -360,12 +360,9 @@ def index():
     # cargar entidades ORM completas (menos memoria y menos sobrecarga en
     # proyectos con miles de filas).
     if flm_excel_activo:
-        manual_cols_data = []
+        # Mismas columnas/configuración que Operación FLM; se suman las del Excel si cambian.
         if flm_columnas:
-            columns_set = {c for c in flm_columnas if c and not str(c).startswith('_')}
-            for k in kpi_configs:
-                if k.tipo == 'DILACION':
-                    columns_set.add(f"KPI_{k.nombre}")
+            columns_set = set(columns_set) | {c for c in flm_columnas if c and not str(c).startswith('_')}
         raw_data = []
         for fila_excel in flm_filas:
             d = dict(fila_excel)
