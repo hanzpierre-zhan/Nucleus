@@ -821,8 +821,9 @@
   let intentos = 0;
   const esperar = setInterval(() => {
     const t = window.Tabulator?.findTable?.('#data-grid')?.[0];
-    // Con datos, o tras 5 s aunque el proyecto esté vacío, se arma el diseño nuevo.
-    if (t && t.initialized !== false && (t.getData().length || intentos > 25)) { clearInterval(esperar); preparar(t); }
-    else if (++intentos > 150) { clearInterval(esperar); main.classList.add('fv-lista'); }
+    // Con datos, en el grupo FLM desde Excel, o tras 5 s aunque esté vacío, se arma el diseño nuevo.
+    if (t && t.initialized !== false && (t.getData().length || configExcel().grupo_excel || intentos > 25)) {
+      clearInterval(esperar); preparar(t);
+    } else if (++intentos > 150) { clearInterval(esperar); main.classList.add('fv-lista'); }
   }, 200);
 })();
