@@ -525,3 +525,8 @@
 .mat-switch-mini input:checked + .mat-switch-pista .mat-switch-bola { transform: translateX(14px); }
 .mat-switch-mini .mat-switch-texto { font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 .mat-tecnicos-lista[hidden], .mat-tecnicos-pie[hidden], .mat-sin-asignar-nota[hidden] { display: none !important; }
+
+.mat-dialogo input[readonly] {
+  background: var(--ios-fill); color: var(--ios-secondary);
+  border-style: dashed; cursor: default; pointer-events: none;
+}

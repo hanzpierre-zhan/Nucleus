@@ -345,12 +345,12 @@ def saldo_guia(guia, codigo):
     vacio = {'existe': False, 'total': 0, 'usado': 0, 'saldo': 0}
     if not guia or not codigo:
         return vacio
-    filas = [f for f in MaterialMovimiento.query.filter_by(tipo='INGRESO').all()
+    filas = [f for f in MaterialMovimiento.query.filter_by(tipo='INGRESO').order_by(MaterialMovimiento.id).all()
              if str(f.guia or '').strip().upper() == guia
              and str(f.material_codigo or '').strip().upper() == codigo]
     if not filas:
         return vacio
-    total = max((f.total_guia or 0) for f in filas)
+    total = next(((f.total_guia or 0) for f in reversed(filas) if (f.total_guia or 0) > 0), 0)
     usado = sum((f.cantidad or 0) for f in filas)
     return {'existe': True, 'total': round(total, 3), 'usado': round(usado, 3),
             'saldo': round(max(total - usado, 0), 3)}

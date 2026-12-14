@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Material · Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=27) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=28) }}">
 <section class="mat-page" aria-label="Material" data-pestana="{{ pestana }}">
   {% if aviso %}<p class="mat-aviso ok" role="status">{{ aviso }}</p>{% endif %}
   {% if error %}<p class="mat-aviso error" role="alert">{{ error }}</p>{% endif %}
@@ -199,8 +199,8 @@
             <label>Total de la guía / OC
               <input name="total_guia" inputmode="decimal" placeholder="0" data-mat-total autocomplete="off">
             </label>
-            <label>Saldo disponible
-              <input data-mat-saldo readonly placeholder="0" tabindex="-1">
+            <label>Saldo disponible <small class="mat-nota">automático</small>
+              <input data-mat-saldo readonly aria-readonly="true" placeholder="0" tabindex="-1">
             </label>
           </div>
         </section>
@@ -326,7 +326,7 @@
 </dialog>
 {% endif %}
 
-<script src="{{ url_for('static', filename='js/material.js', v=16) }}" defer></script>
+<script src="{{ url_for('static', filename='js/material.js', v=17) }}" defer></script>
 {% endblock %}
 
 

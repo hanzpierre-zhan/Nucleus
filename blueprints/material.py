@@ -188,15 +188,20 @@ def guardar():
                 raise ValueError('Selecciona el material.')
             if not guia:
                 raise ValueError('Escribe la guía.')
+            try:
+                total_form = float(str(request.form.get('total_guia') or '').replace(',', '.'))
+            except ValueError:
+                total_form = 0.0
             saldo = mat.saldo_guia(guia, material_cod)
             if saldo['existe']:
-                total_guia = saldo['total']
-                disponible = saldo['saldo']
+                usado = saldo['usado']
+                total_guia = total_form if total_form > 0 else saldo['total']
+                if total_guia + 1e-6 < usado:
+                    raise ValueError('El total de la guía no puede ser menor que lo ya asignado (%.3g).'
+                                     % usado)
+                disponible = max(total_guia - usado, 0)
             else:
-                try:
-                    total_guia = float(str(request.form.get('total_guia') or '').replace(',', '.'))
-                except ValueError:
-                    total_guia = 0.0
+                total_guia = total_form
                 if total_guia <= 0:
                     # Compatibilidad: si no indican total, se usa lo asignado.
                     for asignacion in asignaciones:

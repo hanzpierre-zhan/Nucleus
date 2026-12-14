@@ -173,12 +173,14 @@
     const sinAsignarNota = movimiento.querySelector('[data-mat-sin-asignar-nota]');
     const cabTecnicos = movimiento.querySelector('.mat-tecnicos-pie');
     let guiaExistente = null;
+    let usadoGuia = 0;
 
     const pintarSinAsignar = () => {
       const activo = Boolean(sinAsignar?.checked);
       if (listaTecnicos) listaTecnicos.hidden = activo;
       if (cabTecnicos) cabTecnicos.hidden = activo;
       if (sinAsignarNota) sinAsignarNota.hidden = !activo;
+      pintarSaldo();
     };
     sinAsignar?.addEventListener('change', pintarSinAsignar);
 
@@ -186,13 +188,16 @@
       const n = parseFloat(String(valor ?? '').replace(',', '.'));
       return Number.isFinite(n) ? n : 0;
     };
-    const sumaAsignada = () => [...(listaTecnicos?.querySelectorAll('[data-mat-tecnico-cantidad]') || [])]
-      .reduce((total, entrada) => total + numero(entrada.value), 0);
-    const totalGuia = () => (guiaExistente ? guiaExistente.total : numero(totalInput?.value));
+    const sumaAsignada = () => {
+      if (sinAsignar?.checked) return 0;
+      return [...(listaTecnicos?.querySelectorAll('[data-mat-tecnico-cantidad]') || [])]
+        .reduce((total, entrada) => total + numero(entrada.value), 0);
+    };
+    const totalGuia = () => numero(totalInput?.value);
     const pintarSaldo = () => {
       if (!saldoInput) return;
       const total = totalGuia();
-      const saldo = Math.max(total - sumaAsignada(), 0);
+      const saldo = Math.max(total - usadoGuia - sumaAsignada(), 0);
       saldoInput.value = total ? String(Math.round(saldo * 1000) / 1000) : '';
     };
 
@@ -236,7 +241,7 @@
       const codigoMaterial = seleccion?.value || '';
       if (!textoGuia || !codigoMaterial) {
         guiaExistente = null;
-        if (totalInput) totalInput.readOnly = false;
+        usadoGuia = 0;
         pintarSaldo();
         return;
       }
@@ -251,10 +256,11 @@
         if (info.existe) {
           guiaExistente = { total: Number(info.total) || 0, usado: Number(info.usado) || 0,
                             saldo: Number(info.saldo) || 0 };
-          if (totalInput) { totalInput.value = info.total; totalInput.readOnly = true; }
+          usadoGuia = Number(info.usado) || 0;
+          if (totalInput) totalInput.value = info.total;
         } else {
           guiaExistente = null;
-          if (totalInput) totalInput.readOnly = false;
+          usadoGuia = 0;
         }
         pintarSaldo();
       } catch (_) { /* sin conexión: el servidor valida al guardar */ }
@@ -271,10 +277,9 @@
     movimiento.querySelector('form')?.addEventListener('submit', (evento) => {
       const total = totalGuia();
       let asignaciones;
+      const disponible = Math.max(total - usadoGuia, 0);
       if (sinAsignar?.checked) {
-        const cantidad = guiaExistente
-          ? Math.max(guiaExistente.total - guiaExistente.usado, 0)
-          : total;
+        const cantidad = disponible;
         if (!total || cantidad <= 0) {
           evento.preventDefault();
           (window.nucleusAlert || alert)(!total
@@ -299,9 +304,14 @@
           (window.nucleusAlert || alert)('Agrega al menos un técnico con su cantidad o marca "Ingresar sin asignar".');
           return;
         }
-        if (total > 0 && sumaAsignada() > total + 1e-6) {
+        if (total > 0 && sumaAsignada() > disponible + 1e-6) {
           evento.preventDefault();
-          (window.nucleusAlert || alert)('La cantidad asignada supera el saldo de la guía (' + total + ').');
+          (window.nucleusAlert || alert)('La cantidad asignada supera el saldo de la guía (' + disponible + ').');
+          return;
+        }
+        if (total > 0 && total + 1e-6 < usadoGuia) {
+          evento.preventDefault();
+          (window.nucleusAlert || alert)('El total de la guía no puede ser menor que lo ya asignado (' + usadoGuia + ').');
           return;
         }
       }
