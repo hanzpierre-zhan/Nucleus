@@ -492,3 +492,7 @@
 @media (max-width: 700px) { .mat-tecnico-cab { grid-template-columns: 1fr; } }
 
 .mat-stock-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+.mat-sin-asignar { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--ios-label); cursor: pointer; }
+.mat-sin-asignar input { width: 16px; height: 16px; accent-color: var(--ios-blue, #2563eb); cursor: pointer; }
+.mat-tecnicos-lista[hidden], .mat-tecnicos-cab[hidden], .mat-sin-asignar-nota[hidden] { display: none !important; }
