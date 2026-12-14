@@ -154,3 +154,38 @@ def test_flm_operacion_lee_desde_excel_y_guarda_enlace(app, auth_client, monkeyp
         with app.app_context():
             AppConfig.query.filter_by(clave='flm_excel_onedrive_link').delete()
             db.session.commit()
+
+
+def test_flm_acepta_enlace_directo_al_archivo_excel(app, auth_client, monkeypatch):
+    from io import BytesIO
+    from services import flm_excel
+
+    libro = Workbook()
+    libro.active.append(['Ticket Id', 'Task Status'])
+    libro.active.append(['CM-ARCHIVO-DIRECTO', 'completed'])
+    archivo = BytesIO()
+    libro.save(archivo)
+    llamadas = []
+
+    def graph(ruta):
+        llamadas.append(ruta)
+        if ruta.startswith('/shares/u!'):
+            return {'file': {}, 'name': 'WOs All Claro.xlsx', 'eTag': 'v2',
+                    '@microsoft.graph.downloadUrl': 'https://archivos.example/directo'}
+        raise AssertionError(ruta)
+
+    monkeypatch.setitem(app.config, 'FLM_EXCEL_DIR', '')
+    monkeypatch.setitem(app.config, 'FLM_EXCEL_ONEDRIVE_LINK', '')
+    monkeypatch.setattr(flm_excel, 'consultar_onedrive', graph)
+    monkeypatch.setattr(flm_excel, 'urlopen', lambda *args, **kwargs: BytesIO(archivo.getvalue()))
+    auth_client.post('/api/flm-excel/enlace', json={
+        'operador': 'claro',
+        'enlace': 'https://cobraperusa-my.sharepoint.com/:x:/g/personal/hanz/WOs',
+    })
+    try:
+        respuesta = auth_client.get('/flm-excel/claro/datos')
+        assert respuesta.status_code == 200
+        assert respuesta.json['filas'][0][0] == 'CM-ARCHIVO-DIRECTO'
+        assert sum(ruta.startswith('/shares/u!') for ruta in llamadas) == 1
+    finally:
+        auth_client.post('/api/flm-excel/enlace', json={'operador': 'claro', 'enlace': ''})

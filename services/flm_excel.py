@@ -82,15 +82,30 @@ def _metadatos_carpeta_compartida(enlace, nombre):
     host = direccion.hostname or ''
     if direccion.scheme != 'https' or not (
             host.endswith('.sharepoint.com') or host in ('onedrive.live.com', '1drv.ms')):
-        raise ValueError('La carpeta debe tener un enlace HTTPS de OneDrive o SharePoint.')
+        raise ValueError('El enlace debe ser HTTPS de OneDrive o SharePoint.')
     firma = urlsafe_b64encode(enlace.encode()).decode().rstrip('=')
     cache = current_app.extensions.setdefault('flm_carpeta_compartida', {})
     if cache.get('firma') != firma:
-        carpeta = consultar_onedrive('/shares/u!' + firma + '/driveItem?$select=id,parentReference,folder')
-        drive = (carpeta.get('parentReference') or {}).get('driveId')
-        if not isinstance(carpeta.get('folder'), dict) or not drive or not carpeta.get('id'):
-            raise ValueError('El enlace debe corresponder a la carpeta que contiene los cuatro Excel.')
-        cache.update(firma=firma, drive=drive, carpeta=carpeta['id'])
+        item = consultar_onedrive(
+            '/shares/u!' + firma + '/driveItem?$select=id,name,parentReference,folder,file,eTag,lastModifiedDateTime,@microsoft.graph.downloadUrl'
+        )
+        if isinstance(item.get('file'), dict):
+            # Enlace directo al archivo Excel del proyecto.
+            nombre_item = str(item.get('name') or '').strip()
+            if nombre_item and nombre_item.casefold() != nombre.casefold():
+                raise ValueError('El enlace es del archivo %s; para este proyecto usa %s.' % (nombre_item, nombre))
+            cache.update(firma=firma, archivo=item)
+            return item
+        drive = (item.get('parentReference') or {}).get('driveId')
+        if not isinstance(item.get('folder'), dict) or not drive or not item.get('id'):
+            raise ValueError('El enlace debe ser de la carpeta compartida o del archivo Excel del proyecto.')
+        cache.update(firma=firma, drive=drive, carpeta=item['id'])
+    if cache.get('archivo') is not None:
+        item = cache['archivo']
+        nombre_item = str(item.get('name') or '').strip()
+        if nombre_item and nombre_item.casefold() != nombre.casefold():
+            raise ValueError('El enlace es del archivo %s; para este proyecto usa %s.' % (nombre_item, nombre))
+        return item
     ruta = '/drives/' + quote(cache['drive'], safe='') + '/items/' + quote(cache['carpeta'], safe='')
     return consultar_onedrive(ruta + ':/' + quote(nombre, safe='') + '?$select=eTag,lastModifiedDateTime,@microsoft.graph.downloadUrl')
 
