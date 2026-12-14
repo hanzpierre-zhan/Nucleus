@@ -157,30 +157,6 @@
     <div class="mat-stock-grid">
       <div class="mat-stock-col">
         <section class="mat-stock-bloque">
-          <h3><i class="fa-solid fa-truck-ramp-box" aria-hidden="true"></i> Datos del ingreso</h3>
-          <label>Fecha
-            <input type="date" name="fecha" value="{{ hoy }}" required>
-          </label>
-          <div class="mat-stock-fila">
-            <label>Guía
-              <input name="guia" maxlength="40" placeholder="Número de guía" autocomplete="off">
-            </label>
-            <label>OC
-              <input name="oc" maxlength="40" placeholder="Orden de compra" autocomplete="off">
-            </label>
-          </div>
-          <div class="mat-stock-fila">
-            <label>Total de la guía / OC
-              <input name="total_guia" inputmode="decimal" placeholder="0" data-mat-total autocomplete="off">
-            </label>
-            <label>Saldo disponible
-              <input data-mat-saldo readonly placeholder="0" tabindex="-1">
-            </label>
-          </div>
-        </section>
-      </div>
-
-      <section class="mat-stock-bloque">
           <h3><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i> Material</h3>
           <label>Material
             <select name="material" required class="mat-material">
@@ -206,7 +182,31 @@
           <img class="mat-foto-previa" data-mat-previa alt="Vista previa de la foto" hidden>
         </section>
 
-        <div class="mat-stock-col">
+        <section class="mat-stock-bloque">
+          <h3><i class="fa-solid fa-truck-ramp-box" aria-hidden="true"></i> Datos del ingreso</h3>
+          <label>Fecha
+            <input type="date" name="fecha" value="{{ hoy }}" required>
+          </label>
+          <div class="mat-stock-fila">
+            <label>Guía
+              <input name="guia" maxlength="40" placeholder="Número de guía" autocomplete="off">
+            </label>
+            <label>OC
+              <input name="oc" maxlength="40" placeholder="Orden de compra" autocomplete="off">
+            </label>
+          </div>
+          <div class="mat-stock-fila">
+            <label>Total de la guía / OC
+              <input name="total_guia" inputmode="decimal" placeholder="0" data-mat-total autocomplete="off">
+            </label>
+            <label>Saldo disponible
+              <input data-mat-saldo readonly placeholder="0" tabindex="-1">
+            </label>
+          </div>
+        </section>
+      </div>
+
+      <div class="mat-stock-col">
         <section class="mat-stock-bloque">
           <h3><i class="fa-solid fa-people-group" aria-hidden="true"></i> Asignar a técnicos</h3>
           <div class="mat-tecnicos-cab">
