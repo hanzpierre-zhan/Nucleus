@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Material · Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=25) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=27) }}">
 <section class="mat-page" aria-label="Material" data-pestana="{{ pestana }}">
   {% if aviso %}<p class="mat-aviso ok" role="status">{{ aviso }}</p>{% endif %}
   {% if error %}<p class="mat-aviso error" role="alert">{{ error }}</p>{% endif %}
@@ -208,16 +208,22 @@
 
       <div class="mat-stock-col">
         <section class="mat-stock-bloque">
-          <h3><i class="fa-solid fa-people-group" aria-hidden="true"></i> Asignar a técnicos</h3>
-          <label class="mat-sin-asignar"><input type="checkbox" data-mat-sin-asignar> Ingresar sin asignar a técnicos</label>
+          <div class="mat-tecnicos-top">
+            <h3><i class="fa-solid fa-people-group" aria-hidden="true"></i> Asignar a técnicos</h3>
+            <label class="mat-switch mat-switch-mini" title="Solo declarar material, sin asignar a técnicos">
+              <input type="checkbox" data-mat-sin-asignar>
+              <span class="mat-switch-pista" aria-hidden="true"><span class="mat-switch-bola"></span></span>
+              <span class="mat-switch-texto">Solo declarar material</span>
+            </label>
+          </div>
           <p class="mat-nota" data-mat-sin-asignar-nota hidden>Se registrará como ingreso de almacén sin técnico, con la cantidad total de la guía (o su saldo pendiente).</p>
-          <div class="mat-tecnicos-cab">
+          <div class="mat-tecnicos-lista" data-mat-tecnicos-lista></div>
+          <div class="mat-tecnicos-pie">
             <span class="mat-nota">Agrega uno o más técnicos con su cantidad.</span>
             <button type="button" class="mat-tecnicos-agregar" data-mat-agregar-tecnico>
               <i class="fa-solid fa-plus" aria-hidden="true"></i> Agregar técnico
             </button>
           </div>
-          <div class="mat-tecnicos-lista" data-mat-tecnicos-lista></div>
           <template id="mat-tecnico-plantilla">
             <div class="mat-tecnico-fila" data-mat-tecnico-fila>
               <div class="mat-tecnico-cab">
@@ -320,8 +326,10 @@
 </dialog>
 {% endif %}
 
-<script src="{{ url_for('static', filename='js/material.js', v=15) }}" defer></script>
+<script src="{{ url_for('static', filename='js/material.js', v=16) }}" defer></script>
 {% endblock %}
+
+
 
 
 

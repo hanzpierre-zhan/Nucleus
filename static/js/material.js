@@ -171,7 +171,7 @@
     const jsonTecnicos = movimiento.querySelector('[data-mat-tecnicos-json]');
     const sinAsignar = movimiento.querySelector('[data-mat-sin-asignar]');
     const sinAsignarNota = movimiento.querySelector('[data-mat-sin-asignar-nota]');
-    const cabTecnicos = movimiento.querySelector('.mat-tecnicos-cab');
+    const cabTecnicos = movimiento.querySelector('.mat-tecnicos-pie');
     let guiaExistente = null;
 
     const pintarSinAsignar = () => {
