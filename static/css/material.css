@@ -488,3 +488,5 @@
   background: var(--ios-fill); color: #b91c1c; cursor: pointer;
 }
 @media (max-width: 700px) { .mat-tecnico-cab { grid-template-columns: 1fr; } }
+
+.mat-stock-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
