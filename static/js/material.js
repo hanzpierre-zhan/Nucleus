@@ -132,12 +132,45 @@
     const unidadNota = movimiento.querySelector('[data-mat-unidad]');
     const cantidad = movimiento.querySelector('input[name="cantidad"]');
     const actualizarUnidad = () => {
-      const unidad = seleccion?.selectedOptions[0]?.dataset.unidad || '';
+      const opcion = seleccion?.selectedOptions[0];
+      const unidad = opcion?.dataset.unidad || '';
       if (unidadNota) unidadNota.textContent = unidad ? 'Unidad: ' + unidad : 'según la unidad del material';
       if (cantidad) cantidad.placeholder = unidad ? '0 ' + unidad : '0';
+      const codigo = movimiento.querySelector('[data-mat-codigo]');
+      const tipo = movimiento.querySelector('[data-mat-tipo-dato]');
+      const unidadDato = movimiento.querySelector('[data-mat-unidad-dato]');
+      if (codigo) codigo.textContent = opcion?.dataset.codigo || '—';
+      if (tipo) tipo.textContent = opcion?.dataset.tipo || '—';
+      if (unidadDato) unidadDato.textContent = unidad || '—';
     };
     seleccion?.addEventListener('change', actualizarUnidad);
     actualizarUnidad();
+
+    // Datos del técnico desde Dataper (documento, supervisor zonal, proyecto).
+    let datosTecnicos = [];
+    try {
+      datosTecnicos = JSON.parse(document.getElementById('mat-tecnicos-datos')?.textContent || '[]');
+    } catch (_) { datosTecnicos = []; }
+    const campo = movimiento.querySelector('[data-mat-tecnico]');
+    const cajaTecnico = movimiento.querySelector('[data-mat-tecnico-datos]');
+    const pintarTecnico = () => {
+      const texto = (campo?.value || '').trim().toLowerCase();
+      const persona = texto
+        ? datosTecnicos.find((t) => String(t.nombre || '').trim().toLowerCase() === texto)
+        : null;
+      if (!cajaTecnico) return;
+      cajaTecnico.hidden = !persona;
+      if (!persona) return;
+      const doc = cajaTecnico.querySelector('[data-mat-doc]');
+      const sup = cajaTecnico.querySelector('[data-mat-sup]');
+      const proy = cajaTecnico.querySelector('[data-mat-proy]');
+      if (doc) doc.textContent = persona.documento || '—';
+      if (sup) sup.textContent = persona.supervisor || '—';
+      if (proy) proy.textContent = persona.proyecto || '—';
+    };
+    campo?.addEventListener('input', pintarTecnico);
+    campo?.addEventListener('change', pintarTecnico);
+    pintarTecnico();
 
     // Foto opcional con vista previa, como en los demás módulos.
     const foto = movimiento.querySelector('[data-mat-foto]');

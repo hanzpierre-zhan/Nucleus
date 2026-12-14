@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Material · Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=20) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=21) }}">
 <section class="mat-page" aria-label="Material" data-pestana="{{ pestana }}">
   {% if aviso %}<p class="mat-aviso ok" role="status">{{ aviso }}</p>{% endif %}
   {% if error %}<p class="mat-aviso error" role="alert">{{ error }}</p>{% endif %}
@@ -133,6 +133,7 @@
   <datalist id="mat-tecnicos">
     {% for nombre in sugerencias_tecnicos %}<option value="{{ nombre }}"></option>{% endfor %}
   </datalist>
+  <script id="mat-tecnicos-datos" type="application/json">{{ tecnicos|tojson }}</script>
 </section>
 
 {% if puede_gestionar %}
@@ -164,8 +165,13 @@
           </label>
         </div>
         <label>Técnico / almacén
-          <input name="tecnico_nombre" list="mat-tecnicos" maxlength="200" autocomplete="off" placeholder="Ej. JUANITO, LUCHITO, ALMACEN01">
+          <input name="tecnico_nombre" list="mat-tecnicos" maxlength="200" autocomplete="off" placeholder="Ej. JUANITO, LUCHITO, ALMACEN01" data-mat-tecnico>
         </label>
+        <div class="mat-datos-fila" data-mat-tecnico-datos hidden>
+          <div class="mat-dato"><span>Documento</span><strong data-mat-doc>—</strong></div>
+          <div class="mat-dato"><span>Supervisor zonal</span><strong data-mat-sup>—</strong></div>
+          <div class="mat-dato"><span>Proyecto</span><strong data-mat-proy>—</strong></div>
+        </div>
       </section>
 
       <section class="mat-stock-bloque">
@@ -174,10 +180,15 @@
           <select name="material" required class="mat-material">
             <option value="">Selecciona el material</option>
             {% for item in catalogo %}
-            <option value="{{ item.codigo }}" data-unidad="{{ item.unidad }}">{{ item.codigo }} · {{ item.descripcion }} ({{ item.unidad }})</option>
+            <option value="{{ item.codigo }}" data-codigo="{{ item.codigo }}" data-tipo="{{ item.tipo }}" data-unidad="{{ item.unidad }}">{{ item.descripcion }}</option>
             {% endfor %}
           </select>
         </label>
+        <div class="mat-datos-fila" data-mat-material-datos>
+          <div class="mat-dato"><span>Código</span><strong data-mat-codigo>—</strong></div>
+          <div class="mat-dato"><span>Tipo</span><strong data-mat-tipo-dato>—</strong></div>
+          <div class="mat-dato"><span>Unidad</span><strong data-mat-unidad-dato>—</strong></div>
+        </div>
         <label>Cantidad <small class="mat-nota" data-mat-unidad>según la unidad del material</small>
           <input name="cantidad" inputmode="decimal" required placeholder="0" aria-label="Cantidad">
         </label>
@@ -268,8 +279,9 @@
 </dialog>
 {% endif %}
 
-<script src="{{ url_for('static', filename='js/material.js', v=12) }}" defer></script>
+<script src="{{ url_for('static', filename='js/material.js', v=13) }}" defer></script>
 {% endblock %}
+
 
 
 

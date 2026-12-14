@@ -447,3 +447,14 @@
 @media (max-width: 700px) {
   .mat-stock-grid, .mat-stock-fila { grid-template-columns: 1fr; }
 }
+
+/* Datos de solo lectura (técnico y material). */
+.mat-datos-fila { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mat-dato {
+  display: flex; flex-direction: column; gap: 1px; padding: 8px 10px;
+  border-radius: 9px; border: 1px solid var(--ios-hairline);
+  background: var(--ios-card-bg, #fff); min-width: 0;
+}
+.mat-dato span { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ios-secondary); }
+.mat-dato strong { font-size: 12.5px; overflow-wrap: anywhere; }
+@media (max-width: 700px) { .mat-datos-fila { grid-template-columns: 1fr; } }

@@ -80,7 +80,10 @@ def tecnicos():
         if not nombre:
             continue
         lista.append({'documento': documento, 'nombre': nombre,
-                      'proyecto': str(valor(datos, 'PROYECTO') or '').strip()})
+                      'proyecto': str(valor(datos, 'PROYECTO') or '').strip(),
+                      'supervisor': str(valor(datos, 'SUPERVISOR') or '').strip(),
+                      'cargo': str(valor(datos, 'CARGO') or '').strip(),
+                      'departamento': str(valor(datos, 'DEPARTAMENTO') or '').strip()})
     lista.sort(key=lambda t: t['nombre'].casefold())
     return lista
 
