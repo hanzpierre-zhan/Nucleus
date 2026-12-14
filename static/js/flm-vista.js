@@ -477,17 +477,20 @@
     input.setAttribute('aria-label', 'Enlace de la carpeta compartida de OneDrive');
     const estado = el('p', 'fv-dialogo-nota', cfg.aviso || '');
     estado.hidden = !cfg.aviso;
+    const archivo = {claro: 'WOs All Claro.xlsx', entel: 'WOs All Entel.xlsx',
+      integratel: 'WOs All Integratel.xlsx', pext: 'WOs All Pext.xlsx'}[cfg.operador] || 'el Excel del proyecto';
     const ayuda = el('p', 'fv-dialogo-nota',
-      'Pega el enlace de la carpeta compartida que contiene WOs All Claro.xlsx, WOs All Entel.xlsx, WOs All Integratel.xlsx y WOs All Pext.xlsx.');
+      'Pega el enlace de la carpeta compartida que contiene ' + archivo + '.');
     cuerpo.append(ayuda, input, estado);
-    pie.textContent = 'Si el enlace está vacío, se vuelve a usar la base de datos.';
+    pie.textContent = 'Cada proyecto guarda su propio enlace.';
     boton('fa-check', 'Guardar enlace', 'fv-verde', async () => {
       const enlace = input.value.trim();
       estado.hidden = false;
       estado.textContent = 'Guardando…';
       try {
         const respuesta = await fetch('/api/flm-excel/enlace', {
-          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({enlace}),
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({operador: cfg.operador, enlace}),
         });
         const datos = await respuesta.json().catch(() => ({}));
         if (!respuesta.ok) throw Error(datos.error || 'No se pudo guardar el enlace.');

@@ -95,33 +95,43 @@ def _metadatos_carpeta_compartida(enlace, nombre):
     return consultar_onedrive(ruta + ':/' + quote(nombre, safe='') + '?$select=eTag,lastModifiedDateTime,@microsoft.graph.downloadUrl')
 
 
-def _proyecto_enlace():
+PROYECTOS_FLM = {
+    'claro': 'FLM - CLARO',
+    'entel': 'FLM - ENTEL',
+    'integratel': 'FLM - INTEGRATEL',
+    'pext': 'FLM - PEXT',
+}
+
+
+def _proyecto_enlace(operador):
     from models import Proyecto
-    from services.recursos_flm import FLM_NOMBRES
-    return (Proyecto.query.filter_by(nombre='FLM - ENTEL').first()
-            or Proyecto.query.filter(Proyecto.nombre.in_(FLM_NOMBRES)).order_by(Proyecto.id).first())
+    nombre = PROYECTOS_FLM.get(operador)
+    return Proyecto.query.filter_by(nombre=nombre).first() if nombre else None
 
 
-def enlace_guardado():
+def enlace_guardado(operador):
     from models import AppConfig
-    proyecto = _proyecto_enlace()
+    proyecto = _proyecto_enlace(operador)
     if proyecto is None:
         return ''
     cfg = AppConfig.query.filter_by(proyecto_id=proyecto.id, clave=CLAVE_ENLACE).first()
     return (cfg.valor or '').strip() if cfg else ''
 
 
-def enlace_actual():
+def enlace_actual(operador):
     cache = current_app.extensions.setdefault('flm_enlace_cache', {})
-    if 'guardado' not in cache:
-        cache['guardado'] = enlace_guardado()
-    guardado = cache['guardado']
+    if operador not in cache:
+        cache[operador] = enlace_guardado(operador)
+    guardado = cache[operador]
     if guardado:
         return guardado
     return str(current_app.config.get('FLM_EXCEL_ONEDRIVE_LINK') or '').strip()
 
 
-def guardar_enlace(enlace):
+def guardar_enlace(operador, enlace):
+    operador = str(operador or '').strip().lower()
+    if operador not in ARCHIVOS:
+        raise ValueError('Proyecto FLM no válido.')
     enlace = str(enlace or '').strip()
     if enlace:
         direccion = urlsplit(enlace)
@@ -131,7 +141,7 @@ def guardar_enlace(enlace):
             raise ValueError('Pega un enlace HTTPS compartido de OneDrive o SharePoint.')
     from db import db
     from models import AppConfig
-    proyecto = _proyecto_enlace()
+    proyecto = _proyecto_enlace(operador)
     if proyecto is None:
         raise ValueError('No se encontró el proyecto FLM para guardar el enlace.')
     cfg = AppConfig.query.filter_by(proyecto_id=proyecto.id, clave=CLAVE_ENLACE).first()
@@ -152,7 +162,7 @@ def modo_operacion(operador):
     local = current_app.config.get('FLM_EXCEL_DIR')
     if local:
         return (Path(local) / ARCHIVOS[operador]).is_file()
-    return bool(enlace_actual() or current_app.config.get('FLM_EXCEL_ONEDRIVE_DIR'))
+    return bool(enlace_actual(operador) or current_app.config.get('FLM_EXCEL_ONEDRIVE_DIR'))
 
 
 def _campo_clave(operador, columnas):
@@ -217,7 +227,7 @@ def fuente_vigente(operador):
     nombre = ARCHIVOS[operador]
     local = current_app.config.get('FLM_EXCEL_DIR')
     remoto = current_app.config.get('FLM_EXCEL_ONEDRIVE_DIR')
-    enlace = enlace_actual()
+    enlace = enlace_actual(operador)
     if local or not (remoto or enlace):
         carpeta = Path(local) if local else Path(current_app.root_path).parent / 'Bot' / 'ETL' / 'FLM' / 'Proyectos'
         archivo = carpeta / nombre

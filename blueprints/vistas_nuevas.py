@@ -72,7 +72,7 @@ def flm_excel_enlace():
     from services.flm_excel import guardar_enlace
     datos = request.get_json(silent=True) or {}
     try:
-        enlace = guardar_enlace(datos.get('enlace', ''))
+        enlace = guardar_enlace(datos.get('operador', ''), datos.get('enlace', ''))
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
     return jsonify(ok=True, enlace=enlace)

@@ -229,7 +229,7 @@ def index():
     flm_filas, flm_columnas, flm_campo = [], [], ''
     if flm_grupo_excel:
         from services import flm_excel as flm_excel_srv
-        flm_excel_enlace = flm_excel_srv.enlace_actual()
+        flm_excel_enlace = flm_excel_srv.enlace_actual(flm_operador)
         flm_excel_activo = True
         if flm_excel_srv.modo_operacion(flm_operador):
             try:

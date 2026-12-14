@@ -138,16 +138,19 @@ def test_flm_operacion_lee_desde_excel_y_guarda_enlace(app, auth_client, monkeyp
     operacion = auth_client.get('/').get_data(as_text=True)
     assert 'CM-EXCEL-UNICO' not in operacion and '"grupo_excel": false' in operacion
     try:
-        malo = auth_client.post('/api/flm-excel/enlace', json={'enlace': 'http://malo'})
+        malo = auth_client.post('/api/flm-excel/enlace', json={'operador': 'claro', 'enlace': 'http://malo'})
         assert malo.status_code == 400
         bueno = auth_client.post('/api/flm-excel/enlace',
-                                 json={'enlace': 'https://empresa.sharepoint.com/:f:/g/carpeta'})
+                                 json={'operador': 'claro', 'enlace': 'https://empresa.sharepoint.com/:f:/g/carpeta'})
         assert bueno.status_code == 200 and bueno.json['ok']
         with app.app_context():
-            cfg = AppConfig.query.filter_by(clave='flm_excel_onedrive_link').first()
+            claro = Proyecto.query.filter_by(nombre='FLM - CLARO').one()
+            entel = Proyecto.query.filter_by(nombre='FLM - ENTEL').one()
+            cfg = AppConfig.query.filter_by(proyecto_id=claro.id, clave='flm_excel_onedrive_link').first()
             assert cfg.valor == 'https://empresa.sharepoint.com/:f:/g/carpeta'
+            assert AppConfig.query.filter_by(proyecto_id=entel.id, clave='flm_excel_onedrive_link').first() is None
     finally:
-        auth_client.post('/api/flm-excel/enlace', json={'enlace': ''})
+        auth_client.post('/api/flm-excel/enlace', json={'operador': 'claro', 'enlace': ''})
         with app.app_context():
             AppConfig.query.filter_by(clave='flm_excel_onedrive_link').delete()
             db.session.commit()
