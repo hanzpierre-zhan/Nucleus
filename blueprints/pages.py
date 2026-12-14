@@ -236,7 +236,7 @@ def index():
                 flm_filas, flm_columnas, flm_campo = flm_excel_srv.filas_operacion(flm_operador)
             except Exception:
                 current_app.logger.warning('No se pudo leer el Excel FLM de %s', flm_operador, exc_info=True)
-                flm_excel_aviso = 'No se pudo leer el Excel compartido de OneDrive. Revisa el enlace en la tuerca.'
+                flm_excel_aviso = ''
         else:
             flm_excel_aviso = ''
     if proy_actual_nombre in FLM_NOMBRES and not contexto_recursos():
