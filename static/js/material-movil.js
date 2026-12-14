@@ -63,7 +63,9 @@
     const seleccion = nodo.querySelector('[data-item-material]');
     const cantidad = nodo.querySelector('[data-item-cantidad]');
     const unidad = nodo.querySelector('[data-item-unidad]');
-    const detalle = nodo.querySelector('[data-item-detalle]');
+    const codigoDato = nodo.querySelector('[data-item-codigo]');
+    const tipoDato = nodo.querySelector('[data-item-tipo]');
+    const unidadDato = nodo.querySelector('[data-item-unidad-dato]');
     const foto = nodo.querySelector('[data-item-foto]');
     const textoFoto = nodo.querySelector('[data-item-foto-texto]');
     const previa = nodo.querySelector('[data-item-previa]');
@@ -73,9 +75,9 @@
       const medida = opcion?.dataset.unidad || '';
       unidad.textContent = medida ? 'Unidad: ' + medida : 'según la unidad del material';
       cantidad.placeholder = medida ? '0 ' + medida : '0';
-      detalle.textContent = opcion?.value
-        ? opcion.textContent.trim()
-        : 'Elige un material para ver su detalle.';
+      if (codigoDato) codigoDato.textContent = opcion?.dataset.codigo || '—';
+      if (tipoDato) tipoDato.textContent = opcion?.dataset.tipo || '—';
+      if (unidadDato) unidadDato.textContent = medida || '—';
     };
 
     buscar.addEventListener('input', () => {

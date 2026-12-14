@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f7fa"><title>Material · Nucleus Mobile</title><link rel="icon" type="image/svg+xml" href="/static/img/brand-symbol.svg?v=5"><script src="{{ url_for('static', filename='js/form-pruebas-theme.js') }}"></script><link rel="stylesheet" href="{{ url_for('static', filename='css/form-pruebas.css', v=20) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/material-movil.css', v=5) }}"></head>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f7fa"><title>Material · Nucleus Mobile</title><link rel="icon" type="image/svg+xml" href="/static/img/brand-symbol.svg?v=5"><script src="{{ url_for('static', filename='js/form-pruebas-theme.js') }}"></script><link rel="stylesheet" href="{{ url_for('static', filename='css/form-pruebas.css', v=20) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/material-movil.css', v=6) }}"></head>
 <body>
 <header class="top"><a href="{{ url_for('form_pruebas.inicio') }}" class="brand"><img src="{{ url_for('static', filename='img/brand-symbol.svg', v=5) }}" alt="" width="28" height="28">Nucleus<span>Mobile</span></a><span class="badge">Material</span><button class="theme-toggle" id="form-theme-toggle" type="button" aria-label="Cambiar tema" title="Cambiar tema"></button></header>
 <main class="shell">
@@ -49,10 +49,14 @@
           <select data-item-material required>
             <option value="">Selecciona el material</option>
             {% for item in catalogo %}
-            <option value="{{ item.codigo }}" data-unidad="{{ item.unidad }}" data-texto="{{ (item.codigo ~ ' ' ~ item.descripcion ~ ' ' ~ item.tipo ~ ' ' ~ item.unidad)|lower }}">{{ item.codigo }} · {{ item.descripcion }} ({{ item.unidad }})</option>
+            <option value="{{ item.codigo }}" data-codigo="{{ item.codigo }}" data-tipo="{{ item.tipo }}" data-unidad="{{ item.unidad }}" data-texto="{{ (item.codigo ~ ' ' ~ item.descripcion ~ ' ' ~ item.tipo ~ ' ' ~ item.unidad)|lower }}">{{ item.descripcion }}</option>
             {% endfor %}
           </select>
-          <small class="mat-movil-detalle" data-item-detalle>Elige un material para ver su detalle.</small>
+          <div class="mat-movil-datos" data-item-datos>
+            <div><span>Código</span><strong data-item-codigo>—</strong></div>
+            <div><span>Tipo</span><strong data-item-tipo>—</strong></div>
+            <div><span>Unidad</span><strong data-item-unidad-dato>—</strong></div>
+          </div>
 
           <label>Cantidad</label>
           <small class="mat-movil-unidad" data-item-unidad>según la unidad del material</small>
@@ -95,8 +99,9 @@
 </main>
 <input id="csrf" type="hidden" value="{{ csrf }}">
 <script src="{{ url_for('static', filename='js/ubicacion-movil.js', v=3) }}" defer></script>
-<script src="{{ url_for('static', filename='js/material-movil.js', v=4) }}" defer></script>
+<script src="{{ url_for('static', filename='js/material-movil.js', v=5) }}" defer></script>
 </body></html>
+
 
 
 
