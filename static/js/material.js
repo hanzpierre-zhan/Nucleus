@@ -97,7 +97,6 @@
     if (contador) contador.textContent = marcados === 1 ? '1 seleccionado' : marcados + ' seleccionados';
     if (accion) {
       accion.disabled = marcados === 0;
-      accion.hidden = marcados === 0;
     }
     if (todos) {
       const todosMarcados = visibles.length > 0 && visibles.every((casilla) => casilla.checked);
@@ -128,49 +127,19 @@
   const movimiento = document.getElementById('mat-movimiento-dialogo');
   if (movimiento) {
     const seleccion = movimiento.querySelector('.mat-material');
-    // La cantidad se pide en la unidad del material (kg, paquete de 100, UND…).
-    const unidadNota = movimiento.querySelector('[data-mat-unidad]');
-    const cantidad = movimiento.querySelector('input[name="cantidad"]');
+    const codigo = movimiento.querySelector('[data-mat-codigo]');
+    const tipo = movimiento.querySelector('[data-mat-tipo-dato]');
+    const unidadDato = movimiento.querySelector('[data-mat-unidad-dato]');
     const actualizarUnidad = () => {
       const opcion = seleccion?.selectedOptions[0];
       const unidad = opcion?.dataset.unidad || '';
-      if (unidadNota) unidadNota.textContent = unidad ? 'Unidad: ' + unidad : 'según la unidad del material';
-      if (cantidad) cantidad.placeholder = unidad ? '0 ' + unidad : '0';
-      const codigo = movimiento.querySelector('[data-mat-codigo]');
-      const tipo = movimiento.querySelector('[data-mat-tipo-dato]');
-      const unidadDato = movimiento.querySelector('[data-mat-unidad-dato]');
       if (codigo) codigo.textContent = opcion?.dataset.codigo || '—';
       if (tipo) tipo.textContent = opcion?.dataset.tipo || '—';
       if (unidadDato) unidadDato.textContent = unidad || '—';
+      listaTecnicos?.querySelectorAll('[data-mat-tecnico-cantidad]').forEach((entrada) => {
+        entrada.placeholder = unidad ? '0 ' + unidad : '0';
+      });
     };
-    seleccion?.addEventListener('change', actualizarUnidad);
-    actualizarUnidad();
-
-    // Datos del técnico desde Dataper (documento, supervisor zonal, proyecto).
-    let datosTecnicos = [];
-    try {
-      datosTecnicos = JSON.parse(document.getElementById('mat-tecnicos-datos')?.textContent || '[]');
-    } catch (_) { datosTecnicos = []; }
-    const campo = movimiento.querySelector('[data-mat-tecnico]');
-    const cajaTecnico = movimiento.querySelector('[data-mat-tecnico-datos]');
-    const pintarTecnico = () => {
-      const texto = (campo?.value || '').trim().toLowerCase();
-      const persona = texto
-        ? datosTecnicos.find((t) => String(t.nombre || '').trim().toLowerCase() === texto)
-        : null;
-      if (!cajaTecnico) return;
-      cajaTecnico.hidden = !persona;
-      if (!persona) return;
-      const doc = cajaTecnico.querySelector('[data-mat-doc]');
-      const sup = cajaTecnico.querySelector('[data-mat-sup]');
-      const proy = cajaTecnico.querySelector('[data-mat-proy]');
-      if (doc) doc.textContent = persona.documento || '—';
-      if (sup) sup.textContent = persona.supervisor || '—';
-      if (proy) proy.textContent = persona.proyecto || '—';
-    };
-    campo?.addEventListener('input', pintarTecnico);
-    campo?.addEventListener('change', pintarTecnico);
-    pintarTecnico();
 
     // Foto opcional con vista previa, como en los demás módulos.
     const foto = movimiento.querySelector('[data-mat-foto]');
@@ -191,6 +160,127 @@
         previa.hidden = false;
       }
     });
+
+    // Técnicos asignados: uno o más por guía, con saldo.
+    const guia = movimiento.querySelector('input[name="guia"]');
+    const totalInput = movimiento.querySelector('[data-mat-total]');
+    const saldoInput = movimiento.querySelector('[data-mat-saldo]');
+    const listaTecnicos = movimiento.querySelector('[data-mat-tecnicos-lista]');
+    const plantillaTecnico = document.getElementById('mat-tecnico-plantilla');
+    const agregarTecnico = movimiento.querySelector('[data-mat-agregar-tecnico]');
+    const jsonTecnicos = movimiento.querySelector('[data-mat-tecnicos-json]');
+    let guiaExistente = null;
+
+    const numero = (valor) => {
+      const n = parseFloat(String(valor ?? '').replace(',', '.'));
+      return Number.isFinite(n) ? n : 0;
+    };
+    const sumaAsignada = () => [...(listaTecnicos?.querySelectorAll('[data-mat-tecnico-cantidad]') || [])]
+      .reduce((total, entrada) => total + numero(entrada.value), 0);
+    const totalGuia = () => (guiaExistente ? guiaExistente.total : numero(totalInput?.value));
+    const pintarSaldo = () => {
+      if (!saldoInput) return;
+      const total = totalGuia();
+      const saldo = Math.max(total - sumaAsignada(), 0);
+      saldoInput.value = total ? String(Math.round(saldo * 1000) / 1000) : '';
+    };
+
+    const crearFilaTecnico = () => {
+      if (!plantillaTecnico || !listaTecnicos) return null;
+      const fila = plantillaTecnico.content.firstElementChild.cloneNode(true);
+      const select = fila.querySelector('[data-mat-tecnico-select]');
+      const cantidad = fila.querySelector('[data-mat-tecnico-cantidad]');
+      const caja = fila.querySelector('[data-mat-tecnico-datos]');
+      const unidad = seleccion?.selectedOptions[0]?.dataset.unidad || '';
+      if (unidad) cantidad.placeholder = '0 ' + unidad;
+      const pintarDatos = () => {
+        const opcion = select.selectedOptions[0];
+        if (!opcion || !opcion.value) { caja.hidden = true; return; }
+        caja.hidden = false;
+        caja.querySelector('[data-mat-doc]').textContent = opcion.dataset.doc || '—';
+        caja.querySelector('[data-mat-sup]').textContent = opcion.dataset.sup || '—';
+        caja.querySelector('[data-mat-proy]').textContent = opcion.dataset.proy || '—';
+      };
+      select.addEventListener('change', pintarDatos);
+      cantidad.addEventListener('input', pintarSaldo);
+      fila.querySelector('[data-mat-quitar-tecnico]')?.addEventListener('click', () => {
+        if (listaTecnicos.children.length <= 1) return;
+        fila.remove();
+        pintarSaldo();
+      });
+      listaTecnicos.appendChild(fila);
+      pintarDatos();
+      return fila;
+    };
+
+    agregarTecnico?.addEventListener('click', () => {
+      const fila = crearFilaTecnico();
+      fila?.querySelector('[data-mat-tecnico-select]')?.focus();
+    });
+    crearFilaTecnico();
+
+    let temporizadorGuia = null;
+    const cargarSaldo = async () => {
+      const textoGuia = (guia?.value || '').trim();
+      const codigoMaterial = seleccion?.value || '';
+      if (!textoGuia || !codigoMaterial) {
+        guiaExistente = null;
+        if (totalInput) totalInput.readOnly = false;
+        pintarSaldo();
+        return;
+      }
+      try {
+        const url = new URL('/api/material/stock-saldo', window.location.origin);
+        url.searchParams.set('guia', textoGuia);
+        url.searchParams.set('material', codigoMaterial);
+        const respuesta = await fetch(url, { headers: { Accept: 'application/json' } });
+        if (!respuesta.ok) return;
+        const datos = await respuesta.json();
+        const info = datos.saldo || {};
+        if (info.existe) {
+          guiaExistente = { total: Number(info.total) || 0 };
+          if (totalInput) { totalInput.value = info.total; totalInput.readOnly = true; }
+        } else {
+          guiaExistente = null;
+          if (totalInput) totalInput.readOnly = false;
+        }
+        pintarSaldo();
+      } catch (_) { /* sin conexión: el servidor valida al guardar */ }
+    };
+    guia?.addEventListener('input', () => {
+      clearTimeout(temporizadorGuia);
+      temporizadorGuia = setTimeout(cargarSaldo, 250);
+    });
+    guia?.addEventListener('change', cargarSaldo);
+    seleccion?.addEventListener('change', () => { actualizarUnidad(); cargarSaldo(); });
+    totalInput?.addEventListener('input', pintarSaldo);
+    totalInput?.addEventListener('change', pintarSaldo);
+
+    movimiento.querySelector('form')?.addEventListener('submit', (evento) => {
+      const filas = [...(listaTecnicos?.querySelectorAll('[data-mat-tecnico-fila]') || [])];
+      const asignaciones = filas.map((fila) => {
+        const select = fila.querySelector('[data-mat-tecnico-select]');
+        const opcion = select?.selectedOptions[0];
+        return {
+          documento: select?.value || '',
+          nombre: opcion?.dataset.nombre || '',
+          cantidad: fila.querySelector('[data-mat-tecnico-cantidad]')?.value || '',
+        };
+      }).filter((asignacion) => asignacion.documento || asignacion.nombre);
+      if (jsonTecnicos) jsonTecnicos.value = JSON.stringify(asignaciones);
+      if (!asignaciones.length) {
+        evento.preventDefault();
+        (window.nucleusAlert || alert)('Agrega al menos un técnico con su cantidad.');
+        return;
+      }
+      const total = totalGuia();
+      if (total > 0 && sumaAsignada() > total + 1e-6) {
+        evento.preventDefault();
+        (window.nucleusAlert || alert)('La cantidad asignada supera el saldo de la guía (' + total + ').');
+      }
+    });
+
+    actualizarUnidad();
   }
 
   // ── Materiales declarados (tuerca) ──

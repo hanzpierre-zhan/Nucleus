@@ -30,11 +30,11 @@ COLUMNAS = {
     'bandeja': [('fecha', 'Fecha', 'fecha'), ('tipo_mtto', 'CM / PM', 'texto'),
                 ('site', 'Site', 'texto'), ('tecnico', 'Técnico', 'texto'),
                 ('codigo', 'Código', 'texto'), ('descripcion', 'Material', 'texto'),
-                ('cantidad', 'Cantidad', 'numero'), ('foto', 'Foto', 'texto')],
+                ('cantidad', 'Cantidad', 'numero')],
     'liquidado': [('fecha', 'Fecha', 'fecha'), ('tipo_mtto', 'CM / PM', 'texto'),
                   ('site', 'Site', 'texto'), ('tecnico', 'Técnico', 'texto'),
                   ('codigo', 'Código', 'texto'), ('descripcion', 'Material', 'texto'),
-                  ('cantidad', 'Cantidad', 'numero'), ('foto', 'Foto', 'texto'),
+                  ('cantidad', 'Cantidad', 'numero'),
                   ('validado', 'Validado', 'texto')],
     'stock': [('fecha', 'Fecha', 'fecha'), ('guia', 'Guía', 'texto'), ('oc', 'OC', 'texto'),
               ('tecnico', 'Técnico', 'texto'), ('codigo', 'Código', 'texto'),
@@ -170,24 +170,101 @@ def guardar():
         if accion not in ('liquidacion', 'stock', 'ingreso'):
             raise ValueError('Acción no válida.')
         if accion in ('stock', 'ingreso'):
-            tecnico = _tecnico_formulario(permitir_libre=True)
+            # Stock: uno o más técnicos asignados, con saldo por guía y material.
+            crudo = request.form.get('tecnicos')
+            try:
+                asignaciones = json.loads(crudo) if crudo else []
+            except (TypeError, ValueError):
+                asignaciones = []
+            if not isinstance(asignaciones, list) or not asignaciones:
+                libre = _tecnico_formulario(permitir_libre=True)
+                if not libre:
+                    raise ValueError('Agrega al menos un técnico e indica la cantidad.')
+                asignaciones = [{'documento': libre['documento'], 'nombre': libre['nombre'],
+                                 'cantidad': request.form.get('cantidad')}]
+            material_cod = str(request.form.get('material') or '').strip().upper()
+            guia = str(request.form.get('guia') or '').strip()
+            if not material_cod:
+                raise ValueError('Selecciona el material.')
+            if not guia:
+                raise ValueError('Escribe la guía.')
+            saldo = mat.saldo_guia(guia, material_cod)
+            if saldo['existe']:
+                total_guia = saldo['total']
+                disponible = saldo['saldo']
+            else:
+                try:
+                    total_guia = float(str(request.form.get('total_guia') or '').replace(',', '.'))
+                except ValueError:
+                    total_guia = 0.0
+                if total_guia <= 0:
+                    # Compatibilidad: si no indican total, se usa lo asignado.
+                    for asignacion in asignaciones:
+                        if isinstance(asignacion, dict):
+                            try:
+                                total_guia += float(str(asignacion.get('cantidad') or 0).replace(',', '.'))
+                            except ValueError:
+                                pass
+                if total_guia <= 0:
+                    raise ValueError('Escribe el total de la guía u OC.')
+                disponible = total_guia
+            sumado = 0.0
+            filas = []
+            foto_nombre = ''
+            archivo = request.files.get('foto')
+            if archivo is not None and getattr(archivo, 'filename', ''):
+                foto_nombre = mat.guardar_foto(archivo)
+            for asignacion in asignaciones:
+                if not isinstance(asignacion, dict):
+                    raise ValueError('Revisa los técnicos asignados.')
+                nombre = str(asignacion.get('nombre') or '').strip()
+                documento = str(asignacion.get('documento') or '').strip()
+                tecnico = next((t for t in mat.tecnicos()
+                                if (documento and t['documento'] == documento)
+                                or (nombre and t['nombre'].casefold() == nombre.casefold())), None)
+                if not tecnico:
+                    if not nombre:
+                        raise ValueError('Selecciona el técnico de cada fila.')
+                    tecnico = {'nombre': nombre, 'documento': documento, 'proyecto': ''}
+                try:
+                    cantidad = float(str(asignacion.get('cantidad') or '').replace(',', '.'))
+                except ValueError:
+                    raise ValueError('Escribe una cantidad válida para %s.' % tecnico['nombre']) from None
+                if not (0 < cantidad <= 100000):
+                    raise ValueError('La cantidad de %s debe ser mayor que cero.' % tecnico['nombre'])
+                sumado += cantidad
+                datos = {**request.form.to_dict(), 'cantidad': cantidad, 'total_guia': total_guia,
+                         '_foto': foto_nombre, 'accion': 'stock'}
+                filas.append(('INGRESO', tecnico, datos))
+            if sumado > disponible + 1e-6:
+                raise ValueError('La cantidad asignada (%.3g) supera el saldo de la guía (%.3g).'
+                                 % (sumado, disponible))
+            guardadas = []
+            for tipo_fila, tecnico, datos in filas:
+                guardadas.append(mat.registrar(tipo_fila, tecnico, datos, None,
+                                               creado_por=session.get('username') or ''))
         else:
             tecnico = _tecnico_formulario()
-        if not tecnico:
-            raise ValueError('Selecciona al técnico de la lista.')
-        fila = mat.registrar(
-            'LIQUIDACION' if accion == 'liquidacion' else 'INGRESO',
-            tecnico, request.form.to_dict(), request.files.get('foto'),
-            creado_por=session.get('username') or '',
-        )
+            if not tecnico:
+                raise ValueError('Selecciona al técnico de la lista.')
+            fila = mat.registrar(
+                'LIQUIDACION', tecnico, request.form.to_dict(), request.files.get('foto'),
+                creado_por=session.get('username') or '',
+            )
+            guardadas = [fila]
     except ValueError as exc:
         db.session.rollback()
         return redirect(url_for('material.pagina', tab=pestana, error=str(exc)))
     destino = 'bandeja' if accion == 'liquidacion' else 'stock'
-    titulo = ('Stock registrado satisfactoriamente' if accion in ('stock', 'ingreso')
-              else 'Liquidación registrada satisfactoriamente')
+    primera = guardadas[0]
+    if accion in ('stock', 'ingreso'):
+        extra = f' ({len(guardadas)} técnicos)' if len(guardadas) > 1 else ''
+        return redirect(url_for('material.pagina', tab=destino, aviso=(
+            f"Stock registrado satisfactoriamente: {primera.material_codigo} · "
+            f"{primera.material_descripcion} ({primera.cantidad:g} {primera.unidad}){extra}.")))
     return redirect(url_for('material.pagina', tab=destino, aviso=(
-        f"{titulo}: {fila.material_codigo} · {fila.material_descripcion} ({fila.cantidad:g} {fila.unidad}).")))
+        f"Liquidación registrada satisfactoriamente: {primera.material_codigo} · "
+        f"{primera.material_descripcion} ({primera.cantidad:g} {primera.unidad}).")))
 
 
 def _ids():
@@ -311,6 +388,13 @@ def api_tickets():
     site = request.args.get('site', '').strip()[:200]
     consulta = request.args.get('q', '').strip()[:60]
     return jsonify(tickets=mat.tickets(proyecto, site=site, consulta=consulta))
+
+
+@bp.get('/api/material/stock-saldo')
+@login_required
+def api_stock_saldo():
+    _acceso()
+    return jsonify(saldo=mat.saldo_guia(request.args.get('guia', ''), request.args.get('material', '')))
 
 
 # ── Vista previa de Nucleus Mobile (solo para revisar cambios) ─────────────

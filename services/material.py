@@ -241,18 +241,28 @@ def registrar(tipo, tecnico, datos, archivo=None, creado_por=''):
     else:
         tipo_mtto = ''
         site = ''
-        foto = _foto(archivo) if archivo is not None and getattr(archivo, 'filename', '') else ''
+        foto = str(datos.get('_foto') or '') or (
+            _foto(archivo) if archivo is not None and getattr(archivo, 'filename', '') else '')
         if not str(datos.get('guia') or '').strip():
             raise ValueError('Escribe la guía.')
         if not str(datos.get('oc') or '').strip():
             raise ValueError('Escribe la OC.')
+    total_guia = 0.0
+    if tipo == 'INGRESO':
+        try:
+            total_guia = float(str(datos.get('total_guia') or 0).replace(',', '.'))
+        except ValueError:
+            total_guia = 0.0
+        if total_guia < cantidad:
+            total_guia = cantidad
+        total_guia = round(total_guia, 3)
     fila = MaterialMovimiento(
         tipo=tipo, fecha=fecha, proyecto=str((tecnico or {}).get('proyecto') or '').strip()[:40],
         tipo_mtto=tipo_mtto, site=site,
         guia=str(datos.get('guia') or '').strip()[:40], oc=str(datos.get('oc') or '').strip()[:40],
         tecnico_documento=documento[:30], tecnico_nombre=nombre_tecnico[:200],
         material_codigo=material['codigo'][:40], material_descripcion=material['descripcion'][:300],
-        unidad=material['unidad'][:40], cantidad=cantidad,
+        unidad=material['unidad'][:40], cantidad=cantidad, total_guia=total_guia,
         ticket=str(datos.get('ticket') or '').strip()[:40],
         foto=foto,
         estado=str(datos.get('estado') or estado_por_defecto)[:20],
@@ -321,6 +331,29 @@ def atender(ids, usuario=''):
         fila.validado_en = ahora_peru().replace(tzinfo=None)
     db.session.commit()
     return len(filas)
+
+
+def guardar_foto(archivo):
+    """Procesa y guarda la foto una sola vez (para reutilizarla en varias filas)."""
+    return _foto(archivo)
+
+
+def saldo_guia(guia, codigo):
+    """Total, usado y saldo de una guía/OC para un material (solo stock)."""
+    guia = str(guia or '').strip().upper()
+    codigo = str(codigo or '').strip().upper()
+    vacio = {'existe': False, 'total': 0, 'usado': 0, 'saldo': 0}
+    if not guia or not codigo:
+        return vacio
+    filas = [f for f in MaterialMovimiento.query.filter_by(tipo='INGRESO').all()
+             if str(f.guia or '').strip().upper() == guia
+             and str(f.material_codigo or '').strip().upper() == codigo]
+    if not filas:
+        return vacio
+    total = max((f.total_guia or 0) for f in filas)
+    usado = sum((f.cantidad or 0) for f in filas)
+    return {'existe': True, 'total': round(total, 3), 'usado': round(usado, 3),
+            'saldo': round(max(total - usado, 0), 3)}
 
 
 def declarar(datos):

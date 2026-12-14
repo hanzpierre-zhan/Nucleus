@@ -467,6 +467,7 @@ class MaterialMovimiento(db.Model):
     material_descripcion = db.Column(db.String(300), nullable=False, default='')
     unidad = db.Column(db.String(40), nullable=False, default='')
     cantidad = db.Column(db.Float, nullable=False, default=1)
+    total_guia = db.Column(db.Float, nullable=False, default=0)
     ticket = db.Column(db.String(40), nullable=False, default='')
     foto = db.Column(db.String(200), nullable=False, default='')
     estado = db.Column(db.String(20), nullable=False, default='BANDEJA', index=True)
