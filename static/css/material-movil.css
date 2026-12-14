@@ -1,7 +1,9 @@
 /* Material · captura desde el celular. */
-.mat-movil-identidad { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; }
-.mat-movil-identidad strong { font-size: 16px; }
-.mat-movil-identidad span { color: var(--muted, #94a3b8); font-size: 13px; }
+.mat-movil-identidad { display: flex; flex-direction: column; gap: 0; padding: 0; margin-bottom: 12px; overflow: hidden; }
+.mat-movil-dato { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 9px 14px; }
+.mat-movil-dato + .mat-movil-dato { border-top: 1px solid var(--line, #d8e0eb); }
+.mat-movil-dato span { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted, #596b83); }
+.mat-movil-dato strong { font-size: 13px; text-align: right; overflow-wrap: anywhere; }
 
 .mat-movil-mtto { margin: 4px 0 2px; }
 .mat-movil-foto {

@@ -59,7 +59,6 @@
 
   function crearItem() {
     const nodo = plantilla.content.firstElementChild.cloneNode(true);
-    const buscar = nodo.querySelector('[data-item-buscar]');
     const seleccion = nodo.querySelector('[data-item-material]');
     const cantidad = nodo.querySelector('[data-item-cantidad]');
     const unidad = nodo.querySelector('[data-item-unidad]');
@@ -80,15 +79,6 @@
       if (unidadDato) unidadDato.textContent = medida || '—';
     };
 
-    buscar.addEventListener('input', () => {
-      const texto = buscar.value.trim().toLowerCase();
-      for (const opcion of seleccion.options) {
-        if (!opcion.value) continue;
-        opcion.hidden = Boolean(texto) && !(opcion.dataset.texto || opcion.textContent.toLowerCase()).includes(texto);
-      }
-      if (seleccion.selectedOptions[0]?.hidden) seleccion.value = '';
-      actualizar();
-    });
     seleccion.addEventListener('change', actualizar);
 
     foto.addEventListener('change', () => {
@@ -120,7 +110,7 @@
 
   agregarBoton?.addEventListener('click', () => {
     const nodo = crearItem();
-    nodo.querySelector('[data-item-buscar]')?.focus();
+    nodo.querySelector('[data-item-material]')?.focus();
     nodo.scrollIntoView({block: 'center', behavior: 'smooth'});
   });
   crearItem();
