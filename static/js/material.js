@@ -138,6 +138,26 @@
     };
     seleccion?.addEventListener('change', actualizarUnidad);
     actualizarUnidad();
+
+    // Foto opcional con vista previa, como en los demás módulos.
+    const foto = movimiento.querySelector('[data-mat-foto]');
+    const fotoTexto = movimiento.querySelector('[data-mat-foto-texto]');
+    const previa = movimiento.querySelector('[data-mat-previa]');
+    foto?.addEventListener('change', () => {
+      const archivo = foto.files && foto.files[0];
+      if (!archivo) {
+        if (previa) { previa.hidden = true; previa.removeAttribute('src'); }
+        if (fotoTexto) fotoTexto.textContent = 'Tomar o elegir foto';
+        return;
+      }
+      if (fotoTexto) {
+        fotoTexto.textContent = archivo.name.length > 40 ? archivo.name.slice(0, 37) + '…' : archivo.name;
+      }
+      if (previa) {
+        previa.src = URL.createObjectURL(archivo);
+        previa.hidden = false;
+      }
+    });
   }
 
   // ── Materiales declarados (tuerca) ──

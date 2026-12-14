@@ -238,7 +238,7 @@ def registrar(tipo, tecnico, datos, archivo=None, creado_por=''):
     else:
         tipo_mtto = ''
         site = ''
-        foto = ''
+        foto = _foto(archivo) if archivo is not None and getattr(archivo, 'filename', '') else ''
         if not str(datos.get('guia') or '').strip():
             raise ValueError('Escribe la guía.')
         if not str(datos.get('oc') or '').strip():
