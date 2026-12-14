@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f7fa"><title>Inicio · Nucleus Mobile</title><link rel="icon" type="image/svg+xml" href="/static/img/brand-symbol.svg?v=5"><script src="{{ url_for('static',filename='js/form-pruebas-theme.js',v=2) }}"></script><link rel="stylesheet" href="{{ url_for('static',filename='css/form-pruebas.css',v=20) }}"></head>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f7fa"><title>Inicio · Nucleus Mobile</title><link rel="icon" type="image/svg+xml" href="/static/img/brand-symbol.svg?v=5"><script src="{{ url_for('static',filename='js/form-pruebas-theme.js',v=2) }}"></script><link rel="stylesheet" href="{{ url_for('static',filename='css/form-pruebas.css',v=21) }}"></head>
 <body>
 {% if autenticado and not debe_cambiar %}{% include '_aviso_nucleus_movil.html' %}{% endif %}
 {% include '_nucleus_mobile_cabecera.html' %}
@@ -27,6 +27,7 @@
 <div id="cargando" role="status">Cargando tu información…</div>
 <section id="portal" hidden>
 <section id="home" class="view">
+{% if request.args.get('ok') == 'liquidacion' %}<div class="mobile-ok" role="status"><span aria-hidden="true">✅</span> Tu liquidación se registró satisfactoriamente.</div>{% endif %}
 {% include '_nucleus_mobile_inicio.html' %}
 <!-- Elementos del flujo anterior: se conservan ocultos porque form-pruebas.js aún los rellena. -->
 <div hidden><div id="avisos-pago" role="status" hidden></div><div class="balance"><div id="total" class="big-money">S/ 0.00</div><p id="cantidad"></p></div>
@@ -137,3 +138,4 @@
 <input id="csrf" type="hidden" value="{{ session.get('form_csrf', '') }}">
 {% if autenticado and not debe_cambiar %}{% include '_cargo_movil.html' %}{% endif %}
 {% if autenticado and not debe_cambiar %}<script src="{{ url_for('static',filename='js/ubicacion-movil.js',v=3) }}" defer></script>{% endif %}<script src="{{ url_for('static',filename='js/form-pruebas.js',v=36) }}" defer></script></body></html>
+

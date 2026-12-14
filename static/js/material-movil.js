@@ -162,10 +162,9 @@
       (resultado.registros || []).forEach((registro, i) => {
         agregarRegistro(registro, (resultado.fotos || [])[i]);
       });
-      avisar('Materiales guardados. Puedes agregar más.', 'ok');
-      itemsCaja.replaceChildren();
-      crearItem();
-      formulario.querySelector('input[name="fecha"]')?.focus({preventScroll: true});
+      // Vuelve al inicio de Nucleus Mobile con el aviso de registro.
+      window.location.assign('/mobile?ok=liquidacion');
+      return;
     } catch (_) {
       avisar('No hay conexión. Revisa tu señal e intenta de nuevo.', 'error');
     } finally {

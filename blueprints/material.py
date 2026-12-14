@@ -184,8 +184,10 @@ def guardar():
         db.session.rollback()
         return redirect(url_for('material.pagina', tab=pestana, error=str(exc)))
     destino = 'bandeja' if accion == 'liquidacion' else 'stock'
+    titulo = ('Stock registrado satisfactoriamente' if accion in ('stock', 'ingreso')
+              else 'Liquidación registrada satisfactoriamente')
     return redirect(url_for('material.pagina', tab=destino, aviso=(
-        f"Registrado: {fila.material_codigo} · {fila.material_descripcion} ({fila.cantidad:g} {fila.unidad}).")))
+        f"{titulo}: {fila.material_codigo} · {fila.material_descripcion} ({fila.cantidad:g} {fila.unidad}).")))
 
 
 def _ids():
