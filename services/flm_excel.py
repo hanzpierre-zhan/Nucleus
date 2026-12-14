@@ -3,7 +3,7 @@ from base64 import urlsafe_b64encode
 from datetime import datetime, timezone
 from functools import lru_cache
 from io import BytesIO
-from os import fstat
+from os import environ, fstat
 from pathlib import Path
 from threading import Lock
 from unicodedata import normalize
@@ -238,6 +238,39 @@ def filas_si_activo(nombre_proyecto):
         return []
 
 
+def _archivo_local_sincronizado(operador):
+    """Copia local de OneDrive en Windows (para equipos sin credenciales Graph)."""
+    nombre = ARCHIVOS.get(operador)
+    if not nombre:
+        return None
+    raiz = (environ.get('OneDriveCommercial') or environ.get('OneDrive') or '').strip()
+    if not raiz or not Path(raiz).is_dir():
+        return None
+    subcarpetas = {
+        'claro': ('Bot/Claro/Etl', 'Proyect/Bot/ETL'),
+        'entel': ('Bot/Entel/Etl', 'Proyect/Bot/ETL'),
+        'integratel': ('Bot/Integratel/Etl', 'Proyect/Bot/ETL'),
+        'pext': ('Bot/Pext/Etl', 'Proyect/Bot/ETL'),
+    }.get(operador, ())
+    for relativa in subcarpetas:
+        archivo = Path(raiz) / relativa / nombre
+        if archivo.is_file():
+            return archivo
+    return None
+
+
+def _fuente_local(operador, archivo):
+    marca = archivo.stat()
+    version = (marca.st_mtime_ns, marca.st_size)
+    actualizado = datetime.fromtimestamp(marca.st_mtime, timezone.utc).isoformat()
+
+    def leer_local():
+        with _BLOQUEOS_EXCEL[operador]:
+            return _leer_local(archivo, version)
+
+    return str(version), actualizado, leer_local
+
+
 def fuente_vigente(operador):
     nombre = ARCHIVOS[operador]
     local = current_app.config.get('FLM_EXCEL_DIR')
@@ -246,16 +279,15 @@ def fuente_vigente(operador):
     if local or not (remoto or enlace):
         carpeta = Path(local) if local else Path(current_app.root_path).parent / 'Bot' / 'ETL' / 'FLM' / 'Proyectos'
         archivo = carpeta / nombre
-        marca = archivo.stat()
-        version = (marca.st_mtime_ns, marca.st_size)
-        actualizado = datetime.fromtimestamp(marca.st_mtime, timezone.utc).isoformat()
-        def leer_local():
-            with _BLOQUEOS_EXCEL[operador]:
-                return _leer_local(archivo, version)
-
-        return str(version), actualizado, leer_local
+        return _fuente_local(operador, archivo)
     if enlace:
-        meta = _metadatos_carpeta_compartida(enlace, nombre)
+        try:
+            meta = _metadatos_carpeta_compartida(enlace, nombre)
+        except FileNotFoundError:
+            archivo = _archivo_local_sincronizado(operador)
+            if archivo is None:
+                raise
+            return _fuente_local(operador, archivo)
         origen = enlace
     else:
         origen = remoto.rstrip('/') + '/' + nombre
