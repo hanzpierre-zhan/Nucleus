@@ -204,3 +204,37 @@ body.dark-mode .lqc-tabla td:first-child { background: #0f172a; }
 }
 .lqc-estado-tab.activo { background: #173e76; border-color: #173e76; color: #fff; }
 .lqc-estado-tab.activo .lqc-estado-cuenta { background: rgba(255, 255, 255, .24); color: #fff; }
+
+/* Grupos por modulo de origen: banda superior del encabezado y color por columna. */
+.lqc-g-identificacion { --lqc-g-color: #64748b; }
+.lqc-g-cotizaciones { --lqc-g-color: #1d4ed8; }
+.lqc-g-proveedor { --lqc-g-color: #7c3aed; }
+.lqc-g-cajachica { --lqc-g-color: #16a34a; }
+.lqc-g-flm { --lqc-g-color: #ea580c; }
+.lqc-g-liquidaciones { --lqc-g-color: #0f766e; }
+
+.lqc-tabla thead tr.lqc-grupos th.lqc-grupo-band {
+  top: 0; height: 24px; min-width: 0; max-width: none; padding: 0 8px;
+  border-right: 1px solid rgba(255, 255, 255, .35); border-bottom: 0;
+  background: var(--lqc-g-color); color: #fff;
+  font-size: 10px; font-weight: 750; letter-spacing: .05em; line-height: 24px;
+  text-align: center; text-transform: uppercase; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.lqc-tabla thead tr.lqc-grupos th.lqc-seleccion {
+  top: 0; padding: 0; background: var(--ios-fill, #f1f5f9);
+  border-right: 1px solid var(--ios-hairline); border-bottom: 0;
+}
+body.dark-mode .lqc-tabla thead tr.lqc-grupos th.lqc-seleccion { background: #1e293b; }
+.lqc-tabla thead tr.lqc-columnas th { top: 24px; border-top: 3px solid var(--lqc-g-color, #64748b); }
+.lqc-tabla tbody td.lqc-grupo-inicio,
+.lqc-tabla thead tr.lqc-columnas th.lqc-grupo-inicio { box-shadow: inset 2px 0 0 var(--lqc-g-color); }
+.lqc-columnas-panel .lqc-columnas-grupo {
+  display: flex; align-items: center; gap: 6px; margin-top: 6px;
+  font-size: 10px; font-weight: 800; letter-spacing: .05em;
+  text-transform: uppercase; color: var(--ios-secondary);
+}
+.lqc-columnas-panel .lqc-columnas-grupo:first-child { margin-top: 0; }
+.lqc-columnas-panel .lqc-columnas-grupo::before {
+  content: ''; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--lqc-g-color);
+}

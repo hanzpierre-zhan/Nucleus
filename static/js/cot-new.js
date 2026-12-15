@@ -47,8 +47,9 @@
   const TAB_COTIZACIONES = 'cotizaciones';
   const etapasCotizacion = ['registro', 'cliente'];
   const botonPendientes = $('cn-solo-pendientes');
+  const botonCargadas = $('cn-facturas-cargadas');
   let soloPendientes = false;
-  let verCargados = false;
+  let soloCargadas = false;
   let cotizaciones = [], tab = TAB_COTIZACIONES, cliente = '', orden = null, filtros = {}, busquedas = {};
   try { tab = localStorage.getItem('cn-tab') || tab; } catch (_) {}
   if (!Object.hasOwn(NOMBRE_TAB, tab)) tab = TAB_COTIZACIONES;
@@ -315,13 +316,12 @@
   document.addEventListener('click', e => { const c = $('cn-filtro'); if (!c.hidden && !c.contains(e.target)) c.hidden = true; });
 
   const delCliente = () => cotizaciones.filter(c => !cliente || c.familia === cliente);
+  // Proveedor: casos con factura, OC y subtotal ya cargados (salen de la pestaña al completarse).
+  const cargadoProveedor = c => usaDocumentos(c) && !!c.documentos_ok && !c.pestanas.includes('cancelado');
   function base(excepto) {
     const texto = plano($('cc-buscar').value.trim());
-    // En Proveedor: los casos con documentos ya cargados salen de la pestaña; con la
-    // opción de la tuerca se vuelven a mostrar para consultarlos.
-    const cargadoProveedor = c => tab === 'proveedor' && verCargados && usaDocumentos(c)
-      && !!c.documentos_ok && !c.pestanas.includes('cancelado');
-    const filas = delCliente().filter(c => (enPestana(c, tab) || cargadoProveedor(c))
+    const filas = delCliente().filter(c => (tab === 'proveedor' && soloCargadas
+        ? cargadoProveedor(c) : enPestana(c, tab))
       && (!soloPendientes || c.pestanas.includes('pendientes'))
       && (!texto || plano([c['N° COTIZACION'], c.key, c['NOMBRE SITE'], c['NUMERO WO'], c.MOTIVO, c.SUPERVISOR].join(' ')).includes(texto))
       && Object.entries(filtros).every(([id, vals]) => id === excepto || !columnaVisible(id) || vals.includes(COLUMNAS[id].texto(c)))
@@ -1770,14 +1770,13 @@
 
   // ── Pintar ──
   const resumenPlata = s => 'S/ ' + s.toLocaleString('es-PE', {minimumFractionDigits: s >= 1000 || !s ? 0 : 2, maximumFractionDigits: s >= 1000 ? 0 : 2});
-  // Opción de la tuerca: solo tiene sentido en Proveedor.
+  // Botón superior: solo tiene sentido en Proveedor.
   function actualizarCargados() {
-    const boton = $('cn-ver-cargados'), texto = $('cn-ver-cargados-texto');
-    if (!boton) return;
+    if (!botonCargadas) return;
     const aplica = tab === 'proveedor';
-    boton.hidden = !aplica;
-    boton.setAttribute('aria-pressed', String(aplica && verCargados));
-    if (texto) texto.textContent = aplica && verCargados ? 'Ocultar casos ya cargados' : 'Ver casos ya cargados';
+    botonCargadas.hidden = !aplica;
+    botonCargadas.setAttribute('aria-pressed', String(aplica && soloCargadas));
+    botonCargadas.querySelector('.cc-cuenta').textContent = delCliente().filter(cargadoProveedor).length;
   }
   function pintar() {
     pintarCliente();
@@ -1803,7 +1802,7 @@
     if (botonEliminar) { botonEliminar.disabled = eliminando || !seleccionadas.size; botonEliminar.hidden = !seleccionadas.size; }
     $('cc-excel').disabled = !cotizaciones.length;
     if (!visibles.length) {
-      const hay = soloPendientes || Object.keys(filtros).length || Object.keys(busquedas).length || $('cc-buscar').value.trim();
+      const hay = soloPendientes || soloCargadas || Object.keys(filtros).length || Object.keys(busquedas).length || $('cc-buscar').value.trim();
       lista.append(el('p', 'cc-vacio', hay ? 'Ninguna cotización coincide con los filtros.' : 'No hay cotizaciones en esta etapa.'));
       return;
     }
@@ -1889,14 +1888,6 @@
     e.stopPropagation(); cerrarMenu();
     const a = opcion.dataset.accion;
     if (a === 'pdfs') return $('cn-pdfs').showModal();
-    if (a === 'cargados') {
-      verCargados = !verCargados;
-      actualizarCargados();
-      avisar(verCargados ? 'Mostrando también los casos con documentos cargados.'
-        : 'Solo los casos pendientes de cargar.');
-      pintar();
-      return;
-    }
     if (a === 'copiar') {
       const filas = base(), cols = columnasTab(), texto = [cols.map(c => COLUMNAS[c].titulo).join('\t'),
         ...filas.map(f => cols.map(c => String(COLUMNAS[c].texto(f)).replace(/\s+/g, ' ')).join('\t'))].join('\n');
@@ -1904,7 +1895,7 @@
       catch (_) { avisar('No se pudo copiar al portapapeles.'); }
       return;
     }
-    if (a === 'limpiar') { filtros = {}; busquedas = {}; orden = null; cliente = ''; soloPendientes = false; $('cc-buscar').value = ''; }
+    if (a === 'limpiar') { filtros = {}; busquedas = {}; orden = null; cliente = ''; soloPendientes = false; soloCargadas = false; $('cc-buscar').value = ''; }
     if (a === 'restablecer') { columnas = Object.keys(COLUMNAS); guardarColumnas(); }
     pintar();
   });
@@ -1928,11 +1919,12 @@
     pintar();
   }));
   function seleccionarPestana(valor) {
-    tab = valor; filtros = {}; busquedas = {};
+    tab = valor; filtros = {}; busquedas = {}; soloCargadas = false;
     try { localStorage.setItem('cn-tab', tab); } catch (_) {}
   }
   $('cc-buscar').addEventListener('input', pintar);
   botonPendientes?.addEventListener('click', () => { soloPendientes = !soloPendientes; pintar(); });
+  botonCargadas?.addEventListener('click', () => { soloCargadas = !soloCargadas; pintar(); });
   $('cn-nueva')?.addEventListener('click', nuevoRegistro);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('cn-filtro').hidden = true; cerrarMenu(); cerrarExportar(); cerrarCliente(); } });
 

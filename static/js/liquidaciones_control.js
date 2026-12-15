@@ -7,51 +7,67 @@
   const dinero = v => (v === '' || v == null) ? '—' : 'S/ ' + formatoMoneda.format(v);
   const crudo = v => (v === '' || v == null) ? '—' : String(v);
 
-  // Campos de control con las etiquetas de Nucleus.
+  // Grupo de origen de cada columna: módulo del que se jala el dato.
+  const GRUPOS = {
+    identificacion: {t: 'Identificación'},
+    cotizaciones: {t: 'Cotizaciones'},
+    proveedor: {t: 'Proveedor'},
+    cajachica: {t: 'Caja Chica'},
+    flm: {t: 'Operación FLM'},
+    liquidaciones: {t: 'Liquidaciones'},
+  };
+
+  // Campos de control con las etiquetas de Nucleus, agrupados por módulo de origen.
   const COLUMNAS = [
-    {k: 'presupuesto', t: 'N.º de cotización'},
-    {k: 'expense', t: 'N.º Expense', campo: 'numero_expense', input: 'text'},
-    {k: 'anexo', t: 'Código AJB/EJB', campo: 'codigo_ajb_ejb', input: 'text'},
-    {k: 'po', t: 'N.º OC', detalle: 'oc'},
-    {k: 'gestor_hw', t: 'Nombre del cliente'},
-    {k: 'site_id', t: 'Código site'},
-    {k: 'site', t: 'Nombre site'},
-    {k: 'fm_office', t: 'FM Oficina'},
-    {k: 'region', t: 'Región'},
-    {k: 'tipo', t: 'Tipo de cotización'},
-    {k: 'subtipo', t: 'Subtipo de cotización'},
-    {k: 'descripcion', t: 'Descripción'},
-    {k: 'fecha_ejecucion', t: 'Fecha de ejecución'},
-    {k: 'periodo', t: 'Período de ejecución', campo: 'periodo_ejecucion', input: 'month'},
-    {k: 'condicion', t: 'Condición'},
-    {k: 'lpus', t: 'LPU asociado', vacia: true},
-    {k: 'cotizaciones_asociadas', t: 'Cotizaciones asociadas'},
-    {k: 'total_oc', t: 'Total de OC', money: true, detalle: 'oc'},
-    {k: 'caja_chica', t: 'Solicitudes Caja Chica', detalle: 'caja'},
-    {k: 'monto_caja_chica', t: 'Monto solicitado Caja Chica', money: true, detalle: 'caja'},
-    {k: 'valor_faltante', t: 'Diferencia', money: true},
-    {k: 'facturas', t: 'Total de cotización sin FEE', money: true},
-    {k: 'fee', t: 'FEE (%)', porcentaje: true},
-    {k: 'total_fee', t: 'Total con FEE', money: true},
-    {k: 'reporte_fotografico', t: 'Reporte fotográfico', detalle: 'reporte'},
-    {k: 'comprobante', t: 'Comprobante'},
-    {k: 'cotizacion', t: 'Cotización'},
-    {k: 'correo_ppto', t: 'Correo de validación de PPTO'},
-    {k: 'correo_reporte', t: 'Correo de validación del reporte'},
-    {k: 'documentacion', t: 'Documentación', porcentaje: true},
-    {k: 'status', t: 'Estado de liquidación', campo: 'estado_liquidacion'},
-    {k: 'cliente', t: 'Proyecto'},
-    {k: 'repositorio', t: 'Repositorio', detalle: 'expediente'},
-    {k: 'mes', t: 'Mes de cierre', campo: 'mes_cierre', input: 'month'},
-    {k: 'ultimo_cambio_por', t: 'Último cambio por'},
-    {k: 'ultimo_cambio', t: 'Último cambio'},
-    {k: 'creado_por', t: 'Cotizador'},
-    {k: 'fecha_creacion', t: 'Fecha de creación'},
-    {k: 'ticket', t: 'N.º de WO', detalle: 'wo'},
-    {k: 'correo_asunto', t: 'Correo o asunto'},
-    {k: 'documentador', t: 'Documentador Responsable'},
-    {k: 'observaciones', t: 'Observaciones', campo: 'observacion', input: 'text'},
-    {k: 'estado_correo', t: 'Estado de correo de validación', campo: 'estado_correo'},
+    // Identificación (columnas fijas)
+    {k: 'presupuesto', t: 'N.º de cotización', grupo: 'identificacion'},
+    {k: 'expense', t: 'N.º Expense', campo: 'numero_expense', input: 'text', grupo: 'identificacion'},
+    {k: 'anexo', t: 'Código AJB/EJB', campo: 'codigo_ajb_ejb', input: 'text', grupo: 'identificacion'},
+    // Cotizaciones
+    {k: 'cliente', t: 'Proyecto', grupo: 'cotizaciones'},
+    {k: 'gestor_hw', t: 'Nombre del cliente', grupo: 'cotizaciones'},
+    {k: 'site_id', t: 'Código site', grupo: 'cotizaciones'},
+    {k: 'site', t: 'Nombre site', grupo: 'cotizaciones'},
+    {k: 'region', t: 'Región', grupo: 'cotizaciones'},
+    {k: 'tipo', t: 'Tipo de cotización', grupo: 'cotizaciones'},
+    {k: 'subtipo', t: 'Subtipo de cotización', grupo: 'cotizaciones'},
+    {k: 'descripcion', t: 'Descripción', grupo: 'cotizaciones'},
+    {k: 'ticket', t: 'N.º de WO', detalle: 'wo', grupo: 'cotizaciones'},
+    {k: 'facturas', t: 'Total de cotización sin FEE', money: true, grupo: 'cotizaciones'},
+    {k: 'fee', t: 'FEE (%)', porcentaje: true, grupo: 'cotizaciones'},
+    {k: 'total_fee', t: 'Total con FEE', money: true, grupo: 'cotizaciones'},
+    {k: 'cotizacion', t: 'Cotización', grupo: 'cotizaciones'},
+    {k: 'correo_ppto', t: 'Correo de validación de PPTO', grupo: 'cotizaciones'},
+    {k: 'correo_asunto', t: 'Correo o asunto', grupo: 'cotizaciones'},
+    {k: 'creado_por', t: 'Cotizador', grupo: 'cotizaciones'},
+    {k: 'fecha_creacion', t: 'Fecha de creación', grupo: 'cotizaciones'},
+    // Proveedor
+    {k: 'po', t: 'N.º OC', detalle: 'oc', grupo: 'proveedor'},
+    {k: 'total_oc', t: 'Total de OC', money: true, detalle: 'oc', grupo: 'proveedor'},
+    // Caja Chica
+    {k: 'caja_chica', t: 'Solicitudes Caja Chica', detalle: 'caja', grupo: 'cajachica'},
+    {k: 'monto_caja_chica', t: 'Monto solicitado Caja Chica', money: true, detalle: 'caja', grupo: 'cajachica'},
+    // Operación FLM
+    {k: 'fm_office', t: 'FM Oficina', grupo: 'flm'},
+    {k: 'fecha_ejecucion', t: 'Fecha de ejecución', grupo: 'flm'},
+    {k: 'periodo', t: 'Período de ejecución', campo: 'periodo_ejecucion', input: 'month', grupo: 'flm'},
+    {k: 'reporte_fotografico', t: 'Reporte fotográfico', detalle: 'reporte', grupo: 'flm'},
+    {k: 'correo_reporte', t: 'Correo de validación del reporte', grupo: 'flm'},
+    {k: 'documentador', t: 'Documentador Responsable', grupo: 'flm'},
+    // Liquidaciones
+    {k: 'condicion', t: 'Condición', grupo: 'liquidaciones'},
+    {k: 'lpus', t: 'LPU asociado', vacia: true, grupo: 'liquidaciones'},
+    {k: 'cotizaciones_asociadas', t: 'Cotizaciones asociadas', grupo: 'liquidaciones'},
+    {k: 'valor_faltante', t: 'Diferencia', money: true, grupo: 'liquidaciones'},
+    {k: 'comprobante', t: 'Comprobante', grupo: 'liquidaciones'},
+    {k: 'documentacion', t: 'Documentación', porcentaje: true, grupo: 'liquidaciones'},
+    {k: 'status', t: 'Estado de liquidación', campo: 'estado_liquidacion', grupo: 'liquidaciones'},
+    {k: 'repositorio', t: 'Repositorio', detalle: 'expediente', grupo: 'liquidaciones'},
+    {k: 'mes', t: 'Mes de cierre', campo: 'mes_cierre', input: 'month', grupo: 'liquidaciones'},
+    {k: 'ultimo_cambio_por', t: 'Último cambio por', grupo: 'liquidaciones'},
+    {k: 'ultimo_cambio', t: 'Último cambio', grupo: 'liquidaciones'},
+    {k: 'observaciones', t: 'Observaciones', campo: 'observacion', input: 'text', grupo: 'liquidaciones'},
+    {k: 'estado_correo', t: 'Estado de correo de validación', campo: 'estado_correo', grupo: 'liquidaciones'},
   ];
 
   const identificadores = ['presupuesto', 'expense', 'anexo'];
@@ -153,7 +169,23 @@
   }
 
   function pintar() {
-    const fila = el('tr');
+    const visiblesColumnas = COLUMNAS.filter(col => seleccionadas.has(col.k));
+    // Fila superior: banda de grupos con el módulo del que sale cada columna.
+    const filaGrupos = el('tr', 'lqc-grupos');
+    const esquina = el('th', 'lqc-seleccion lqc-grupo-vacio');
+    esquina.setAttribute('aria-hidden', 'true');
+    filaGrupos.append(esquina);
+    for (let i = 0; i < visiblesColumnas.length;) {
+      const grupo = visiblesColumnas[i].grupo || 'liquidaciones';
+      let j = i + 1;
+      while (j < visiblesColumnas.length && (visiblesColumnas[j].grupo || 'liquidaciones') === grupo) j++;
+      const banda = el('th', 'lqc-grupo-band lqc-g-' + grupo, (GRUPOS[grupo] || GRUPOS.liquidaciones).t);
+      banda.colSpan = j - i;
+      banda.scope = 'colgroup';
+      filaGrupos.append(banda);
+      i = j;
+    }
+    const fila = el('tr', 'lqc-columnas');
     const cabeceraSeleccion = el('th', 'lqc-seleccion');
     cabeceraSeleccion.scope = 'col';
     casillaTodos = el('input');
@@ -167,8 +199,11 @@
     });
     cabeceraSeleccion.append(casillaTodos);
     fila.append(cabeceraSeleccion);
-    for (const col of COLUMNAS.filter(col => seleccionadas.has(col.k))) {
-      const th = el('th');
+    let grupoAnterior = '';
+    for (const col of visiblesColumnas) {
+      const grupo = col.grupo || 'liquidaciones';
+      const th = el('th', 'lqc-g-' + grupo + (grupo !== grupoAnterior ? ' lqc-grupo-inicio' : ''));
+      grupoAnterior = grupo;
       th.scope = 'col';
       fijarIdentificador(th, col);
       const direccion = orden?.col === col ? orden.direccion : 0;
@@ -206,7 +241,7 @@
       th.append(cabecera);
       fila.append(th);
     }
-    $('lqc-tabla').tHead.replaceChildren(fila);
+    $('lqc-tabla').tHead.replaceChildren(filaGrupos, fila);
     pintarFilas();
   }
 
@@ -491,9 +526,13 @@
       const celdaSeleccion = el('td', 'lqc-seleccion');
       celdaSeleccion.append(elegir);
       f.append(celdaSeleccion);
+      let grupoAnterior = '';
       for (const col of columnas) {
         const valor = c[col.k];
-        const celda = el('td', col.money || col.porcentaje ? 'num' : '');
+        const grupo = col.grupo || 'liquidaciones';
+        const celda = el('td', 'lqc-g-' + grupo + (grupo !== grupoAnterior ? ' lqc-grupo-inicio' : '')
+          + (col.money || col.porcentaje ? ' num' : ''));
+        grupoAnterior = grupo;
         fijarIdentificador(celda, col);
         const texto = formato(col, valor);
         celda.title = texto;
@@ -665,7 +704,15 @@
     pintar();
   }
 
+  let grupoLista = '';
   for (const col of COLUMNAS) {
+    const grupo = col.grupo || 'liquidaciones';
+    if (grupo !== grupoLista) {
+      grupoLista = grupo;
+      const titulo = el('div', 'lqc-columnas-grupo lqc-g-' + grupo,
+        (GRUPOS[grupo] || GRUPOS.liquidaciones).t);
+      $('lqc-columnas').append(titulo);
+    }
     const etiqueta = el('label');
     const check = el('input');
     check.type = 'checkbox';

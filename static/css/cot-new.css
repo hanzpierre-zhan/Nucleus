@@ -403,3 +403,7 @@ body.dark-mode .cc-tabla .cc-fila-solicitud.vn-fila-cesada:hover {
   .cn-op-rejilla.cn-op-4 { grid-template-columns: minmax(0, 1fr); }
   .cn-op-rejilla > .cn-ancho { grid-column: auto; }
 }
+
+/* Botón de facturas cargadas del tab Proveedor. */
+.cc-gestion .cn-facturas-cargadas[hidden] { display: none; }
+.cc-gestion .cn-facturas-cargadas[aria-pressed="true"] { background: #6d28d9; border-color: #6d28d9; color: #fff; }
