@@ -268,3 +268,13 @@ body.dark-mode .lqc-tabla thead tr.lqc-grupos th.lqc-seleccion { background: #1e
 
 .lqc-apilado { display: grid; gap: 14px; min-width: 0; }
 .lqc-iconos { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+
+/* Reporte fotográfico de solo lectura, con el mismo dise?o de las etapas de Cotizaciones. */
+.lqc-fases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.lqc-fase { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 8px; border: 1.5px dashed var(--ios-hairline); border-radius: 10px; }
+.lqc-fase .lqc-fase-titulo { margin: 0; font-size: 12.5px; font-weight: 600; text-transform: none; color: var(--ios-label); }
+.lqc-fase .lqc-comentario { margin: 0; font-size: 12px; color: var(--ios-secondary); }
+.lqc-tira { display: flex; flex-wrap: wrap; gap: 6px; }
+.lqc-miniatura { display: block; width: 64px; height: 64px; border-radius: 8px; overflow: hidden; }
+.lqc-miniatura img { width: 100%; height: 100%; object-fit: cover; }
+@media (max-width: 900px) { .lqc-fases { grid-template-columns: minmax(0, 1fr); } }

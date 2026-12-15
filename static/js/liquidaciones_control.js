@@ -42,8 +42,8 @@
     {k: 'creado_por', t: 'Cotizador', grupo: 'cotizaciones'},
     {k: 'fecha_creacion', t: 'Fecha de creación', grupo: 'cotizaciones'},
     // Proveedor
-    {k: 'numero_factura', t: 'N.? de factura', detalle: 'factura', grupo: 'proveedor'},
-    {k: 'po', t: 'N.? OC', detalle: 'oc', grupo: 'proveedor'},
+    {k: 'numero_factura', t: 'N.º de factura', detalle: 'factura', grupo: 'proveedor'},
+    {k: 'po', t: 'N.º OC', detalle: 'oc', grupo: 'proveedor'},
     {k: 'total_facturado', t: 'Total facturado', money: true, grupo: 'proveedor'},
     // Caja Chica
     {k: 'caja_chica', t: 'Solicitudes Caja Chica', detalle: 'caja', grupo: 'cajachica'},
@@ -359,7 +359,7 @@
       return;
     }
     if (tipo === 'factura') {
-      const izquierda = tablaDetalle('Facturas del proveedor', 'fa-file-invoice', [['N.? de factura'], ['N.? OC'], ['Subtotal', true], ['Abrir', true]],
+      const izquierda = tablaDetalle('Facturas del proveedor', 'fa-file-invoice', [['N.º de factura'], ['N.º OC'], ['Subtotal', true], ['Abrir', true]],
         caso.facturas_detalle.map(f => [f.factura || '-', f.oc || '-', f.subtotal ? dinero(f.subtotal) : 'Sin subtotal',
           f.adjunto ? iconoEnlace('Ver factura ' + f.factura, f.adjunto, 'fa-file-pdf') : '-']),
         'Sin facturas registradas.',
@@ -368,7 +368,7 @@
       return;
     }
     if (tipo === 'oc') {
-      const izquierda = tablaDetalle('?rdenes de compra', 'fa-file-invoice-dollar', [['N.? de OC'], ['Importe', true], ['Factura', true]],
+      const izquierda = tablaDetalle('Órdenes de compra', 'fa-file-invoice-dollar', [['N.º de OC'], ['Importe', true], ['Factura', true]],
         caso.detalle_oc.map(oc => {
           const importe = oc.monto || oc.monto_facturado;
           const adjuntos = el('span', 'lqc-iconos');
@@ -431,30 +431,31 @@
       if (!respuesta.ok) throw Error('No se pudo cargar el reporte fotográfico.');
       const {registro} = await respuesta.json();
       if (turno !== turnoDetalle) return;
-      const reporte = el('div', 'lqc-reporte');
-      for (const [fase, archivos] of Object.entries(registro.fotos)) {
-        const comentario = registro.comentarios[fase];
-        if (!archivos.length && !comentario) continue;
-        const seccion = el('section', 'lqc-fase');
-        seccion.append(el('h4', 'lqc-fase-titulo', fase));
-        if (comentario) seccion.append(el('p', 'lqc-comentario', comentario));
-        if (archivos.length) {
-          const galeria = el('div', 'lqc-galeria');
-          for (const [i, archivo] of archivos.entries()) {
-            const figura = el('figure', 'lqc-foto');
-            const a = enlace('', archivo);
-            a.title = fase + ' · foto ' + (i + 1);
-            const img = el('img');
-            img.src = archivo; img.alt = fase + ' foto ' + (i + 1); img.loading = 'lazy';
-            a.append(img);
-            figura.append(a, el('figcaption', '', 'Foto ' + (i + 1)));
-            galeria.append(figura);
-          }
-          seccion.append(galeria);
-        }
-        reporte.append(seccion);
+      // Solo lectura: mismas tres etapas y miniaturas que en Cotizaciones; clic abre la foto.
+      const fases = el('div', 'lqc-fases');
+      for (const [clave, nombre] of [['inicio', 'Inicio'], ['proceso', 'Proceso'], ['cierre', 'Cierre']]) {
+        const archivos = registro.fotos[clave] || [];
+        const comentario = registro.comentarios[clave];
+        const caja = el('section', 'lqc-fase');
+        caja.append(el('strong', 'lqc-fase-titulo', nombre));
+        if (comentario) caja.append(el('p', 'lqc-comentario', comentario));
+        const tira = el('div', 'lqc-tira');
+        archivos.forEach((archivo, n) => {
+          const a = enlace('', archivo);
+          a.className = 'lqc-miniatura';
+          a.title = nombre + ' ? foto ' + (n + 1);
+          a.setAttribute('aria-label', a.title);
+          const img = el('img');
+          img.src = archivo; img.alt = a.title; img.loading = 'lazy';
+          img.addEventListener('error', () => a.remove());
+          a.append(img);
+          tira.append(a);
+        });
+        if (!archivos.length) tira.append(el('span', 'cc-nota', 'Sin fotos'));
+        caja.append(tira);
+        fases.append(caja);
       }
-      cuerpoFoto.replaceChildren(reporte.childElementCount ? reporte : el('p', 'cc-nota', 'El reporte fotográfico está vacío.'));
+      cuerpoFoto.replaceChildren(fases);
     } catch (error) {
       if (turno === turnoDetalle) cuerpoFoto.replaceChildren(el('p', 'cc-nota', error.message));
     }
@@ -588,7 +589,9 @@
           const boton = el('button', 'lqc-detalle-btn ' + tono(estado), etiqueta);
           boton.type = 'button';
           if (col.k === 'presupuesto' && estado) boton.title = texto + ' · ' + estado;
-          boton.addEventListener('click', () => detalle(c, col.detalle, col.t, col.k));
+          boton.addEventListener('click', () => (col.detalle === 'expediente'
+            ? window.location.assign('/liquidaciones/api/registros/' + c.id + '/expediente')
+            : detalle(c, col.detalle, col.t, col.k)));
           celda.append(boton);
         } else celda.textContent = col.k === 'po' && !valor ? '' : texto;
         if (col.k === 'presupuesto') celda.classList.add('lqc-codigo');
