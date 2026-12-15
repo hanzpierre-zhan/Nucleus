@@ -8,7 +8,7 @@
 }
 .nc-pager-cuenta i { color: var(--ios-secondary); font-size: 11px; }
 .nc-pager select {
-  height: 30px; padding: 0 10px; border: 1px solid var(--ios-hairline); border-radius: 999px;
+  height: 30px !important; padding: 0 10px !important; border: 1px solid var(--ios-hairline) !important; border-radius: 999px !important;
   background: var(--ios-fill); color: var(--ios-label); font: inherit; font-size: 12px; cursor: pointer; outline: none;
 }
 .nc-pager-botones { display: inline-flex; align-items: center; gap: 4px; }
