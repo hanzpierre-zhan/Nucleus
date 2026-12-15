@@ -431,31 +431,40 @@
       if (!respuesta.ok) throw Error('No se pudo cargar el reporte fotográfico.');
       const {registro} = await respuesta.json();
       if (turno !== turnoDetalle) return;
-      // Solo lectura: mismas tres etapas y miniaturas que en Cotizaciones; clic abre la foto.
-      const fases = el('div', 'lqc-fases');
+      // Solo lectura, con el mismo diseño de "Evidencia de los ítems" en Cotizaciones.
+      const total = ['inicio', 'proceso', 'cierre'].reduce((n, clave) => n + (registro.fotos[clave] || []).length, 0);
+      const tarjeta = el('details', 'cn-op-item');
+      tarjeta.open = true;
+      const cabeza = el('summary');
+      cabeza.append(el('span', null, 'Evidencia del reporte'), el('small', null, total + (total === 1 ? ' foto' : ' fotos')));
+      tarjeta.append(cabeza);
+      const fases = el('div', 'cn-op-fases');
       for (const [clave, nombre] of [['inicio', 'Inicio'], ['proceso', 'Proceso'], ['cierre', 'Cierre']]) {
         const archivos = registro.fotos[clave] || [];
         const comentario = registro.comentarios[clave];
-        const caja = el('section', 'lqc-fase');
-        caja.append(el('strong', 'lqc-fase-titulo', nombre));
-        if (comentario) caja.append(el('p', 'lqc-comentario', comentario));
-        const tira = el('div', 'lqc-tira');
+        const fase = el('div', 'cn-op-fase');
+        fase.append(el('strong', 'cn-op-fase-titulo', nombre));
+        if (comentario) fase.append(el('p', 'cc-nota', comentario));
+        const tira = el('div', 'cn-op-tira');
         archivos.forEach((archivo, n) => {
+          const titulo = nombre + ' - foto ' + (n + 1);
+          const figura = el('figure');
           const a = enlace('', archivo);
-          a.className = 'lqc-miniatura';
-          a.title = nombre + ' ? foto ' + (n + 1);
-          a.setAttribute('aria-label', a.title);
+          a.title = titulo;
+          a.setAttribute('aria-label', titulo);
           const img = el('img');
-          img.src = archivo; img.alt = a.title; img.loading = 'lazy';
-          img.addEventListener('error', () => a.remove());
+          img.src = archivo; img.alt = titulo; img.loading = 'lazy';
+          img.addEventListener('error', () => figura.remove());
           a.append(img);
-          tira.append(a);
+          figura.append(a);
+          tira.append(figura);
         });
         if (!archivos.length) tira.append(el('span', 'cc-nota', 'Sin fotos'));
-        caja.append(tira);
-        fases.append(caja);
+        fase.append(tira);
+        fases.append(fase);
       }
-      cuerpoFoto.replaceChildren(fases);
+      tarjeta.append(fases);
+      cuerpoFoto.replaceChildren(tarjeta);
     } catch (error) {
       if (turno === turnoDetalle) cuerpoFoto.replaceChildren(el('p', 'cc-nota', error.message));
     }
