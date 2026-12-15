@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Material · Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=31) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=32) }}">
 <section class="mat-page" aria-label="Material" data-pestana="{{ pestana }}">
   {% if aviso %}<p class="mat-aviso ok" role="status">{{ aviso }}</p>{% endif %}
   {% if error %}<p class="mat-aviso error" role="alert">{{ error }}</p>{% endif %}
@@ -192,7 +192,21 @@
 
       <section class="mat-stock-bloque">
         <h3><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i> Material</h3>
-        <div class="mat-materiales" data-mat-materiales-lista></div>
+        <div class="mat-materiales-tabla-caja">
+          <table class="mat-materiales-tabla">
+            <thead>
+              <tr>
+                <th>Material</th>
+                <th>Código</th>
+                <th>Tipo</th>
+                <th>Unidad</th>
+                <th class="num">Cantidad</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody data-mat-materiales-lista></tbody>
+          </table>
+        </div>
         <div class="mat-materiales-pie">
           <button type="button" class="mat-materiales-agregar" data-mat-agregar-material>
             <i class="fa-solid fa-plus" aria-hidden="true"></i> Agregar material
@@ -212,23 +226,21 @@
   </form>
 </dialog>
 <template id="mat-material-plantilla">
-  <div class="mat-material-fila" data-mat-material-fila>
-    <label class="mat-material-select">Material
+  <tr data-mat-material-fila>
+    <td>
       <select data-mat-material-select required>
         <option value="">Selecciona el material</option>
         {% for item in catalogo %}
         <option value="{{ item.codigo }}" data-codigo="{{ item.codigo }}" data-tipo="{{ item.tipo }}" data-unidad="{{ item.unidad }}">{{ item.descripcion }}</option>
         {% endfor %}
       </select>
-    </label>
-    <div class="mat-material-comp"><span>Código</span><strong data-mat-codigo>—</strong></div>
-    <div class="mat-material-comp"><span>Tipo</span><strong data-mat-tipo-dato>—</strong></div>
-    <div class="mat-material-comp"><span>Unidad</span><strong data-mat-unidad-dato>—</strong></div>
-    <label class="mat-material-cantidad">Cantidad
-      <input data-mat-material-cantidad inputmode="decimal" required placeholder="0" autocomplete="off">
-    </label>
-    <button type="button" class="mat-material-quitar" data-mat-quitar-material aria-label="Eliminar material" title="Eliminar material"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
-  </div>
+    </td>
+    <td><span class="mat-material-dato" data-mat-codigo>—</span></td>
+    <td><span class="mat-material-dato" data-mat-tipo-dato>—</span></td>
+    <td><span class="mat-material-dato" data-mat-unidad-dato>—</span></td>
+    <td class="num"><input data-mat-material-cantidad inputmode="decimal" required placeholder="0" autocomplete="off"></td>
+    <td class="mat-material-accion"><button type="button" class="mat-material-quitar" data-mat-quitar-material aria-label="Eliminar material" title="Eliminar material"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button></td>
+  </tr>
 </template>
 
 <dialog id="mat-declarar-dialogo" class="mat-dialogo" aria-labelledby="mat-declarar-titulo">

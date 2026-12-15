@@ -598,3 +598,27 @@
 }
 .mat-material-total strong { font-size: 15px; color: var(--ios-label); font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) { .mat-stock-fila-tres { grid-template-columns: 1fr; } }
+
+/* Materiales en Nuevo stock: tabla compacta como los ítems de Cotizaciones. */
+.mat-materiales-tabla-caja { border: 1px solid var(--ios-hairline); border-radius: 10px; overflow: auto; background: var(--ios-card-bg, #fff); }
+.mat-materiales-tabla { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.mat-materiales-tabla th {
+  padding: 7px 8px; text-align: left; white-space: nowrap;
+  font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--ios-secondary); background: var(--ios-fill); border-bottom: 1px solid var(--ios-hairline);
+}
+.mat-materiales-tabla td { padding: 6px; border-bottom: 1px solid var(--ios-hairline); vertical-align: middle; }
+.mat-materiales-tabla tbody tr:last-child td { border-bottom: 0; }
+.mat-materiales-tabla th:first-child, .mat-materiales-tabla td:first-child { width: 38%; min-width: 190px; }
+.mat-materiales-tabla .num { text-align: right; }
+.mat-materiales-tabla td input, .mat-materiales-tabla td select {
+  width: 100%; box-sizing: border-box; min-height: 34px !important; height: 34px;
+  padding: 5px 8px; border-radius: 8px; font-size: 12.5px;
+}
+.mat-materiales-tabla td input[data-mat-material-cantidad] { width: 86px; text-align: right; }
+.mat-material-dato { display: block; padding: 0 4px; font-size: 12px; color: var(--ios-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mat-materiales-tabla .mat-material-accion { width: 40px; text-align: center; }
+.mat-materiales-tabla .mat-material-quitar { width: 30px; height: 30px; }
+.mat-materiales-pie { flex-direction: column; align-items: stretch; gap: 8px; }
+.mat-materiales-agregar { width: 100%; justify-content: center; padding: 8px 12px; }
+.mat-material-total { align-self: flex-end; }
