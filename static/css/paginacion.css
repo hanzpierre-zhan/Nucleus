@@ -1,10 +1,23 @@
-/* Paginación común de Nucleus: misma apariencia en todos los módulos. */
-.nc-pager { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--ios-secondary); }
+/* Paginación común de Nucleus: píldoras y botones redondos, igual que el pie de las tablas. */
+.nc-pager { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; font-size: 12px; }
 .nc-pager[hidden] { display: none !important; }
-.nc-pager-cuenta { margin-right: auto; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.nc-pager select { height: 28px; padding: 0 8px; border: 1px solid var(--ios-hairline); border-radius: 6px; background: var(--ios-card-bg, #fff); color: var(--ios-label); font: inherit; font-size: 12px; cursor: pointer; outline: none; }
+.nc-pager-cuenta {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px;
+  border: 1px solid var(--ios-hairline); border-radius: 999px; background: var(--ios-fill);
+  color: var(--ios-label); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.nc-pager-cuenta i { color: var(--ios-secondary); font-size: 11px; }
+.nc-pager select {
+  height: 30px; padding: 0 10px; border: 1px solid var(--ios-hairline); border-radius: 999px;
+  background: var(--ios-fill); color: var(--ios-label); font: inherit; font-size: 12px; cursor: pointer; outline: none;
+}
 .nc-pager-botones { display: inline-flex; align-items: center; gap: 4px; }
-.nc-pager button { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 8px; border: 1px solid var(--ios-hairline); border-radius: 6px; background: var(--ios-card-bg, #fff); color: var(--ios-label); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; transition: background .15s, color .15s; }
-.nc-pager button:hover:not(:disabled) { background: var(--ios-fill); }
-.nc-pager button.activo { background: var(--ios-accent, #2563eb); border-color: var(--ios-accent, #2563eb); color: #fff; }
+.nc-pager button {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  height: 30px; min-width: 30px; padding: 0 8px; margin: 0; border: 1px solid var(--ios-hairline); border-radius: 999px;
+  background: var(--ios-fill); color: var(--ios-label); font: inherit; font-size: 12px; font-weight: 500; line-height: 1;
+  cursor: pointer; box-shadow: none; transition: background .15s, color .15s;
+}
+.nc-pager button:hover:not(:disabled) { background: var(--ios-hairline); }
+.nc-pager button.activo, .nc-pager button.activo:hover { background: var(--ios-accent, #2563eb); border-color: var(--ios-accent, #2563eb); color: #fff; }
 .nc-pager button:disabled { opacity: .35; cursor: not-allowed; }
