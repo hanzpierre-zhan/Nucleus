@@ -252,14 +252,15 @@ body.dark-mode .lqc-tabla thead tr.lqc-grupos th.lqc-seleccion { background: #1e
 .lqc-verde { background: #217346 !important; }
 .lqc-morado { background: #6d28d9 !important; }
 .lqc-neutro { background: #475569 !important; }
-#cc-solicitud-dialogo .lqc-tabla-ficha { overflow-x: auto; }
-#cc-solicitud-dialogo .lqc-registros { width: 100%; border-collapse: collapse; font-size: 13px; }
-#cc-solicitud-dialogo .lqc-registros th,
-#cc-solicitud-dialogo .lqc-registros td { padding: 8px 10px; border-bottom: 1px solid var(--ios-hairline); text-align: left; vertical-align: middle; white-space: nowrap; }
-#cc-solicitud-dialogo .lqc-registros th { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--ios-secondary); }
-#cc-solicitud-dialogo .lqc-registros .num { text-align: right; font-variant-numeric: tabular-nums; }
+#cc-solicitud-dialogo .lqc-tabla-ficha { max-height: 52vh; overflow: auto; border: 1px solid var(--ios-hairline); border-radius: 10px; background: var(--ios-card-bg, transparent); }
+#cc-solicitud-dialogo .lqc-registros { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+#cc-solicitud-dialogo .lqc-registros th { position: sticky; top: 0; z-index: 1; padding: 10px 14px; background: var(--ios-fill); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--ios-secondary); text-align: left; border-bottom: 1px solid var(--ios-hairline); }
+#cc-solicitud-dialogo .lqc-registros td { padding: 10px 14px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--ios-hairline); color: var(--ios-label); }
+#cc-solicitud-dialogo .lqc-registros tbody tr:hover td { background: var(--ios-fill); }
 #cc-solicitud-dialogo .lqc-registros tbody tr:last-child td { border-bottom: 0; }
-#cc-solicitud-dialogo .lqc-registros tfoot td { font-weight: 700; border-top: 1px solid var(--ios-hairline); border-bottom: 0; }
+#cc-solicitud-dialogo .lqc-registros .num { text-align: right; font-variant-numeric: tabular-nums; }
+#cc-solicitud-dialogo .lqc-registros th.num { text-align: right; }
+#cc-solicitud-dialogo .lqc-registros tfoot td { font-weight: 700; background: var(--ios-fill); border-top: 1px solid var(--ios-hairline); border-bottom: 0; }
 .lqc-icono { display: inline-grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; color: #fff !important; font-size: 13px; text-decoration: none; cursor: pointer; }
 .lqc-icono:hover { filter: brightness(1.1); }
 .lqc-icono:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
