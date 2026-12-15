@@ -242,6 +242,7 @@ def test_abastecimiento_prueba_abre_como_celular(auth_client, servidor):
             pagina.get_by_role('link', name=re.compile(r'^Generadores \d+$')).click()
             pagina.wait_for_load_state('domcontentloaded')
             pw.expect(pagina.locator('#ab-form-generador')).to_have_count(0)
+            pagina.locator('.ab-catalogo-manual > summary').click()
             pagina.get_by_role('button', name='Ordenar QR asignado').click()
             pw.expect(pagina.locator('th[data-columna="1"]')).to_have_attribute('aria-sort', 'ascending')
             pagina.get_by_role('button', name='Filtrar Zona').click()

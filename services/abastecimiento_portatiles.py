@@ -1,13 +1,14 @@
 """Lectura en vivo del Excel de Generadores portátiles del ETL."""
 import json
+from base64 import urlsafe_b64encode
 from datetime import date, datetime, timezone
 from hashlib import sha256
 from io import BytesIO
-from os import fstat
+from os import environ, fstat
 from pathlib import Path
 from threading import Lock
 from time import monotonic
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile, ZipFile
@@ -18,6 +19,14 @@ from openpyxl.utils.exceptions import InvalidFileException
 
 LIMITE = 10 * 1024 * 1024
 _BLOQUEO_TOKEN = Lock()
+ARCHIVO = 'Generadores Portatiles.xlsx'
+CLAVE_ENLACES = 'generadores_enlaces'
+PROYECTOS = {
+    'claro': ('Claro', 'FLM - Claro', 'Claro'),
+    'entel': ('Entel', 'FLM - Entel', 'Entel'),
+    'integratel': ('Integratel', 'FLM - Integratel', 'Integratel'),
+    'pext': ('PEXT', 'FLM - Pext', 'Pext'),
+}
 
 
 def consultar_onedrive(recurso):
@@ -52,34 +61,157 @@ def metadatos_excel_onedrive(ruta):
     return consultar_onedrive('/me/drive/root:/' + ruta + '?$select=eTag,lastModifiedDateTime,@microsoft.graph.downloadUrl')
 
 
-def excel_vigente(etiquetas):
-    local = current_app.config.get('ABASTECIMIENTO_GENERADORES_EXCEL')
-    if local or not current_app.config.get('ABASTECIMIENTO_GENERADORES_ONEDRIVE_PATH'):
-        archivo = Path(local) if local else (Path(current_app.root_path).parent / 'Bot' / 'ETL' /
-                                             'Abastecimiento' / 'FLM - Claro' / 'Generadores Portatiles.xlsx')
-        with archivo.open('rb') as fuente:
-            estado = fstat(fuente.fileno())
-            etiqueta = f'local-{estado.st_mtime_ns}-{estado.st_size}'
-            if etiquetas.contains(etiqueta):
-                return etiqueta, None
-            actualizado = datetime.fromtimestamp(estado.st_mtime, timezone.utc).isoformat()
-            datos = leer_excel(fuente)
-    else:
-        meta = metadatos_excel_onedrive(current_app.config['ABASTECIMIENTO_GENERADORES_ONEDRIVE_PATH'])
-        descarga = meta.get('@microsoft.graph.downloadUrl', '')
-        if not descarga.startswith('https://') or not meta.get('eTag'):
-            raise OSError('OneDrive no devolvió la versión o el archivo.')
-        etiqueta = sha256(meta['eTag'].encode()).hexdigest()
+def _proyecto_abastecimiento():
+    from models import Proyecto
+    return Proyecto.query.filter_by(nombre='Abastecimiento').first()
+
+
+def enlaces_guardados():
+    cache = current_app.extensions.setdefault('ab_generadores_enlaces_cache', {})
+    if 'valor' not in cache:
+        from models import AppConfig
+        proyecto = _proyecto_abastecimiento()
+        valor = {}
+        if proyecto is not None:
+            cfg = AppConfig.query.filter_by(proyecto_id=proyecto.id, clave=CLAVE_ENLACES).first()
+            if cfg and cfg.valor:
+                try:
+                    valor = json.loads(cfg.valor)
+                except (TypeError, ValueError):
+                    valor = {}
+        base = valor if isinstance(valor, dict) else {}
+        cache['valor'] = {clave: str(base.get(clave) or '').strip() for clave in PROYECTOS}
+    return dict(cache['valor'])
+
+
+def _validar_enlace(enlace):
+    direccion = urlsplit(enlace)
+    host = direccion.hostname or ''
+    if direccion.scheme != 'https' or not (
+            host.endswith('.sharepoint.com') or host in ('onedrive.live.com', '1drv.ms')):
+        raise ValueError('Pega un enlace HTTPS compartido de OneDrive o SharePoint.')
+
+
+def guardar_enlaces(enlaces):
+    if not isinstance(enlaces, dict):
+        raise ValueError('Enlaces inválidos.')
+    actuales = enlaces_guardados()
+    for clave in PROYECTOS:
+        if clave not in enlaces:
+            continue
+        valor = str(enlaces.get(clave) or '').strip()
+        if valor:
+            _validar_enlace(valor)
+        actuales[clave] = valor
+    from db import db
+    from models import AppConfig
+    proyecto = _proyecto_abastecimiento()
+    if proyecto is None:
+        raise ValueError('No se encontró el proyecto Abastecimiento para guardar los enlaces.')
+    cfg = AppConfig.query.filter_by(proyecto_id=proyecto.id, clave=CLAVE_ENLACES).first()
+    if cfg is None:
+        cfg = AppConfig(proyecto_id=proyecto.id, clave=CLAVE_ENLACES, valor='')
+        db.session.add(cfg)
+    cfg.valor = json.dumps(actuales, ensure_ascii=False)
+    db.session.commit()
+    for clave in ('ab_generadores_enlaces_cache', 'ab_generadores_compartido'):
+        current_app.extensions.pop(clave, None)
+    return actuales
+
+
+def _metadatos_enlace_compartido(enlace, operador):
+    _validar_enlace(enlace)
+    firma = urlsafe_b64encode(enlace.encode()).decode().rstrip('=')
+    clave_cache = firma + '|' + operador
+    cache = current_app.extensions.setdefault('ab_generadores_compartido', {})
+    if clave_cache in cache:
+        return cache[clave_cache]
+    item = consultar_onedrive(
+        '/shares/u!' + firma + '/driveItem?$select=id,name,parentReference,folder,file,eTag,lastModifiedDateTime,@microsoft.graph.downloadUrl'
+    )
+    if isinstance(item.get('file'), dict):
+        cache[clave_cache] = item
+        return item
+    drive = (item.get('parentReference') or {}).get('driveId')
+    if not isinstance(item.get('folder'), dict) or not drive or not item.get('id'):
+        raise ValueError('El enlace debe ser de la carpeta compartida o del archivo Excel.')
+    ruta = '/drives/' + quote(drive, safe='') + '/items/' + quote(item['id'], safe='')
+    meta = consultar_onedrive(ruta + ':/' + quote(ARCHIVO, safe='') + '?$select=eTag,lastModifiedDateTime,@microsoft.graph.downloadUrl')
+    cache[clave_cache] = meta
+    return meta
+
+
+def _archivo_local(operador):
+    if operador not in PROYECTOS:
+        return None
+    _etiqueta, carpeta_proyecto, subcarpeta = PROYECTOS[operador]
+    candidatos = []
+    raiz = (environ.get('OneDriveCommercial') or environ.get('OneDrive') or '').strip()
+    if raiz and Path(raiz).is_dir():
+        candidatos.append(Path(raiz) / 'Bot' / subcarpeta / 'Etl' / ARCHIVO)
+        candidatos.append(Path(raiz) / 'Proyect' / 'Bot' / 'ETL' / 'Abastecimiento' / carpeta_proyecto / ARCHIVO)
+    candidatos.append(Path(current_app.root_path).parent / 'Bot' / 'ETL' / 'Abastecimiento' / carpeta_proyecto / ARCHIVO)
+    for archivo in candidatos:
+        if archivo.is_file():
+            return archivo
+    return None
+
+
+def _leer_local(archivo, etiquetas, sufijo='local'):
+    with archivo.open('rb') as fuente:
+        estado = fstat(fuente.fileno())
+        etiqueta = f'{sufijo}-{estado.st_mtime_ns}-{estado.st_size}'
         if etiquetas.contains(etiqueta):
             return etiqueta, None
-        actualizado = meta.get('lastModifiedDateTime', '')
-        try:
-            with urlopen(descarga, timeout=10) as fuente:
-                datos = leer_excel(fuente)
-        except OSError:
-            raise OSError('No se pudo descargar el Excel desde OneDrive.') from None
+        actualizado = datetime.fromtimestamp(estado.st_mtime, timezone.utc).isoformat()
+        datos = leer_excel(fuente)
     datos['actualizado'] = actualizado
     return etiqueta, datos
+
+
+def _leer_remoto(meta):
+    descarga = meta.get('@microsoft.graph.downloadUrl', '')
+    if not descarga.startswith('https://') or not meta.get('eTag'):
+        raise OSError('OneDrive no devolvió la versión o el archivo.')
+    etiqueta = sha256(meta['eTag'].encode()).hexdigest()
+    actualizado = meta.get('lastModifiedDateTime', '')
+    try:
+        with urlopen(descarga, timeout=10) as fuente:
+            datos = leer_excel(fuente)
+    except OSError:
+        raise OSError('No se pudo descargar el Excel desde OneDrive.') from None
+    datos['actualizado'] = actualizado
+    return etiqueta, datos
+
+
+def excel_vigente(etiquetas, operador='claro'):
+    operador = str(operador or 'claro').strip().lower()
+    if operador not in PROYECTOS:
+        raise FileNotFoundError
+    local = current_app.config.get('ABASTECIMIENTO_GENERADORES_EXCEL') if operador == 'claro' else ''
+    if local:
+        return _leer_local(Path(local), etiquetas, 'local')
+    enlace = enlaces_guardados().get(operador, '')
+    if enlace:
+        try:
+            meta = _metadatos_enlace_compartido(enlace, operador)
+        except FileNotFoundError:
+            archivo = _archivo_local(operador)
+            if archivo is None:
+                raise
+            return _leer_local(archivo, etiquetas, 'local')
+        etiqueta = sha256(meta.get('eTag', '').encode()).hexdigest()
+        if etiquetas.contains(etiqueta):
+            return etiqueta, None
+        return _leer_remoto(meta)
+    remoto = current_app.config.get('ABASTECIMIENTO_GENERADORES_ONEDRIVE_PATH') if operador == 'claro' else ''
+    if remoto:
+        meta = metadatos_excel_onedrive(remoto)
+        etiqueta = sha256(meta.get('eTag', '').encode()).hexdigest()
+        if etiquetas.contains(etiqueta):
+            return etiqueta, None
+        return _leer_remoto(meta)
+    raise FileNotFoundError
 
 
 def _celda(valor):

@@ -354,3 +354,20 @@ html:has(.ab-camara[open]) { overflow: hidden; }
 .ab-excel-tabla { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
 .ab-excel-tabla th { position: sticky; top: 0; background: var(--ios-card-bg, #fff); z-index: 1; }
 .ab-excel-tabla th, .ab-excel-tabla td { white-space: nowrap; }
+
+/* Generadores portátiles: pestañas por proyecto y configuración de enlaces */
+.ab-tab-claro { --cc-color: #dc2626; }
+.ab-tab-entel { --cc-color: #2563eb; }
+.ab-tab-integratel { --cc-color: #16a34a; }
+.ab-tab-pext { --cc-color: #ea580c; }
+.ab-gen-herramientas { flex-wrap: wrap; }
+.ab-gen-tabs { margin-bottom: 0; flex: 1 1 auto; }
+.ab-gen-tabs .cc-tab { min-width: 86px; }
+.ab-gen-vacio { text-align: center; color: var(--ios-secondary); padding: 26px 12px; }
+.ab-catalogo-manual { margin-top: 14px; }
+.ab-catalogo-manual > summary { cursor: pointer; padding: 6px 2px; font-size: 12px; font-weight: 600; color: var(--ios-secondary); }
+.ab-dialogo-enlaces { width: min(680px, calc(100vw - 24px)); }
+.ab-enlaces-contenido { display: grid; gap: 10px; }
+.ab-enlaces-contenido label { display: grid; gap: 4px; margin: 0; font-size: 12.5px; font-weight: 600; color: var(--ios-label); }
+.ab-enlaces-contenido input { width: 100%; box-sizing: border-box; height: 38px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--ios-hairline); background: var(--ios-fill); color: var(--ios-label); font: inherit; font-size: 12.5px; }
+.ab-enlaces-contenido input:focus-visible { outline: 2px solid var(--ios-blue); outline-offset: 1px; }

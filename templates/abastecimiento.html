@@ -5,7 +5,7 @@
 {% block content %}
 <link rel="stylesheet" href="/static/css/caja-chica.css?v=115">
 <link rel="stylesheet" href="/static/css/cot-new.css?v=45">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/abastecimiento.css', v=37) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/abastecimiento.css', v=38) }}">
 <section class="cc-gestion cn-gestion" aria-label="Abastecimiento">
   <div class="cc-barra">
     {% if estado != 'consolidado' %}
@@ -22,25 +22,43 @@
     {% if estado == 'generadores' %}
     <a href="{{ url_for('vistas_nuevas.abastecimiento', estado='generadores', nuevo=1, _anchor='ab-form-generador') }}" class="cn-redondo cn-verde cc-nuevo" aria-label="Registrar generador"><i class="fa-solid fa-plus" aria-hidden="true"></i> Nuevo generador</a>
     {% endif %}
+    {% if puede_configurar %}
+    <div class="cc-ajustes" id="ab-ajustes">
+      <button type="button" class="cc-ajustes-btn" id="ab-ajustes-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="ab-ajustes-menu" title="Opciones" aria-label="Opciones"><i class="fa-solid fa-gear" aria-hidden="true"></i></button>
+      <div class="cc-ajustes-menu" id="ab-ajustes-menu" role="menu" hidden>
+        <button type="button" role="menuitem" id="ab-abrir-enlaces"><i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i> Enlace</button>
+      </div>
+    </div>
+    {% endif %}
   </div>
-  {% if estado == 'consolidado' %}
-  <section id="ab-excel-portatiles" class="ab-excel-panel" aria-label="Bitácora de generadores portátiles" data-excel="{{ url_for('abastecimiento.excel_generadores_portatiles') }}">
-      <div class="ab-excel-herramientas">
-        <input type="search" placeholder="Buscar en el Excel…" aria-label="Buscar en Generadores portátiles" data-excel-buscar>
-        <button type="button" class="ab-excel-accion" data-excel-actualizar>Actualizar</button>
-        <span data-excel-estado role="status"></span>
-      </div>
-      <div class="ab-excel-tabla" tabindex="0" role="region" aria-label="Excel de Generadores portátiles">
-        <table class="ab-tabla"><thead></thead><tbody></tbody></table>
-      </div>
-      <div class="ab-excel-herramientas" data-excel-paginas hidden>
-        <button type="button" class="ab-excel-accion" data-excel-anterior>Anterior</button>
-        <span data-excel-rango></span>
-        <button type="button" class="ab-excel-accion" data-excel-siguiente>Siguiente</button>
-      </div>
+  {% if estado == 'generadores' %}
+  <section id="ab-generadores-excel" class="ab-excel-panel ab-gen-panel" aria-label="Generadores portátiles"
+           data-excel="{{ url_for('abastecimiento.excel_generadores_portatiles') }}"
+           data-enlaces="{{ generadores_enlaces|tojson|forceescape }}">
+    <div class="ab-excel-herramientas ab-gen-herramientas">
+      <nav class="cc-tabs ab-gen-tabs" role="tablist" aria-label="Proyectos de generadores">
+        {% for clave, etiqueta in [('claro','Claro'),('entel','Entel'),('integratel','Integratel'),('pext','PEXT')] %}
+        <button type="button" role="tab" class="cc-tab ab-tab-{{ clave }} {{ 'activa' if loop.first else '' }}" data-gen-tab="{{ clave }}" aria-selected="{{ 'true' if loop.first else 'false' }}">
+          <span class="cc-tab-fila">{{ etiqueta }} <span class="cc-cuenta" data-gen-cuenta="{{ clave }}">—</span></span>
+        </button>
+        {% endfor %}
+      </nav>
+      <button type="button" class="ab-excel-accion" data-excel-actualizar>Actualizar</button>
+      <span data-excel-estado role="status"></span>
+    </div>
+    <div class="ab-excel-tabla" tabindex="0" role="region" aria-label="Generadores portátiles del proyecto">
+      <table class="ab-tabla"><thead></thead><tbody></tbody></table>
+    </div>
+    <div class="ab-excel-herramientas" data-excel-paginas hidden>
+      <button type="button" class="ab-excel-accion" data-excel-anterior>Anterior</button>
+      <span data-excel-rango></span>
+      <button type="button" class="ab-excel-accion" data-excel-siguiente>Siguiente</button>
+    </div>
   </section>
-  {% elif estado == 'generadores' %}
-  {% include '_abastecimiento_generadores.html' %}
+  <details class="ab-catalogo-manual"{% if editar or request.args.get('nuevo') == '1' %} open{% endif %}>
+    <summary>Catálogo manual de generadores</summary>
+    {% include '_abastecimiento_generadores.html' %}
+  </details>
   {% else %}
   <div class="ab-tabla-wrap cc-tabla" tabindex="0" role="region" aria-label="Tabla de pedidos de abastecimiento">
     <table class="ab-tabla ab-tabla-pedidos" data-ab-tabla>
@@ -196,12 +214,33 @@
     </dialog>
   {% endfor %}
   {% endif %}
+{% if puede_configurar %}
+<dialog id="ab-enlaces-dialogo" class="ab-dialogo-pedido ab-dialogo-enlaces" aria-labelledby="ab-enlaces-titulo">
+  <form id="ab-enlaces-form">
+    <header class="ab-prueba-cabecera">
+      <h2 id="ab-enlaces-titulo">Enlace</h2>
+      <div class="ab-dialogo-herramientas">
+        <button type="submit" class="cn-redondo cn-verde" title="Guardar enlaces" aria-label="Guardar enlaces"><i class="fa-solid fa-check" aria-hidden="true"></i></button>
+        <button type="button" class="cn-redondo cn-rojo" id="ab-enlaces-cerrar" title="Cerrar" aria-label="Cerrar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </div>
+    </header>
+    <div class="ab-dialogo-contenido ab-enlaces-contenido">
+      <p class="ab-nota">Pega el enlace de OneDrive de la bitácora de generadores portátiles de cada proyecto. Cada proyecto guarda su propio enlace.</p>
+      {% for clave, etiqueta in [('claro','Claro'),('entel','Entel'),('integratel','Integratel'),('pext','PEXT')] %}
+      <label>{{ etiqueta }}
+        <input type="url" data-ab-enlace="{{ clave }}" value="{{ generadores_enlaces.get(clave, '') }}" placeholder="https://..." autocomplete="off">
+      </label>
+      {% endfor %}
+      <p class="ab-nota" data-ab-enlaces-estado role="status"></p>
+    </div>
+  </form>
+</dialog>
+{% endif %}
 </section>
-<script src="{{ url_for('static', filename='js/abastecimiento.js', v=18) }}" defer></script>
-{% if estado == 'consolidado' %}
-<script src="{{ url_for('static', filename='js/abastecimiento-portatiles.js', v=3) }}" defer></script>
-{% else %}
+<script src="{{ url_for('static', filename='js/abastecimiento.js', v=19) }}" defer></script>
+{% if estado == 'generadores' %}
+<script src="{{ url_for('static', filename='js/abastecimiento-portatiles.js', v=4) }}" defer></script>
+{% endif %}
 <div class="cc-filtro" id="ab-filtro-tabla" role="dialog" aria-label="Filtrar columna" hidden></div>
 <script src="{{ url_for('static', filename='js/abastecimiento-tabla.js', v=2) }}" defer></script>
-{% endif %}
 {% endblock %}

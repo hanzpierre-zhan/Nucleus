@@ -126,15 +126,14 @@ def alcance():
 
 
 def gestion():
+    from services.abastecimiento_portatiles import enlaces_guardados
     menu, rol, proyectos = alcance()
     pestañas = {k: v for k, v in ESTADOS.items() if k != 'cerrado'
                 and (k != 'gestora' or rol != 'supervisor') and (k != 'parque' or rol != 'gestor')}
     pestañas['generadores'] = 'Generadores'
-    if rol in ADMIN or 'CLARO' in proyectos:
-        pestañas['consolidado'] = 'Bitácora de generadores'
     estado = request.args.get('estado', next(iter(pestañas)))
-    if estado == 'cerrado':
-        return redirect(url_for('vistas_nuevas.abastecimiento', estado='recarga'))
+    if estado in ('cerrado', 'consolidado'):
+        return redirect(url_for('vistas_nuevas.abastecimiento', estado='recarga' if estado == 'cerrado' else 'generadores'))
     if estado not in pestañas:
         abort(404)
     consulta = Solicitud.query
@@ -145,9 +144,8 @@ def gestion():
     conteos['recarga'] = conteos.get('recarga', 0) + conteos.get('cerrado', 0)
     generadores = generadores_visibles(rol, proyectos)
     conteos['generadores'] = len(generadores)
-    if estado == 'consolidado':
-        return render_template('abastecimiento.html', proyectos_list=menu, estado=estado,
-                               pestañas=pestañas, conteos=conteos)
+    enlaces_generadores = enlaces_guardados()
+    puede_configurar = rol in ADMIN
     if estado == 'generadores':
         editar = request.args.get('editar', type=int)
         ficha = generadores.get(editar)
@@ -156,27 +154,37 @@ def gestion():
         return render_template('abastecimiento.html', proyectos_list=menu, estado=estado, pestañas=pestañas,
                                csrf=csrf(), conteos=conteos, generadores=generadores, ficha=ficha, editar=editar,
                                campos=CAMPOS_GENERADOR, tipos=TIPOS_GENERADOR, combustibles=COMBUSTIBLES_GENERADOR,
-                               proyectos=PROYECTOS_PRUEBA if rol in ADMIN else sorted(proyectos))
+                               proyectos=PROYECTOS_PRUEBA if rol in ADMIN else sorted(proyectos),
+                               generadores_enlaces=enlaces_generadores, puede_configurar=puede_configurar)
     estados_visibles = ('recarga', 'cerrado') if estado == 'recarga' else (estado,)
     filas = consulta.filter(Solicitud.estado.in_(estados_visibles)).order_by(Solicitud.id.desc()).all()
     fotos_registradas = set(db.session.query(AbastecimientoFoto.solicitud_id, AbastecimientoFoto.tipo)
                             .filter(AbastecimientoFoto.solicitud_id.in_([sol.id for sol in filas])).all()) if filas else set()
     return render_template('abastecimiento.html', proyectos_list=menu, filas=filas, estado=estado,
-                           pestañas=pestañas, conteos=conteos, fotos=FOTOS, fotos_registradas=fotos_registradas, csrf=csrf(), puede_probar=rol in ADMIN,
-                           zonas=DEPARTAMENTOS, combustibles_pedido=COMBUSTIBLES_PEDIDO, grifos=GRIFOS_PEDIDO)
+                           pestañas=pestañas, conteos=conteos, fotos=FOTOS, fotos_registradas=fotos_registradas,
+                           csrf=csrf(), zonas=DEPARTAMENTOS, combustibles_pedido=COMBUSTIBLES_PEDIDO,
+                           grifos=GRIFOS_PEDIDO, generadores_enlaces=enlaces_generadores,
+                           puede_configurar=puede_configurar)
 
 
 @bp.get('/abastecimiento/generadores-portatiles/excel')
 @login_required
 def excel_generadores_portatiles():
-    from services.abastecimiento_portatiles import excel_vigente
+    from services.abastecimiento_portatiles import PROYECTOS as PROY_GEN, enlaces_guardados, excel_vigente
 
     _, rol, proyectos = alcance()
-    if rol not in ADMIN and 'CLARO' not in proyectos:
+    operador = str(request.args.get('proyecto') or 'claro').strip().lower()
+    if operador not in PROY_GEN:
+        abort(404)
+    if rol not in ADMIN and operador.upper() not in proyectos:
         abort(403)
     try:
-        etiqueta, datos = excel_vigente(request.if_none_match)
+        etiqueta, datos = excel_vigente(request.if_none_match, operador)
     except FileNotFoundError:
+        if not enlaces_guardados().get(operador) and not (operador == 'claro' and (
+                current_app.config.get('ABASTECIMIENTO_GENERADORES_EXCEL')
+                or current_app.config.get('ABASTECIMIENTO_GENERADORES_ONEDRIVE_PATH'))):
+            return jsonify(error='Sin enlace configurado para este proyecto.', sin_enlace=True), 503
         return jsonify(error='El Excel de Generadores portátiles no está disponible para este servidor.'), 503
     except ValueError as exc:
         return jsonify(error=str(exc)), 422
@@ -188,6 +196,21 @@ def excel_generadores_portatiles():
     respuesta.cache_control.private = True
     respuesta.cache_control.no_cache = True
     return respuesta
+
+
+@bp.post('/abastecimiento/generadores/enlaces')
+@login_required
+def guardar_enlaces_generadores():
+    from services.abastecimiento_portatiles import guardar_enlaces
+    _, rol, _proyectos = alcance()
+    if rol not in ADMIN:
+        return jsonify(error='No tienes permiso para configurar los enlaces.'), 403
+    datos = request.get_json(silent=True) or {}
+    try:
+        enlaces = guardar_enlaces(datos.get('enlaces') if isinstance(datos.get('enlaces'), dict) else {})
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(ok=True, enlaces=enlaces)
 
 
 def bloquear_cambios():

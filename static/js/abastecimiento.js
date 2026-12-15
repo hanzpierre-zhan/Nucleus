@@ -267,3 +267,60 @@ for (const zona of document.querySelectorAll('[data-ab-carga-qr]')) {
   });
   zona.closest('dialog').addEventListener('paste', evento => adjuntar(evento, evento.clipboardData?.files));
 }
+
+// Configuración de enlaces de bitácoras de generadores portátiles por proyecto.
+(() => {
+  const ajustes = document.getElementById('ab-ajustes');
+  const boton = document.getElementById('ab-ajustes-btn');
+  const menu = document.getElementById('ab-ajustes-menu');
+  const cerrarMenu = () => {
+    if (!menu || !boton) return;
+    menu.hidden = true;
+    boton.setAttribute('aria-expanded', 'false');
+  };
+  if (ajustes && boton && menu) {
+    boton.addEventListener('click', evento => {
+      evento.stopPropagation();
+      const abrir = menu.hidden;
+      menu.hidden = !abrir;
+      boton.setAttribute('aria-expanded', String(abrir));
+    });
+    document.addEventListener('click', evento => {
+      if (!ajustes.contains(evento.target)) cerrarMenu();
+    });
+    document.addEventListener('keydown', evento => {
+      if (evento.key === 'Escape') cerrarMenu();
+    });
+  }
+  const dialogo = document.getElementById('ab-enlaces-dialogo');
+  const abrir = document.getElementById('ab-abrir-enlaces');
+  const cerrar = document.getElementById('ab-enlaces-cerrar');
+  const formulario = document.getElementById('ab-enlaces-form');
+  if (!dialogo || !formulario) return;
+  abrir?.addEventListener('click', () => {
+    cerrarMenu();
+    dialogo.showModal();
+  });
+  cerrar?.addEventListener('click', () => dialogo.close());
+  formulario.addEventListener('submit', async evento => {
+    evento.preventDefault();
+    const estado = dialogo.querySelector('[data-ab-enlaces-estado]');
+    const enlaces = {};
+    dialogo.querySelectorAll('[data-ab-enlace]').forEach(input => {
+      enlaces[input.dataset.abEnlace] = input.value.trim();
+    });
+    if (estado) estado.textContent = 'Guardando…';
+    try {
+      const respuesta = await fetch('/abastecimiento/generadores/enlaces', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({enlaces}),
+      });
+      const datos = await respuesta.json().catch(() => ({}));
+      if (!respuesta.ok) throw Error(datos.error || 'No se pudieron guardar los enlaces.');
+      if (estado) estado.textContent = 'Enlaces guardados. Recargando…';
+      dialogo.close();
+      window.location.reload();
+    } catch (error) {
+      if (estado) estado.textContent = error.message;
+    }
+  });
+})();

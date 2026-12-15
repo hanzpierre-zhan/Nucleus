@@ -266,11 +266,13 @@ def test_excel_portatiles_lee_la_version_vigente(app, auth_client, monkeypatch, 
     guardar('GEP-UNO')
     monkeypatch.setitem(app.config, 'ABASTECIMIENTO_GENERADORES_EXCEL', str(archivo))
     pagina = auth_client.get('/abastecimiento/')
-    assert b'estado=consolidado' in pagina.data
-    assert b'id="ab-excel-portatiles"' not in pagina.data
-    consolidado = auth_client.get('/abastecimiento/?estado=consolidado')
-    assert consolidado.status_code == 200 and b'id="ab-excel-portatiles"' in consolidado.data
-    assert b'GEP-UNO' not in consolidado.data
+    assert b'estado=consolidado' not in pagina.data
+    assert b'id="ab-generadores-excel"' not in pagina.data
+    generadores = auth_client.get('/abastecimiento/?estado=generadores')
+    assert generadores.status_code == 200 and b'id="ab-generadores-excel"' in generadores.data
+    assert b'GEP-UNO' not in generadores.data
+    assert b'data-ab-enlace="claro"' in generadores.data and b'data-ab-enlace="pext"' in generadores.data
+    assert b'id="ab-enlaces-dialogo"' in generadores.data
 
     ruta = '/abastecimiento/generadores-portatiles/excel'
     primero = auth_client.get(ruta)
@@ -287,6 +289,35 @@ def test_excel_portatiles_lee_la_version_vigente(app, auth_client, monkeypatch, 
 
     archivo.unlink()
     assert auth_client.get(ruta).status_code == 503
+
+
+def test_generadores_enlaces_independientes_por_proyecto(app, auth_client):
+    from models import AppConfig, Proyecto
+    from db import db
+
+    ruta = '/abastecimiento/generadores/enlaces'
+    enlaces = {
+        'claro': 'https://empresa.sharepoint.com/:x:/g/claro',
+        'entel': 'https://empresa.sharepoint.com/:x:/g/entel',
+        'integratel': '',
+        'pext': '',
+    }
+    try:
+        respuesta = auth_client.post(ruta, json={'enlaces': enlaces})
+        assert respuesta.status_code == 200 and respuesta.json['ok']
+        with app.app_context():
+            abast = Proyecto.query.filter_by(nombre='Abastecimiento').one()
+            cfg = AppConfig.query.filter_by(proyecto_id=abast.id, clave='generadores_enlaces').one()
+            sufijos = json.loads(cfg.valor)
+            assert sufijos['claro'].endswith('/claro') and sufijos['entel'].endswith('/entel')
+            assert sufijos['integratel'] == '' and sufijos['pext'] == ''
+        malo = auth_client.post(ruta, json={'enlaces': {'claro': 'http://malo'}})
+        assert malo.status_code == 400
+    finally:
+        with app.app_context():
+            abast = Proyecto.query.filter_by(nombre='Abastecimiento').one()
+            AppConfig.query.filter_by(proyecto_id=abast.id, clave='generadores_enlaces').delete()
+            db.session.commit()
 
 
 def test_consolidado_portatiles_se_actualiza_abierto(app, auth_client, monkeypatch, tmp_path):
@@ -322,13 +353,9 @@ def test_consolidado_portatiles_se_actualiza_abierto(app, auth_client, monkeypat
                 pagina.clock.install()
                 pagina.route('**/api/perfil-personal', lambda route: route.fulfill(
                     json={'perfil': {'fecha_nacimiento': '1980-01-01'}, 'cumpleanos': []}))
-                pagina.goto(f'http://127.0.0.1:{servidor.server_port}/abastecimiento/')
-                panel = pagina.locator('#ab-excel-portatiles')
-                pw.expect(panel).to_have_count(0)
-                pagina.get_by_role('link', name='Bitácora de generadores').click()
-                pw.expect(pagina.get_by_role('link', name='Bitácora de generadores')).to_have_attribute('aria-current', 'page')
+                pagina.goto(f'http://127.0.0.1:{servidor.server_port}/abastecimiento/?estado=generadores')
+                panel = pagina.locator('#ab-generadores-excel')
                 pw.expect(panel.get_by_text('EQUIPO-A')).to_be_visible()
-                assert panel.evaluate('(el) => el.parentElement.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom') < 45
                 guardar('EQUIPO-NUEVO')
                 pagina.clock.fast_forward(16000)
                 pw.expect(panel.get_by_text('EQUIPO-NUEVO')).to_be_visible()
