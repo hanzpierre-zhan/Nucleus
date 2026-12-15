@@ -314,7 +314,7 @@ def test_control_suma_oc_y_conserva_estados_editados(app, auth_client, liquidaci
         datos = json.loads(fila.data_json)
         datos.update({'ITEMS_JSON': json.dumps([{'valor_final': '200'}]),
                       'NUMERO OC PROVEEDOR': 'OC-ANTIGUA',
-                      '_PROVEEDOR_REGISTROS': [{'oc': 'OC-1'}, {'oc': 'OC-2'}, {'oc': 'OC-1'}]})
+                      '_PROVEEDOR_REGISTROS': [{'oc': 'OC-1', 'subtotal': '100'}, {'oc': 'OC-2', 'subtotal': '80'}, {'oc': 'OC-1'}]})
         fila.data_json = json.dumps(datos)
         solicitud = CajaChicaSolicitud(codigo='COB-LIQ-TEST', documento='00000000', tecnico='Prueba',
                                        proyecto='CLARO', motivo='Prueba', banco='BCP', cuenta='0000',

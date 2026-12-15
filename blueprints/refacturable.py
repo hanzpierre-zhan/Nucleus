@@ -440,7 +440,9 @@ def _control_registros(origen_ids=None):
         costo_oc = (sum(importes_oc, Decimal('0'))
                     if importes_oc and all(m is not None for m in importes_oc)
                     else _monto(r.get('total_oc')))
-        diferencia_oc = sub_total - costo_oc if sub_total is not None and costo_oc is not None else None
+        facturado = (sum((s for s in subtotales if s is not None), Decimal('0')) if any(s is not None for s in subtotales)
+                     else _monto(r.get('monto_factura_proveedor')))
+        diferencia_oc = sub_total - facturado if sub_total is not None and facturado is not None else None
         fee = _fee_control(datos, sub_total, total)
         fecha_ejecucion = str(r.get('fecha_fin') or r.get('fecha_inicio') or '').strip()
         fotos = r['fases_fotograficas']
