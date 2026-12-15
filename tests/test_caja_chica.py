@@ -1118,3 +1118,7 @@ def test_corte_fiscal_bloquea_rendir_casos_anteriores():
     assert cc.rendicion_cerrada(noviembre) is True
     assert cc.rendicion_cerrada(diciembre) is False
     assert cc.rendicion_cerrada(SimpleNamespace(creado=None)) is False
+    # Solo estos dos casos anteriores pueden rendir.
+    for codigo in ('COB-00779', 'COB-00432'):
+        assert cc.rendicion_cerrada(SimpleNamespace(codigo=codigo, creado=noviembre.creado)) is False
+    assert cc.rendicion_cerrada(SimpleNamespace(codigo='COB-00778', creado=noviembre.creado)) is True

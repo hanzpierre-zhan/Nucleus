@@ -36,6 +36,8 @@ MODULO = 'Caja Chica'
 CORTE_FISCAL_2026 = datetime(2026, 12, 5, 18, 0, tzinfo=timezone.utc)  # 13:00 en Perú.
 # Se pueden rendir los casos creados desde noviembre de 2026 en adelante.
 INICIO_RENDICION = datetime(2026, 11, 1, 5, 0, tzinfo=timezone.utc)  # 00:00 en Perú.
+# Casos anteriores a noviembre habilitados expresamente para rendir.
+RENDICION_HABILITADA = frozenset({'COB-00779', 'COB-00432'})
 MAX_ITEMS = 20
 MAX_FOTOS = 5
 MAX_COMPROBANTES = None  # sin tope: el técnico rinde todas las boletas o facturas que tenga
@@ -798,7 +800,10 @@ def sustentable(sol):
 
 
 def rendicion_cerrada(sol):
-    """Se rinden los casos de noviembre de 2026 en adelante; los anteriores quedan cerrados."""
+    """Se rinden los casos de noviembre de 2026 en adelante; los anteriores quedan cerrados,
+    salvo los códigos habilitados expresamente."""
+    if str(getattr(sol, 'codigo', '') or '').strip().upper() in RENDICION_HABILITADA:
+        return False
     creado = getattr(sol, 'creado', None)
     if not creado:
         return False
