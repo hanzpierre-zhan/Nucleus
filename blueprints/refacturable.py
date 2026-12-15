@@ -415,8 +415,27 @@ def _control_registros(origen_ids=None):
         total = _monto(r.get('monto_hw'))
         ordenes = _ordenes_control(datos)
         numeros_factura = _facturas_control(datos)
+        registros_factura = [r for r in (datos.get('_PROVEEDOR_REGISTROS') or []) if isinstance(r, dict)] if isinstance(datos.get('_PROVEEDOR_REGISTROS'), list) else []
+        facturas_detalle = [{'factura': str(r.get('factura') or '').strip(), 'oc': str(r.get('oc') or '').strip(),
+                             'subtotal': _importe(_monto(r.get('subtotal'))), 'adjunto': _url_documento(r.get('url'))}
+                            for r in registros_factura]
+        if not facturas_detalle:
+            facturas_detalle = [{'factura': n, 'oc': '', 'subtotal': '', 'adjunto': ''} for n in numeros_factura]
+        subtotales = [_monto(r.get('subtotal')) for r in registros_factura]
+        if any(s is not None for s in subtotales):
+            total_facturado = _importe(sum((s for s in subtotales if s is not None), Decimal('0')))
+        else:
+            total_facturado = r.get('monto_factura_proveedor') or ''
+        subtotal_por_oc = {}
+        for f in registros_factura:
+            oc_registro = str(f.get('oc') or '').strip()
+            if oc_registro and _monto(f.get('subtotal')) is not None:
+                subtotal_por_oc[oc_registro] = subtotal_por_oc.get(oc_registro, Decimal('0')) + _monto(f.get('subtotal'))
         montos_oc = {**(r.get('montos_oc') or {}), **(datos.get('_PROVEEDOR_MONTOS_OC') or {})}
-        detalle_oc = [{'numero': n, 'monto': _importe(_monto(montos_oc.get(n)))} for n in ordenes]
+        detalle_oc = [{'numero': n, 'monto': _importe(_monto(montos_oc.get(n))),
+                       'monto_facturado': _importe(subtotal_por_oc.get(n)),
+                       'adjuntos': [f['adjunto'] for f in facturas_detalle if f['oc'] == n and f['adjunto']]}
+                      for n in ordenes]
         importes_oc = [_monto(oc['monto']) for oc in detalle_oc]
         costo_oc = (sum(importes_oc, Decimal('0'))
                     if importes_oc and all(m is not None for m in importes_oc)
@@ -436,7 +455,8 @@ def _control_registros(origen_ids=None):
             'expense': r.get('numero_expense') or '',
             'anexo': r.get('codigo_ajb_ejb') or '',
             'numero_factura': ', '.join(numeros_factura),
-            'subtotal_factura': r.get('monto_factura_proveedor') or '',
+            'total_facturado': total_facturado,
+            'facturas_detalle': facturas_detalle,
             'po': ', '.join(ordenes),
             'detalle_oc': detalle_oc,
             'archivos_oc': r['ocs_proveedor'],

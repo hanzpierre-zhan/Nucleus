@@ -42,10 +42,9 @@
     {k: 'creado_por', t: 'Cotizador', grupo: 'cotizaciones'},
     {k: 'fecha_creacion', t: 'Fecha de creación', grupo: 'cotizaciones'},
     // Proveedor
-    {k: 'numero_factura', t: 'N.º de factura', grupo: 'proveedor'},
-    {k: 'po', t: 'N.º OC', detalle: 'oc', grupo: 'proveedor'},
-    {k: 'subtotal_factura', t: 'Subtotal factura', money: true, grupo: 'proveedor'},
-    {k: 'total_oc', t: 'Total de OC', money: true, detalle: 'oc', grupo: 'proveedor'},
+    {k: 'numero_factura', t: 'N.? de factura', detalle: 'factura', grupo: 'proveedor'},
+    {k: 'po', t: 'N.? OC', detalle: 'oc', grupo: 'proveedor'},
+    {k: 'total_facturado', t: 'Total facturado', money: true, grupo: 'proveedor'},
     // Caja Chica
     {k: 'caja_chica', t: 'Solicitudes Caja Chica', detalle: 'caja', grupo: 'cajachica'},
     {k: 'monto_caja_chica', t: 'Monto solicitado Caja Chica', money: true, detalle: 'caja', grupo: 'cajachica'},
@@ -359,21 +358,26 @@
       ventanaDetalle(cabezaCaso, izquierda, null, botones);
       return;
     }
+    if (tipo === 'factura') {
+      const izquierda = tablaDetalle('Facturas del proveedor', 'fa-file-invoice', [['N.? de factura'], ['N.? OC'], ['Subtotal', true], ['Abrir', true]],
+        caso.facturas_detalle.map(f => [f.factura || '-', f.oc || '-', f.subtotal ? dinero(f.subtotal) : 'Sin subtotal',
+          f.adjunto ? iconoEnlace('Ver factura ' + f.factura, f.adjunto, 'fa-file-pdf') : '-']),
+        'Sin facturas registradas.',
+        caso.facturas_detalle.length ? ['Total', '', caso.total_facturado ? dinero(caso.total_facturado) : '-', ''] : null);
+      ventanaDetalle(cabezaCaso, izquierda, null, botones);
+      return;
+    }
     if (tipo === 'oc') {
-      // Cada OC sale con su archivo en la misma fila cuando hay uno por OC; si no, los archivos van en una tabla aparte.
-      const archivos = caso.archivos_oc;
-      const emparejados = archivos.length === caso.detalle_oc.length;
-      const contenido = el('div', 'lqc-apilado');
-      contenido.append(tablaDetalle('?rdenes de compra', 'fa-file-invoice-dollar', [['N.? de OC'], ['Importe', true], ['Abrir', true]],
-        caso.detalle_oc.map((oc, n) => [oc.numero || '-', oc.monto ? dinero(oc.monto) : 'Sin importe',
-          emparejados ? iconoEnlace('Ver archivo de OC ' + (n + 1), archivos[n], 'fa-file-pdf') : '-']),
+      const izquierda = tablaDetalle('?rdenes de compra', 'fa-file-invoice-dollar', [['N.? de OC'], ['Importe', true], ['Factura', true]],
+        caso.detalle_oc.map(oc => {
+          const importe = oc.monto || oc.monto_facturado;
+          const adjuntos = el('span', 'lqc-iconos');
+          adjuntos.append(...oc.adjuntos.map((url, n) => iconoEnlace('Ver factura ' + (n + 1), url, 'fa-file-pdf')));
+          return [oc.numero || '-', importe ? dinero(importe) : 'Sin importe', oc.adjuntos.length ? adjuntos : '-'];
+        }),
         'Sin OC registradas.',
-        caso.detalle_oc.length ? ['Total', caso.total_oc ? dinero(caso.total_oc) : 'Sin importe registrado', ''] : null));
-      if (archivos.length && !emparejados) {
-        contenido.append(tablaDetalle('Archivos de OC', 'fa-paperclip', [['Documento'], ['Abrir', true]],
-          archivos.map((url, n) => ['Archivo ' + (n + 1), iconoEnlace('Ver archivo ' + (n + 1), url, 'fa-file-pdf')]), ''));
-      }
-      ventanaDetalle(cabezaCaso, contenido, null, botones);
+        caso.detalle_oc.length ? ['Total facturado', '', caso.total_facturado ? dinero(caso.total_facturado) : '-'] : null);
+      ventanaDetalle(cabezaCaso, izquierda, null, botones);
       return;
     }
     if (tipo === 'caja') {
@@ -578,7 +582,7 @@
           // El asunto se lee solo: si aún no llegó, se muestra mientras carga.
           celda.textContent = c.correo_asunto || (c.correo_leer_asunto ? 'Leyendo…' : '—');
         } else if (col.campo) celda.append(editor(col, c));
-        else if (col.detalle && (col.detalle === 'oc' ? c.po : col.detalle === 'caja' ? c.caja_chica : valor)) {
+        else if (col.detalle && (col.detalle === 'oc' ? c.po : col.detalle === 'caja' ? c.caja_chica : col.detalle === 'factura' ? c.numero_factura : valor)) {
           const etiqueta = col.k === 'total_oc' && !valor ? 'Ver importes de OC' : texto;
           const estado = col.k === 'presupuesto' ? c.status : col.detalle === 'reporte' ? valor : '';
           const boton = el('button', 'lqc-detalle-btn ' + tono(estado), etiqueta);
