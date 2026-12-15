@@ -278,3 +278,9 @@ body.dark-mode .lqc-tabla thead tr.lqc-grupos th.lqc-seleccion { background: #1e
 .lqc-miniatura { display: block; width: 64px; height: 64px; border-radius: 8px; overflow: hidden; }
 .lqc-miniatura img { width: 100%; height: 100%; object-fit: cover; }
 @media (max-width: 900px) { .lqc-fases { grid-template-columns: minmax(0, 1fr); } }
+
+/* Reporte fotográfico: miniaturas cuadradas llenando su figura, como en Cotizaciones. */
+#cc-solicitud-dialogo .cn-op-tira figure a.lqc-miniatura { display: block; width: 100%; height: 100%; }
+#cc-solicitud-dialogo .cn-op-tira figure a.lqc-miniatura img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+#cc-solicitud-dialogo .cn-op-fase { min-height: 140px; }
+#cc-solicitud-dialogo .cn-op-fase .cc-nota { margin: 0 0 6px; font-size: 11.5px; }

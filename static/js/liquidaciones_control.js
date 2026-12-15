@@ -247,6 +247,14 @@
     pintarFilas();
   }
 
+  function tonoReporte(valor) {
+    const estado = plano(valor);
+    if (estado === 'completo') return 'lqc-ok';
+    if (estado === 'parcial') return 'lqc-pendiente';
+    if (estado === 'pendiente') return 'lqc-alerta';
+    return tono(valor);
+  }
+
   function tono(valor) {
     const estado = plano(valor);
     if (['aprobado', 'completo', 'con po', 'culminado', 'validado'].includes(estado)) return 'lqc-ok';
@@ -424,7 +432,9 @@
     const cabeza = el('h4', 'cc-ficha-titulo');
     cabeza.append(el('i', 'fa-solid fa-camera'), el('span', null, 'Reporte fotográfico'));
     derecha.append(cabeza, cuerpoFoto);
-    ventanaDetalle(cabezaCaso, izquierda, derecha, botones);
+    const contenido = el('div', 'lqc-apilado');
+    contenido.append(izquierda, derecha);
+    ventanaDetalle(cabezaCaso, contenido, null, botones);
 
     try {
       const respuesta = await fetch(ruta + '/sustento');
@@ -450,6 +460,7 @@
           const titulo = nombre + ' - foto ' + (n + 1);
           const figura = el('figure');
           const a = enlace('', archivo);
+          a.className = 'lqc-miniatura';
           a.title = titulo;
           a.setAttribute('aria-label', titulo);
           const img = el('img');
@@ -625,7 +636,8 @@
         else if (col.detalle && (col.detalle === 'oc' ? c.po : col.detalle === 'caja' ? c.caja_chica : col.detalle === 'factura' ? c.numero_factura : valor)) {
           const etiqueta = col.k === 'total_oc' && !valor ? 'Ver importes de OC' : texto;
           const estado = col.k === 'presupuesto' ? c.status : col.detalle === 'reporte' ? valor : '';
-          const boton = el('button', 'lqc-detalle-btn ' + tono(estado), etiqueta);
+          const claseTono = col.detalle === 'reporte' ? tonoReporte(valor) : tono(estado);
+          const boton = el('button', 'lqc-detalle-btn ' + claseTono, etiqueta);
           boton.type = 'button';
           if (col.k === 'presupuesto' && estado) boton.title = texto + ' · ' + estado;
           boton.addEventListener('click', () => (col.detalle === 'expediente'
