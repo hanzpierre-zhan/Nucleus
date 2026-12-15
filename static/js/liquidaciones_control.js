@@ -180,6 +180,9 @@
       let j = i + 1;
       while (j < visiblesColumnas.length && (visiblesColumnas[j].grupo || 'liquidaciones') === grupo) j++;
       const banda = el('th', 'lqc-grupo-band lqc-g-' + grupo, (GRUPOS[grupo] || GRUPOS.liquidaciones).t);
+      if (visiblesColumnas.slice(i, j).every(col => identificadores.includes(col.k))) {
+        banda.classList.add('lqc-grupo-fijo');
+      }
       banda.colSpan = j - i;
       banda.scope = 'colgroup';
       filaGrupos.append(banda);

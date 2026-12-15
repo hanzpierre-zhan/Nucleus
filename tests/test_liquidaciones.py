@@ -221,8 +221,11 @@ def test_navegador_carga_ligera_sustento_y_recuperacion(app, auth_client, liquid
                 assert [celda.strip() for celda in fijas.locator('.cc-th-nombre').all_text_contents()] == [
                     'N.º de cotización', 'N.º Expense', 'Código AJB/EJB']
                 posiciones = fijas.evaluate_all('(celdas) => celdas.map(c => c.getBoundingClientRect().left)')
+                banda_ident = pagina.locator('#lqc-tabla thead tr.lqc-grupos th.lqc-grupo-fijo')
+                posicion_banda = banda_ident.evaluate('(celda) => celda.getBoundingClientRect().left')
                 pagina.locator('.lqc-tabla-caja').evaluate('(tabla) => tabla.scrollLeft = 1000')
                 assert fijas.evaluate_all('(celdas) => celdas.map(c => c.getBoundingClientRect().left)') == posiciones
+                assert banda_ident.evaluate('(celda) => celda.getBoundingClientRect().left') == posicion_banda
                 playwright.expect(fila.get_by_role('button', name='Agregar OC')).to_have_count(0)
 
                 fila.get_by_role('button', name='LIQ-WO-TEST').click()
