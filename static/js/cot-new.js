@@ -108,12 +108,27 @@
   // Documentos del proveedor: solo para Proveedor o Tránsito que pasó a proveedor (como la pestaña Proveedor).
   const usaDocumentos = c => atencion(c) === 'Proveedor' || (atencion(c) === 'Tránsito' && !!c._TRANSITO_A_PROVEEDOR);
   const documentosTexto = c => {
-    if (!usaDocumentos(c)) return '—';
+    if (!usaDocumentos(c)) return '-';
     if (c.documentos_ok) return 'Completo';
     const falta = [['NUMERO FACTURA PROVEEDOR', 'Factura'], ['NUMERO OC PROVEEDOR', 'OC'], ['ADJUNTO FACTURA PROVEEDOR', 'archivo']]
       .filter(([campo]) => !String(c[campo] || '').trim()).map(([, nombre]) => nombre);
     return 'Falta: ' + (falta.join(', ') || 'subtotal');
   };
+  // Facturas del proveedor registradas (una o varias por cotización).
+  const facturasProveedor = c => {
+    const registros = Array.isArray(c._PROVEEDOR_REGISTROS) ? c._PROVEEDOR_REGISTROS : [];
+    const filas = registros.map(r => ({
+      factura: String(r?.factura || '').trim(), oc: String(r?.oc || '').trim(),
+      subtotal: r?.subtotal ?? '',
+    })).filter(r => r.factura || r.oc || String(r.subtotal).trim());
+    if (filas.length) return filas;
+    if (c['NUMERO FACTURA PROVEEDOR'] || c['NUMERO OC PROVEEDOR'] || c['SUBTOTAL FACTURA PROVEEDOR']) {
+      return [{factura: String(c['NUMERO FACTURA PROVEEDOR'] || '').trim(),
+        oc: String(c['NUMERO OC PROVEEDOR'] || '').trim(), subtotal: c['SUBTOTAL FACTURA PROVEEDOR'] || ''}];
+    }
+    return [];
+  };
+  const unicosFacturas = (c, campo) => [...new Set(facturasProveedor(c).map(f => f[campo]).filter(Boolean))].join(', ');
   const chipTexto = (texto, clase) => texto && texto !== '—' ? el('span', 'cc-chip ' + clase, texto) : el('span', null, '—');
   const fecha = (titulo, campo, tabs, ancho) => ({titulo, ancho: ancho || 'minmax(140px, .8fr)', tabs,
     texto: c => fechaTexto(c[campo]), orden: c => fechaValor(c[campo])});
@@ -203,7 +218,17 @@
     pagadoPor: {titulo: 'Pagado por', ancho: 'minmax(140px, 1fr)', tabs: T_DEPOSITO, texto: c => c['PAGADO POR'] ? nombreDe(c['PAGADO POR']) : '—'},
     montoPagado: {titulo: 'Monto pagado', ancho: 'minmax(120px, .7fr)', num: true, tabs: T_DEPOSITO, texto: c => c['MONTO PAGADO'] ? dinero(c['MONTO PAGADO']) : '—',
                   orden: c => Number(c['MONTO PAGADO']) || 0, celda: c => el('span', 'cc-num', c['MONTO PAGADO'] ? dinero(c['MONTO PAGADO']) : '—')},
-    proveedor: {titulo: 'Proveedor', ancho: 'minmax(150px, 1fr)', tabs: T_PROVEEDOR, texto: c => c['NOMBRE DE PROVEEDOR'] || '—'},
+    proveedor: {titulo: 'Proveedor', ancho: 'minmax(150px, 1fr)', tabs: T_PROVEEDOR, texto: c => c['NOMBRE DE PROVEEDOR'] || '-'},
+    facturaProveedor: {titulo: 'N.º de factura', ancho: 'minmax(155px, 1.1fr)', tabs: T_PROVEEDOR,
+                       texto: c => unicosFacturas(c, 'factura') || '-'},
+    ocProveedor: {titulo: 'N.º OC', ancho: 'minmax(130px, .9fr)', tabs: T_PROVEEDOR,
+                  texto: c => unicosFacturas(c, 'oc') || '-'},
+    subtotalProveedor: {titulo: 'Subtotal factura', ancho: 'minmax(135px, .8fr)', num: true, tabs: T_PROVEEDOR,
+                        texto: c => c['SUBTOTAL FACTURA PROVEEDOR'] !== '' && c['SUBTOTAL FACTURA PROVEEDOR'] != null
+                          ? dinero(c['SUBTOTAL FACTURA PROVEEDOR']) : '-',
+                        orden: c => Number(c['SUBTOTAL FACTURA PROVEEDOR']) || 0,
+                        celda: c => el('span', 'cc-num', c['SUBTOTAL FACTURA PROVEEDOR'] !== '' && c['SUBTOTAL FACTURA PROVEEDOR'] != null
+                          ? dinero(c['SUBTOTAL FACTURA PROVEEDOR']) : '-')},
     documentos: {titulo: 'Documentos proveedor', ancho: 'minmax(170px, 1fr)', tabs: T_PROVEEDOR, texto: documentosTexto,
                  celda: c => chipTexto(documentosTexto(c), c.documentos_ok ? 'cn-a-caja' : 'cn-p-pendiente')},
   };

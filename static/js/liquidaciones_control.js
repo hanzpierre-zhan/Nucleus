@@ -64,8 +64,6 @@
     {k: 'status', t: 'Estado de liquidación', campo: 'estado_liquidacion', grupo: 'liquidaciones'},
     {k: 'repositorio', t: 'Repositorio', detalle: 'expediente', grupo: 'liquidaciones'},
     {k: 'mes', t: 'Mes de cierre', campo: 'mes_cierre', input: 'month', grupo: 'liquidaciones'},
-    {k: 'ultimo_cambio_por', t: 'Último cambio por', grupo: 'liquidaciones'},
-    {k: 'ultimo_cambio', t: 'Último cambio', grupo: 'liquidaciones'},
     {k: 'observaciones', t: 'Observaciones', campo: 'observacion', input: 'text', grupo: 'liquidaciones'},
     {k: 'estado_correo', t: 'Estado de correo de validación', campo: 'estado_correo', grupo: 'liquidaciones'},
   ];
