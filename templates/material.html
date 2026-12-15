@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Material · Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=28) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=29) }}">
 <section class="mat-page" aria-label="Material" data-pestana="{{ pestana }}">
   {% if aviso %}<p class="mat-aviso ok" role="status">{{ aviso }}</p>{% endif %}
   {% if error %}<p class="mat-aviso error" role="alert">{{ error }}</p>{% endif %}
@@ -68,7 +68,7 @@
       <table class="mat-tabla" data-mat-tabla>
         <thead>
           <tr class="mat-tabla-titulos">
-            {% if puede_gestionar and pestana != 'stock' %}<th class="mat-col-check">Acciones</th>{% endif %}
+            {% if puede_gestionar and pestana != 'stock' %}<th class="mat-col-check mat-col-acciones">Acciones</th>{% endif %}
             {% for clave, titulo, tipo in columnas %}
             <th data-col="{{ loop.index0 }}" data-tipo="{{ tipo }}">
               <span class="mat-th-texto">{{ titulo }}</span>
@@ -78,7 +78,7 @@
           </tr>
           <tr class="mat-tabla-filtros">
             {% if puede_gestionar and pestana != 'stock' %}
-            <th class="mat-col-check"><input type="checkbox" data-mat-todos aria-label="Seleccionar todo"></th>
+            <th class="mat-col-check mat-col-acciones"><input type="checkbox" data-mat-todos aria-label="Seleccionar todo"></th>
             {% endif %}
             {% for clave, titulo, tipo in columnas %}
             <th><input type="search" data-mat-filtro="{{ loop.index0 }}" placeholder="Buscar..." aria-label="Filtrar {{ titulo }}"></th>
@@ -92,6 +92,18 @@
             <td class="mat-col-check mat-col-acciones">
               <input type="checkbox" name="ids" value="{{ fila.id }}" form="mat-acciones" data-mat-fila aria-label="Seleccionar {{ fila.material_codigo }}">
               {% if fila.foto %}<a class="mat-foto-icono" href="{{ url_for('material.foto', rid=fila.id) }}" target="_blank" rel="noopener" title="Ver foto" aria-label="Ver foto"><i class="fa-solid fa-camera" aria-hidden="true"></i></a>{% endif %}
+              {% if pestana == 'bandeja' %}
+              <form method="post" action="{{ url_for('material.validar') }}" class="mat-accion-form">
+                <input type="hidden" name="csrf" value="{{ csrf }}">
+                <input type="hidden" name="ids" value="{{ fila.id }}">
+                <button type="submit" class="mat-accion-icono mat-accion-ok" title="Liquidar" aria-label="Liquidar {{ fila.material_codigo }}"><i class="fa-solid fa-check" aria-hidden="true"></i></button>
+              </form>
+              <form method="post" action="{{ url_for('material.rechazar') }}" class="mat-accion-form">
+                <input type="hidden" name="csrf" value="{{ csrf }}">
+                <input type="hidden" name="ids" value="{{ fila.id }}">
+                <button type="submit" class="mat-accion-icono mat-accion-no" title="Rechazar" aria-label="Rechazar {{ fila.material_codigo }}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+              </form>
+              {% endif %}
             </td>
             {% endif %}
             {% for clave, titulo, tipo in columnas %}
@@ -153,102 +165,46 @@
       <button type="button" class="mat-dialogo-cerrar" data-mat-cerrar aria-label="Cerrar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
     </header>
 
-    <input type="hidden" name="tecnicos" data-mat-tecnicos-json value="[]">
+    <input type="hidden" name="materiales" data-mat-materiales-json value="[]">
     <div class="mat-stock-grid">
-      <div class="mat-stock-col">
-        <section class="mat-stock-bloque">
-          <h3><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i> Material</h3>
-          <label>Material
-            <select name="material" required class="mat-material">
-              <option value="">Selecciona el material</option>
-              {% for item in catalogo %}
-              <option value="{{ item.codigo }}" data-codigo="{{ item.codigo }}" data-tipo="{{ item.tipo }}" data-unidad="{{ item.unidad }}">{{ item.descripcion }}</option>
-              {% endfor %}
-            </select>
+      <section class="mat-stock-bloque">
+        <h3><i class="fa-solid fa-truck-ramp-box" aria-hidden="true"></i> Datos del ingreso</h3>
+        <label>Fecha
+          <input type="date" name="fecha" value="{{ hoy }}" required>
+        </label>
+        <div class="mat-stock-fila">
+          <label>Guía
+            <input name="guia" maxlength="40" placeholder="Número de guía" autocomplete="off" required>
           </label>
-          <div class="mat-datos-fila" data-mat-material-datos>
-            <div class="mat-dato"><span>Código</span><strong data-mat-codigo>—</strong></div>
-            <div class="mat-dato"><span>Tipo</span><strong data-mat-tipo-dato>—</strong></div>
-            <div class="mat-dato"><span>Unidad</span><strong data-mat-unidad-dato>—</strong></div>
-          </div>
-
-          <span class="mat-foto-etiqueta">Foto del material <small>opcional</small></span>
-          <label class="mat-foto-captura" data-mat-foto-caja>
-            <input type="file" name="foto" accept="image/*" capture="environment" data-mat-foto>
-            <span class="mat-foto-icono"><i class="fa-solid fa-camera" aria-hidden="true"></i></span>
-            <span class="mat-foto-texto" data-mat-foto-texto>Tomar o elegir foto</span>
-            <span class="mat-foto-nota">Evidencia del material que ingresa</span>
+          <label>OC
+            <input name="oc" maxlength="40" placeholder="Orden de compra" autocomplete="off" required>
           </label>
-          <img class="mat-foto-previa" data-mat-previa alt="Vista previa de la foto" hidden>
-        </section>
-
-        <section class="mat-stock-bloque">
-          <h3><i class="fa-solid fa-truck-ramp-box" aria-hidden="true"></i> Datos del ingreso</h3>
-          <label>Fecha
-            <input type="date" name="fecha" value="{{ hoy }}" required>
+        </div>
+        <div class="mat-stock-fila">
+          <label>Total de la guía / OC
+            <input name="total_guia" inputmode="decimal" placeholder="0" data-mat-total autocomplete="off">
           </label>
-          <div class="mat-stock-fila">
-            <label>Guía
-              <input name="guia" maxlength="40" placeholder="Número de guía" autocomplete="off">
-            </label>
-            <label>OC
-              <input name="oc" maxlength="40" placeholder="Orden de compra" autocomplete="off">
-            </label>
-          </div>
-          <div class="mat-stock-fila">
-            <label>Total de la guía / OC
-              <input name="total_guia" inputmode="decimal" placeholder="0" data-mat-total autocomplete="off">
-            </label>
-            <label>Saldo disponible <small class="mat-nota">automático</small>
-              <input data-mat-saldo readonly aria-readonly="true" placeholder="0" tabindex="-1">
-            </label>
-          </div>
-        </section>
-      </div>
+          <label>Saldo disponible <small class="mat-nota">automático</small>
+            <input data-mat-saldo readonly aria-readonly="true" placeholder="0" tabindex="-1">
+          </label>
+        </div>
+        <span class="mat-foto-etiqueta">Foto de la guía <small>opcional</small></span>
+        <label class="mat-foto-captura" data-mat-foto-caja>
+          <input type="file" name="foto" accept="image/*" capture="environment" data-mat-foto>
+          <span class="mat-foto-icono"><i class="fa-solid fa-camera" aria-hidden="true"></i></span>
+          <span class="mat-foto-texto" data-mat-foto-texto>Tomar o elegir foto</span>
+          <span class="mat-foto-nota">Evidencia de la guía que ingresa</span>
+        </label>
+        <img class="mat-foto-previa" data-mat-previa alt="Vista previa de la foto" hidden>
+      </section>
 
-      <div class="mat-stock-col">
-        <section class="mat-stock-bloque">
-          <div class="mat-tecnicos-top">
-            <h3><i class="fa-solid fa-people-group" aria-hidden="true"></i> Asignar a técnicos</h3>
-            <label class="mat-switch mat-switch-mini" title="Solo declarar material, sin asignar a técnicos">
-              <input type="checkbox" data-mat-sin-asignar>
-              <span class="mat-switch-pista" aria-hidden="true"><span class="mat-switch-bola"></span></span>
-              <span class="mat-switch-texto">Solo declarar material</span>
-            </label>
-          </div>
-          <p class="mat-nota" data-mat-sin-asignar-nota hidden>Se registrará como ingreso de almacén sin técnico, con la cantidad total de la guía (o su saldo pendiente).</p>
-          <div class="mat-tecnicos-lista" data-mat-tecnicos-lista></div>
-          <div class="mat-tecnicos-pie">
-            <span class="mat-nota">Agrega uno o más técnicos con su cantidad.</span>
-            <button type="button" class="mat-tecnicos-agregar" data-mat-agregar-tecnico>
-              <i class="fa-solid fa-plus" aria-hidden="true"></i> Agregar técnico
-            </button>
-          </div>
-          <template id="mat-tecnico-plantilla">
-            <div class="mat-tecnico-fila" data-mat-tecnico-fila>
-              <div class="mat-tecnico-cab">
-                <label>Técnico
-                  <select data-mat-tecnico-select required>
-                    <option value="">Selecciona el técnico</option>
-                    {% for t in tecnicos %}
-                    <option value="{{ t.documento }}" data-nombre="{{ t.nombre }}" data-doc="{{ t.documento }}" data-sup="{{ t.supervisor }}" data-proy="{{ t.proyecto }}">{{ t.nombre }} · {{ t.documento }}</option>
-                    {% endfor %}
-                  </select>
-                </label>
-                <label>Cantidad asignada
-                  <input data-mat-tecnico-cantidad inputmode="decimal" required placeholder="0" autocomplete="off">
-                </label>
-                <button type="button" class="mat-tecnico-quitar" data-mat-quitar-tecnico aria-label="Quitar técnico" title="Quitar técnico">✕</button>
-              </div>
-              <div class="mat-datos-fila" data-mat-tecnico-datos hidden>
-                <div class="mat-dato"><span>Documento</span><strong data-mat-doc>—</strong></div>
-                <div class="mat-dato"><span>Supervisor zonal</span><strong data-mat-sup>—</strong></div>
-                <div class="mat-dato"><span>Proyecto</span><strong data-mat-proy>—</strong></div>
-              </div>
-            </div>
-          </template>
-        </section>
-      </div>
+      <section class="mat-stock-bloque">
+        <h3><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i> Material</h3>
+        <div class="mat-materiales" data-mat-materiales-lista></div>
+        <button type="button" class="mat-materiales-agregar" data-mat-agregar-material>
+          <i class="fa-solid fa-plus" aria-hidden="true"></i> Agregar material
+        </button>
+      </section>
     </div>
 
     <footer>
@@ -257,8 +213,25 @@
     </footer>
   </form>
 </dialog>
-
-
+<template id="mat-material-plantilla">
+  <div class="mat-material-fila" data-mat-material-fila>
+    <label class="mat-material-select">Material
+      <select data-mat-material-select required>
+        <option value="">Selecciona el material</option>
+        {% for item in catalogo %}
+        <option value="{{ item.codigo }}" data-codigo="{{ item.codigo }}" data-tipo="{{ item.tipo }}" data-unidad="{{ item.unidad }}">{{ item.descripcion }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div class="mat-material-comp"><span>Código</span><strong data-mat-codigo>—</strong></div>
+    <div class="mat-material-comp"><span>Tipo</span><strong data-mat-tipo-dato>—</strong></div>
+    <div class="mat-material-comp"><span>Unidad</span><strong data-mat-unidad-dato>—</strong></div>
+    <label class="mat-material-cantidad">Cantidad
+      <input data-mat-material-cantidad inputmode="decimal" required placeholder="0" autocomplete="off">
+    </label>
+    <button type="button" class="mat-material-quitar" data-mat-quitar-material aria-label="Eliminar material" title="Eliminar material"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+  </div>
+</template>
 
 <dialog id="mat-declarar-dialogo" class="mat-dialogo" aria-labelledby="mat-declarar-titulo">
   <form method="post" action="{{ url_for('material.guardar') }}">
@@ -326,7 +299,7 @@
 </dialog>
 {% endif %}
 
-<script src="{{ url_for('static', filename='js/material.js', v=17) }}" defer></script>
+<script src="{{ url_for('static', filename='js/material.js', v=18) }}" defer></script>
 {% endblock %}
 
 

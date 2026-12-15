@@ -530,3 +530,48 @@
   background: var(--ios-fill); color: var(--ios-secondary);
   border-style: dashed; cursor: default; pointer-events: none;
 }
+
+/* Bandeja: botones por fila (liquidar / rechazar). */
+.mat-col-acciones { width: auto; min-width: 150px; }
+.mat-accion-form { display: inline; }
+.mat-accion-icono {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; margin-left: 6px;
+  border: 0; border-radius: 8px; color: #fff; cursor: pointer; font-size: 12px; vertical-align: middle;
+}
+.mat-accion-icono.mat-accion-ok { background: #16a34a; }
+.mat-accion-icono.mat-accion-no { background: #b91c1c; }
+.mat-accion-icono:hover { filter: brightness(1.08); }
+
+/* Nuevo stock: una sola columna y filas de material. */
+.mat-stock-grid { grid-template-columns: 1fr; }
+.mat-materiales { display: flex; flex-direction: column; gap: 8px; }
+.mat-material-fila {
+  display: grid; grid-template-columns: minmax(0, 2fr) 96px 90px 82px minmax(90px, .8fr) 36px;
+  gap: 8px; align-items: end; padding: 10px;
+  border: 1px solid var(--ios-hairline); border-radius: 10px; background: var(--ios-card-bg, #fff);
+}
+.mat-material-fila label { gap: 4px; font-size: 11px; }
+.mat-material-fila input, .mat-material-fila select { min-height: 40px; }
+.mat-material-comp { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 600; color: var(--ios-secondary); }
+.mat-material-comp strong {
+  min-height: 40px; display: flex; align-items: center; box-sizing: border-box; padding: 0 10px;
+  border-radius: 9px; border: 1px solid var(--ios-hairline); background: var(--ios-fill);
+  color: var(--ios-label); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.mat-material-quitar {
+  width: 36px; height: 40px; display: grid; place-items: center; border-radius: 9px;
+  border: 1px solid var(--ios-hairline); background: var(--ios-fill); color: #b91c1c; cursor: pointer;
+}
+.mat-material-quitar:hover { background: color-mix(in srgb, #b91c1c 10%, transparent); }
+.mat-materiales-agregar {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px;
+  border-radius: 9px; border: 1px dashed color-mix(in srgb, var(--ios-blue, #2563eb) 55%, transparent);
+  background: var(--ios-card-bg, #fff); color: var(--ios-blue, #2563eb);
+  font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.mat-materiales-agregar:hover { background: color-mix(in srgb, var(--ios-blue, #2563eb) 8%, transparent); }
+@media (max-width: 760px) {
+  .mat-material-fila { grid-template-columns: 1fr 1fr; }
+  .mat-material-select { grid-column: 1 / -1; }
+  .mat-material-quitar { width: 100%; }
+}

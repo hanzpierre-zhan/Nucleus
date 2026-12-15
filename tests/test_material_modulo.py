@@ -97,6 +97,43 @@ def test_bandeja_pasa_a_liquidado_y_vuelve(app, auth_client):
         assert db.session.get(MaterialMovimiento, ident).estado == 'BANDEJA'
 
 
+def test_bandeja_rechazar_registro(app, auth_client):
+    from datetime import date
+
+    with app.app_context():
+        fila = MaterialMovimiento(tipo='LIQUIDACION', fecha=date(2026, 12, 10), proyecto='ENTEL',
+                                 tipo_mtto='CM', site='SITE-RECHAZO', tecnico_nombre='TECNICO PRUEBA',
+                                 tecnico_documento='99999999', material_codigo='MAT003',
+                                 material_descripcion='Pintura', unidad='PZA', cantidad=1,
+                                 estado='BANDEJA')
+        db.session.add(fila)
+        db.session.commit()
+        ident = fila.id
+    auth_client.get('/material/?tab=bandeja')
+    respuesta = auth_client.post('/material/rechazar', data={'csrf': _csrf(auth_client), 'ids': str(ident)})
+    assert respuesta.status_code == 302
+    with app.app_context():
+        assert db.session.get(MaterialMovimiento, ident).estado == 'RECHAZADO'
+
+
+def test_ingreso_stock_varios_materiales(app, auth_client):
+    import json
+
+    auth_client.get('/material/?tab=stock')
+    respuesta = auth_client.post('/material/guardar', data={
+        'csrf': _csrf(auth_client), 'accion': 'stock', 'fecha': '2026-12-10',
+        'guia': 'G-MULTI', 'oc': 'OC-MULTI', 'total_guia': '10',
+        'materiales': json.dumps([{'material': 'MAT001', 'cantidad': '2'},
+                                   {'material': 'MAT002', 'cantidad': '3'}]),
+    })
+    assert respuesta.status_code == 302
+    with app.app_context():
+        filas = MaterialMovimiento.query.filter_by(guia='G-MULTI', tipo='INGRESO').order_by(MaterialMovimiento.id).all()
+        assert [(f.material_codigo, f.cantidad, f.estado) for f in filas] == [
+            ('MAT001', 2, 'REGISTRADO'), ('MAT002', 3, 'REGISTRADO')]
+        assert all(f.tecnico_nombre == 'ALMACÉN' for f in filas)
+
+
 def test_declarar_material_lo_agrega_al_catalogo(app, auth_client):
     auth_client.get('/material/')
     respuesta = auth_client.post('/material/guardar', data={

@@ -123,25 +123,9 @@
     pintarSeleccion();
   }
 
-  // ── Ventana de Nuevo stock ──
+  // ── Ventana de Nuevo stock: datos del ingreso, foto de guía y varios materiales ──
   const movimiento = document.getElementById('mat-movimiento-dialogo');
   if (movimiento) {
-    const seleccion = movimiento.querySelector('.mat-material');
-    const codigo = movimiento.querySelector('[data-mat-codigo]');
-    const tipo = movimiento.querySelector('[data-mat-tipo-dato]');
-    const unidadDato = movimiento.querySelector('[data-mat-unidad-dato]');
-    const actualizarUnidad = () => {
-      const opcion = seleccion?.selectedOptions[0];
-      const unidad = opcion?.dataset.unidad || '';
-      if (codigo) codigo.textContent = opcion?.dataset.codigo || '—';
-      if (tipo) tipo.textContent = opcion?.dataset.tipo || '—';
-      if (unidadDato) unidadDato.textContent = unidad || '—';
-      listaTecnicos?.querySelectorAll('[data-mat-tecnico-cantidad]').forEach((entrada) => {
-        entrada.placeholder = unidad ? '0 ' + unidad : '0';
-      });
-    };
-
-    // Foto opcional con vista previa, como en los demás módulos.
     const foto = movimiento.querySelector('[data-mat-foto]');
     const fotoTexto = movimiento.querySelector('[data-mat-foto-texto]');
     const previa = movimiento.querySelector('[data-mat-previa]');
@@ -161,165 +145,105 @@
       }
     });
 
-    // Técnicos asignados: uno o más por guía, con saldo.
-    const guia = movimiento.querySelector('input[name="guia"]');
+    const listaMateriales = movimiento.querySelector('[data-mat-materiales-lista]');
+    const plantillaMaterial = document.getElementById('mat-material-plantilla');
+    const jsonMateriales = movimiento.querySelector('[data-mat-materiales-json]');
     const totalInput = movimiento.querySelector('[data-mat-total]');
     const saldoInput = movimiento.querySelector('[data-mat-saldo]');
-    const listaTecnicos = movimiento.querySelector('[data-mat-tecnicos-lista]');
-    const plantillaTecnico = document.getElementById('mat-tecnico-plantilla');
-    const agregarTecnico = movimiento.querySelector('[data-mat-agregar-tecnico]');
-    const jsonTecnicos = movimiento.querySelector('[data-mat-tecnicos-json]');
-    const sinAsignar = movimiento.querySelector('[data-mat-sin-asignar]');
-    const sinAsignarNota = movimiento.querySelector('[data-mat-sin-asignar-nota]');
-    const cabTecnicos = movimiento.querySelector('.mat-tecnicos-pie');
-    let guiaExistente = null;
-    let usadoGuia = 0;
-
-    const pintarSinAsignar = () => {
-      const activo = Boolean(sinAsignar?.checked);
-      if (listaTecnicos) listaTecnicos.hidden = activo;
-      if (cabTecnicos) cabTecnicos.hidden = activo;
-      if (sinAsignarNota) sinAsignarNota.hidden = !activo;
-      pintarSaldo();
-    };
-    sinAsignar?.addEventListener('change', pintarSinAsignar);
+    const agregarMaterial = movimiento.querySelector('[data-mat-agregar-material]');
 
     const numero = (valor) => {
       const n = parseFloat(String(valor ?? '').replace(',', '.'));
       return Number.isFinite(n) ? n : 0;
     };
-    const sumaAsignada = () => {
-      if (sinAsignar?.checked) return 0;
-      return [...(listaTecnicos?.querySelectorAll('[data-mat-tecnico-cantidad]') || [])]
-        .reduce((total, entrada) => total + numero(entrada.value), 0);
-    };
     const totalGuia = () => numero(totalInput?.value);
+    const sumaCantidades = () => [...(listaMateriales?.querySelectorAll('[data-mat-material-cantidad]') || [])]
+      .reduce((total, entrada) => total + numero(entrada.value), 0);
     const pintarSaldo = () => {
       if (!saldoInput) return;
       const total = totalGuia();
-      const saldo = Math.max(total - usadoGuia - sumaAsignada(), 0);
+      const saldo = Math.max(total - sumaCantidades(), 0);
       saldoInput.value = total ? String(Math.round(saldo * 1000) / 1000) : '';
     };
-
-    const crearFilaTecnico = () => {
-      if (!plantillaTecnico || !listaTecnicos) return null;
-      const fila = plantillaTecnico.content.firstElementChild.cloneNode(true);
-      const select = fila.querySelector('[data-mat-tecnico-select]');
-      const cantidad = fila.querySelector('[data-mat-tecnico-cantidad]');
-      const caja = fila.querySelector('[data-mat-tecnico-datos]');
-      const unidad = seleccion?.selectedOptions[0]?.dataset.unidad || '';
-      if (unidad) cantidad.placeholder = '0 ' + unidad;
-      const pintarDatos = () => {
-        const opcion = select.selectedOptions[0];
-        if (!opcion || !opcion.value) { caja.hidden = true; return; }
-        caja.hidden = false;
-        caja.querySelector('[data-mat-doc]').textContent = opcion.dataset.doc || '—';
-        caja.querySelector('[data-mat-sup]').textContent = opcion.dataset.sup || '—';
-        caja.querySelector('[data-mat-proy]').textContent = opcion.dataset.proy || '—';
-      };
-      select.addEventListener('change', pintarDatos);
-      cantidad.addEventListener('input', pintarSaldo);
-      fila.querySelector('[data-mat-quitar-tecnico]')?.addEventListener('click', () => {
-        if (listaTecnicos.children.length <= 1) return;
+    const actualizarFilaMaterial = (fila) => {
+      const select = fila.querySelector('[data-mat-material-select]');
+      const opcion = select?.selectedOptions[0];
+      const codigo = fila.querySelector('[data-mat-codigo]');
+      const tipo = fila.querySelector('[data-mat-tipo-dato]');
+      const unidad = fila.querySelector('[data-mat-unidad-dato]');
+      const cantidad = fila.querySelector('[data-mat-material-cantidad]');
+      const unidadTexto = opcion?.dataset.unidad || '';
+      if (codigo) codigo.textContent = opcion?.dataset.codigo || '—';
+      if (tipo) tipo.textContent = opcion?.dataset.tipo || '—';
+      if (unidad) unidad.textContent = unidadTexto || '—';
+      if (cantidad) cantidad.placeholder = unidadTexto ? '0 ' + unidadTexto : '0';
+    };
+    const crearFilaMaterial = () => {
+      if (!plantillaMaterial || !listaMateriales) return null;
+      const fila = plantillaMaterial.content.firstElementChild.cloneNode(true);
+      const select = fila.querySelector('[data-mat-material-select]');
+      const cantidad = fila.querySelector('[data-mat-material-cantidad]');
+      select?.addEventListener('change', () => actualizarFilaMaterial(fila));
+      cantidad?.addEventListener('input', pintarSaldo);
+      fila.querySelector('[data-mat-quitar-material]')?.addEventListener('click', () => {
+        if (listaMateriales.children.length <= 1) {
+          if (select) select.value = '';
+          if (cantidad) cantidad.value = '';
+          actualizarFilaMaterial(fila);
+          pintarSaldo();
+          return;
+        }
         fila.remove();
         pintarSaldo();
       });
-      listaTecnicos.appendChild(fila);
-      pintarDatos();
+      listaMateriales.appendChild(fila);
+      actualizarFilaMaterial(fila);
+      pintarSaldo();
       return fila;
     };
-
-    agregarTecnico?.addEventListener('click', () => {
-      const fila = crearFilaTecnico();
-      fila?.querySelector('[data-mat-tecnico-select]')?.focus();
+    agregarMaterial?.addEventListener('click', () => {
+      const fila = crearFilaMaterial();
+      fila?.querySelector('[data-mat-material-select]')?.focus();
     });
-    crearFilaTecnico();
-
-    let temporizadorGuia = null;
-    const cargarSaldo = async () => {
-      const textoGuia = (guia?.value || '').trim();
-      const codigoMaterial = seleccion?.value || '';
-      if (!textoGuia || !codigoMaterial) {
-        guiaExistente = null;
-        usadoGuia = 0;
-        pintarSaldo();
-        return;
-      }
-      try {
-        const url = new URL('/api/material/stock-saldo', window.location.origin);
-        url.searchParams.set('guia', textoGuia);
-        url.searchParams.set('material', codigoMaterial);
-        const respuesta = await fetch(url, { headers: { Accept: 'application/json' } });
-        if (!respuesta.ok) return;
-        const datos = await respuesta.json();
-        const info = datos.saldo || {};
-        if (info.existe) {
-          guiaExistente = { total: Number(info.total) || 0, usado: Number(info.usado) || 0,
-                            saldo: Number(info.saldo) || 0 };
-          usadoGuia = Number(info.usado) || 0;
-          if (totalInput) totalInput.value = info.total;
-        } else {
-          guiaExistente = null;
-          usadoGuia = 0;
-        }
-        pintarSaldo();
-      } catch (_) { /* sin conexión: el servidor valida al guardar */ }
-    };
-    guia?.addEventListener('input', () => {
-      clearTimeout(temporizadorGuia);
-      temporizadorGuia = setTimeout(cargarSaldo, 250);
-    });
-    guia?.addEventListener('change', cargarSaldo);
-    seleccion?.addEventListener('change', () => { actualizarUnidad(); cargarSaldo(); });
+    crearFilaMaterial();
     totalInput?.addEventListener('input', pintarSaldo);
     totalInput?.addEventListener('change', pintarSaldo);
 
     movimiento.querySelector('form')?.addEventListener('submit', (evento) => {
-      const total = totalGuia();
-      let asignaciones;
-      const disponible = Math.max(total - usadoGuia, 0);
-      if (sinAsignar?.checked) {
-        const cantidad = disponible;
-        if (!total || cantidad <= 0) {
+      const filas = [...(listaMateriales?.querySelectorAll('[data-mat-material-fila]') || [])];
+      const items = [];
+      for (const fila of filas) {
+        const select = fila.querySelector('[data-mat-material-select]');
+        const cantidad = fila.querySelector('[data-mat-material-cantidad]');
+        const material = select?.value || '';
+        if (!material) {
           evento.preventDefault();
-          (window.nucleusAlert || alert)(!total
-            ? 'Selecciona el material e indica el total de la guía u OC.'
-            : 'La guía ya no tiene saldo disponible para ingresar.');
+          (window.nucleusAlert || alert)('Selecciona el material en cada fila o elimínala.');
+          select?.focus();
           return;
         }
-        asignaciones = [{ documento: '', nombre: 'ALMACÉN', cantidad: String(cantidad) }];
-      } else {
-        const filas = [...(listaTecnicos?.querySelectorAll('[data-mat-tecnico-fila]') || [])];
-        asignaciones = filas.map((fila) => {
-          const select = fila.querySelector('[data-mat-tecnico-select]');
-          const opcion = select?.selectedOptions[0];
-          return {
-            documento: select?.value || '',
-            nombre: opcion?.dataset.nombre || '',
-            cantidad: fila.querySelector('[data-mat-tecnico-cantidad]')?.value || '',
-          };
-        }).filter((asignacion) => asignacion.documento || asignacion.nombre);
-        if (!asignaciones.length) {
+        const valor = numero(cantidad?.value);
+        if (!(valor > 0)) {
           evento.preventDefault();
-          (window.nucleusAlert || alert)('Agrega al menos un técnico con su cantidad o marca "Ingresar sin asignar".');
+          (window.nucleusAlert || alert)('Escribe una cantidad válida para ' + (select.selectedOptions[0]?.textContent || 'el material') + '.');
+          cantidad?.focus();
           return;
         }
-        if (total > 0 && sumaAsignada() > disponible + 1e-6) {
-          evento.preventDefault();
-          (window.nucleusAlert || alert)('La cantidad asignada supera el saldo de la guía (' + disponible + ').');
-          return;
-        }
-        if (total > 0 && total + 1e-6 < usadoGuia) {
-          evento.preventDefault();
-          (window.nucleusAlert || alert)('El total de la guía no puede ser menor que lo ya asignado (' + usadoGuia + ').');
-          return;
-        }
+        items.push({ material, cantidad: String(cantidad.value).trim() });
       }
-      if (jsonTecnicos) jsonTecnicos.value = JSON.stringify(asignaciones);
+      if (!items.length) {
+        evento.preventDefault();
+        (window.nucleusAlert || alert)('Agrega al menos un material.');
+        return;
+      }
+      const total = totalGuia();
+      if (total > 0 && sumaCantidades() > total + 1e-6) {
+        evento.preventDefault();
+        (window.nucleusAlert || alert)('La cantidad ingresada supera el total de la guía (' + total + ').');
+        return;
+      }
+      if (jsonMateriales) jsonMateriales.value = JSON.stringify(items);
     });
-
-    actualizarUnidad();
-    pintarSinAsignar();
   }
 
   // ── Materiales declarados (tuerca) ──

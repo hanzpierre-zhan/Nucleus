@@ -293,6 +293,26 @@ def validar(ids, usuario=''):
     return len(filas)
 
 
+def rechazar(ids, usuario=''):
+    """Rechaza registros de la Bandeja; salen del flujo de liquidación."""
+    ids = [int(i) for i in ids if str(i).isdigit()]
+    if not ids:
+        raise ValueError('Selecciona al menos un registro de la bandeja.')
+    filas = MaterialMovimiento.query.filter(
+        MaterialMovimiento.id.in_(ids),
+        MaterialMovimiento.tipo == 'LIQUIDACION',
+        MaterialMovimiento.estado == 'BANDEJA',
+    ).all()
+    if not filas:
+        raise ValueError('Los registros seleccionados ya no están en la bandeja.')
+    for fila in filas:
+        fila.estado = 'RECHAZADO'
+        fila.validado_por = str(usuario or '')[:100]
+        fila.validado_en = ahora_peru().replace(tzinfo=None)
+    db.session.commit()
+    return len(filas)
+
+
 def devolver(ids, usuario=''):
     """Devuelve registros de Liquidado a la Bandeja para corregir."""
     ids = [int(i) for i in ids if str(i).isdigit()]
