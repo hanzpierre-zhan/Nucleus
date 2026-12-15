@@ -41,10 +41,14 @@
       <tbody></tbody>
     </table>
   </div>
-  <nav id="lqc-paginacion" class="lqc-paginacion" aria-label="Páginas de Liquidaciones" hidden>
-    <button type="button" id="lqc-anterior" class="lqc-select">Anterior</button>
-    <span id="lqc-pagina" role="status"></span>
-    <button type="button" id="lqc-siguiente" class="lqc-select">Siguiente</button>
+  <nav id="lqc-paginacion" class="nc-pager" aria-label="Páginas de Liquidaciones" hidden>
+    <span id="lqc-pagina" class="nc-pager-cuenta" role="status"></span>
+    <select id="lqc-por-pagina" aria-label="Filas por página">
+      <option value="50">50</option>
+      <option value="100">100</option>
+      <option value="200">200</option>
+    </select>
+    <div id="lqc-paginas" class="nc-pager-botones"></div>
   </nav>
   <dialog id="cc-solicitud-dialogo" aria-labelledby="cc-solicitud-titulo">
     <header>
@@ -58,8 +62,9 @@
   <div id="lqc-filtro" class="cc-filtro" role="dialog" aria-label="Filtrar columna" hidden></div>
   <p id="lqc-estado" class="lqc-estado" role="status">Cargando…</p>
 </section>
-<script src="/static/js/liquidaciones_control.js?v=30" defer></script>
+<script src="/static/js/liquidaciones_control.js?v=31" defer></script>
 {% endblock %}
+
 
 
 

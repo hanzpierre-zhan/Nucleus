@@ -49,11 +49,13 @@
     <div class="ab-excel-tabla" tabindex="0" role="region" aria-label="Generadores portátiles del proyecto">
       <table class="ab-tabla"><thead></thead><tbody></tbody></table>
     </div>
-    <div class="ab-excel-herramientas" data-excel-paginas hidden>
-      <button type="button" class="ab-excel-accion" data-excel-anterior>Anterior</button>
-      <span data-excel-rango></span>
-      <button type="button" class="ab-excel-accion" data-excel-siguiente>Siguiente</button>
-    </div>
+    <nav class="nc-pager" aria-label="Páginas de generadores" data-excel-paginas hidden>
+      <span class="nc-pager-cuenta" data-excel-rango></span>
+      <div class="nc-pager-botones">
+        <button type="button" data-excel-anterior title="Anterior" aria-label="Anterior">‹</button>
+        <button type="button" data-excel-siguiente title="Siguiente" aria-label="Siguiente">›</button>
+      </div>
+    </nav>
   </section>
   <details class="ab-catalogo-manual"{% if editar or request.args.get('nuevo') == '1' %} open{% endif %}>
     <summary>Catálogo manual de generadores</summary>

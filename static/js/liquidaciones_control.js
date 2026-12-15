@@ -80,7 +80,7 @@
   const busquedas = new Map();
   const filtros = new Map();
   const filtro = $('lqc-filtro');
-  const filasPorPagina = 50;
+  let filasPorPagina = 50;
   const columnasDocumentos = new Set(['cotizacion', 'correo_ppto', 'correo_reporte']);
   const indiceBusqueda = new WeakMap();
   const formatoMoneda = new Intl.NumberFormat('es-PE', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -546,6 +546,36 @@
     pintarFilas();
   }
 
+  // Paginación común de Nucleus: rango, tamaño de página y « ‹ páginas › ».
+  function pintarPaginas(total, paginas, inicio, fin) {
+    $('lqc-paginacion').hidden = total === 0;
+    $('lqc-pagina').textContent = (total ? inicio + 1 : 0) + '–' + fin + ' de ' + total;
+    const boton = (texto, titulo, destino, {activo = false, deshabilitado = false} = {}) => {
+      const b = el('button', activo ? 'activo' : '', texto);
+      b.type = 'button';
+      b.title = titulo;
+      b.setAttribute('aria-label', titulo);
+      b.disabled = deshabilitado;
+      if (activo) b.setAttribute('aria-current', 'page');
+      if (!activo && !deshabilitado) {
+        b.addEventListener('click', () => {
+          pagina = destino;
+          pintarFilas();
+          $('lqc-tabla').parentElement.scrollTop = 0;
+        });
+      }
+      return b;
+    };
+    const ventana = [];
+    for (let n = Math.max(0, pagina - 2); n <= Math.min(paginas - 1, pagina + 2); n++) ventana.push(n);
+    $('lqc-paginas').replaceChildren(
+      boton('«', 'Primera página', 0, {deshabilitado: pagina === 0}),
+      boton('‹', 'Anterior', pagina - 1, {deshabilitado: pagina === 0}),
+      ...ventana.map(n => boton(String(n + 1), 'Página ' + (n + 1), n, {activo: n === pagina})),
+      boton('›', 'Siguiente', pagina + 1, {deshabilitado: pagina >= paginas - 1}),
+      boton('»', 'Última página', paginas - 1, {deshabilitado: pagina >= paginas - 1}));
+  }
+
   function pintarFilas() {
     const filas = visibles();
     const paginas = Math.max(1, Math.ceil(filas.length / filasPorPagina));
@@ -615,10 +645,7 @@
     filasPagina = filas.slice(inicio, fin);
     idsPaginaActual = filasPagina.map(c => c.id);
     sincronizarTodos();
-    $('lqc-paginacion').hidden = paginas <= 1;
-    $('lqc-pagina').textContent = (filas.length ? inicio + 1 : 0) + '–' + fin + ' de ' + filas.length;
-    $('lqc-anterior').disabled = pagina === 0;
-    $('lqc-siguiente').disabled = pagina >= paginas - 1;
+    pintarPaginas(filas.length, paginas, inicio, fin);
     const suma = filas.reduce((s, c) => s + (Number(c.total_fee) || 0), 0);
     const cuenta = $('lqc-cuenta');
     if (cuenta) cuenta.textContent = filas.length + ' caso(s) · S/ ' + formatoMoneda.format(suma);
@@ -782,13 +809,11 @@
   $('lqc-buscar').addEventListener('input', programarBusqueda);
   $('lqc-cliente').addEventListener('change', cambiarFiltro);
   $('lqc-produccion').addEventListener('change', cambiarFiltro);
-  for (const [id, paso] of [['lqc-anterior', -1], ['lqc-siguiente', 1]]) {
-    $(id).addEventListener('click', () => {
-      pagina += paso;
-      pintarFilas();
-      $('lqc-tabla').parentElement.scrollTop = 0;
-    });
-  }
+  $('lqc-por-pagina').addEventListener('change', () => {
+    filasPorPagina = Number($('lqc-por-pagina').value) || 50;
+    pagina = 0;
+    pintarFilas();
+  });
   $('lqc-excel').addEventListener('click', exportar);
   $('lqc-zip').addEventListener('click', evento => descargarZip(evento.currentTarget,
     '/liquidaciones/api/registros/expedientes?documentos=liquidacion', [...seleccion]));
