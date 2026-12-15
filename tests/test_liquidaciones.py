@@ -239,11 +239,11 @@ def test_navegador_carga_ligera_sustento_y_recuperacion(app, auth_client, liquid
                 fila.get_by_role('button', name='Parcial', exact=True).click()
                 detalle = pagina.locator('#lqc-detalle-contenido')
                 playwright.expect(detalle).to_contain_text('No se pudo cargar el reporte fotográfico.')
-                pagina.locator('#lqc-detalle').get_by_role('button', name='Cerrar').click()
+                pagina.locator('#cc-solicitud-dialogo').get_by_role('button', name='Cerrar').click()
                 pagina.unroute(patron)
                 fila.get_by_role('button', name='Parcial', exact=True).click()
                 playwright.expect(detalle).to_contain_text('Trabajo iniciado')
-                pagina.locator('#lqc-detalle').get_by_role('button', name='Cerrar').click()
+                pagina.locator('#cc-solicitud-dialogo').get_by_role('button', name='Cerrar').click()
 
                 desplegable = fila.get_by_role('combobox', name='Estado de liquidación', exact=False)
                 with pagina.expect_response(lambda respuesta: '?control=1' in respuesta.url and respuesta.ok):

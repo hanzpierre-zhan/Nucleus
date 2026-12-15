@@ -246,3 +246,10 @@ body.dark-mode .lqc-tabla thead tr.lqc-grupos th.lqc-seleccion { background: #1e
 .lqc-columnas-panel .lqc-columnas-grupo::before {
   content: ''; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--lqc-g-color);
 }
+
+/* Detalle: botones redondos de colores y t?tulos de fase, como en Cotizaciones. */
+#cc-solicitud-dialogo .cc-dialogo-icono.lqc-azul { background: #1d4ed8 !important; }
+#cc-solicitud-dialogo .cc-dialogo-icono.lqc-verde { background: #217346 !important; }
+#cc-solicitud-dialogo .cc-dialogo-icono.lqc-morado { background: #6d28d9 !important; }
+#cc-solicitud-dialogo .cc-dialogo-icono.lqc-neutro { background: #475569 !important; }
+.lqc-fase-titulo { margin: 4px 0 6px; font-size: 13px; font-weight: 600; text-transform: capitalize; color: var(--ios-label); }
