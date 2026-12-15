@@ -360,13 +360,20 @@
       return;
     }
     if (tipo === 'oc') {
-      const izquierda = tablaDetalle('Órdenes de compra', 'fa-file-invoice-dollar', [['N.º de OC'], ['Importe', true]],
-        caso.detalle_oc.map(oc => [oc.numero || '-', oc.monto ? dinero(oc.monto) : 'Sin importe']),
-        'Sin OC registradas.', caso.detalle_oc.length ? ['Total', caso.total_oc ? dinero(caso.total_oc) : 'Sin importe registrado'] : null);
-      const derecha = tablaDetalle('Archivos de OC', 'fa-paperclip', [['Documento'], ['Abrir', true]],
-        caso.archivos_oc.map((url, i) => ['OC ' + (i + 1), iconoEnlace('Ver archivo de OC ' + (i + 1), url, 'fa-file-pdf')]),
-        'Sin archivos adjuntos.');
-      ventanaDetalle(cabezaCaso, izquierda, derecha, botones);
+      // Cada OC sale con su archivo en la misma fila cuando hay uno por OC; si no, los archivos van en una tabla aparte.
+      const archivos = caso.archivos_oc;
+      const emparejados = archivos.length === caso.detalle_oc.length;
+      const contenido = el('div', 'lqc-apilado');
+      contenido.append(tablaDetalle('?rdenes de compra', 'fa-file-invoice-dollar', [['N.? de OC'], ['Importe', true], ['Abrir', true]],
+        caso.detalle_oc.map((oc, n) => [oc.numero || '-', oc.monto ? dinero(oc.monto) : 'Sin importe',
+          emparejados ? iconoEnlace('Ver archivo de OC ' + (n + 1), archivos[n], 'fa-file-pdf') : '-']),
+        'Sin OC registradas.',
+        caso.detalle_oc.length ? ['Total', caso.total_oc ? dinero(caso.total_oc) : 'Sin importe registrado', ''] : null));
+      if (archivos.length && !emparejados) {
+        contenido.append(tablaDetalle('Archivos de OC', 'fa-paperclip', [['Documento'], ['Abrir', true]],
+          archivos.map((url, n) => ['Archivo ' + (n + 1), iconoEnlace('Ver archivo ' + (n + 1), url, 'fa-file-pdf')]), ''));
+      }
+      ventanaDetalle(cabezaCaso, contenido, null, botones);
       return;
     }
     if (tipo === 'caja') {

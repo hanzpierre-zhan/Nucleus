@@ -265,3 +265,5 @@ body.dark-mode .lqc-tabla thead tr.lqc-grupos th.lqc-seleccion { background: #1e
 .lqc-icono:hover { filter: brightness(1.1); }
 .lqc-icono:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .lqc-fase-titulo { margin: 4px 0 6px; font-size: 13px; font-weight: 600; text-transform: capitalize; color: var(--ios-label); }
+
+.lqc-apilado { display: grid; gap: 14px; min-width: 0; }
