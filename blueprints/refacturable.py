@@ -361,6 +361,14 @@ def _ordenes_control(datos):
     return list(dict.fromkeys(n.strip() for n in ordenes if n.strip()))
 
 
+def _facturas_control(datos):
+    registros = datos.get('_PROVEEDOR_REGISTROS')
+    facturas = [str(r.get('factura') or '').strip() for r in registros if isinstance(r, dict)] if isinstance(registros, list) else []
+    if not any(facturas):
+        facturas = re.split(r'[,;\n]+', str(datos.get('NUMERO FACTURA PROVEEDOR') or ''))
+    return list(dict.fromkeys(n.strip() for n in facturas if n.strip()))
+
+
 def _fee_control(datos, subtotal, total):
     try:
         items = json.loads(datos.get('ITEMS_JSON') or '[]')
@@ -406,6 +414,7 @@ def _control_registros(origen_ids=None):
         sub_total = _monto(r.get('sub_total'))
         total = _monto(r.get('monto_hw'))
         ordenes = _ordenes_control(datos)
+        numeros_factura = _facturas_control(datos)
         montos_oc = {**(r.get('montos_oc') or {}), **(datos.get('_PROVEEDOR_MONTOS_OC') or {})}
         detalle_oc = [{'numero': n, 'monto': _importe(_monto(montos_oc.get(n)))} for n in ordenes]
         importes_oc = [_monto(oc['monto']) for oc in detalle_oc]
@@ -426,6 +435,8 @@ def _control_registros(origen_ids=None):
             'id': r['id'],
             'expense': r.get('numero_expense') or '',
             'anexo': r.get('codigo_ajb_ejb') or '',
+            'numero_factura': ', '.join(numeros_factura),
+            'subtotal_factura': r.get('monto_factura_proveedor') or '',
             'po': ', '.join(ordenes),
             'detalle_oc': detalle_oc,
             'archivos_oc': r['ocs_proveedor'],

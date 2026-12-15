@@ -42,7 +42,9 @@
     {k: 'creado_por', t: 'Cotizador', grupo: 'cotizaciones'},
     {k: 'fecha_creacion', t: 'Fecha de creación', grupo: 'cotizaciones'},
     // Proveedor
+    {k: 'numero_factura', t: 'N.º de factura', grupo: 'proveedor'},
     {k: 'po', t: 'N.º OC', detalle: 'oc', grupo: 'proveedor'},
+    {k: 'subtotal_factura', t: 'Subtotal factura', money: true, grupo: 'proveedor'},
     {k: 'total_oc', t: 'Total de OC', money: true, detalle: 'oc', grupo: 'proveedor'},
     // Caja Chica
     {k: 'caja_chica', t: 'Solicitudes Caja Chica', detalle: 'caja', grupo: 'cajachica'},
