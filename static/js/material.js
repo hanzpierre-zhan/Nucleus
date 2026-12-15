@@ -18,6 +18,55 @@
   document.querySelectorAll('[data-mat-nuevo]').forEach((boton) =>
     boton.addEventListener('click', () => abrirDialogo(document.getElementById('mat-movimiento-dialogo'))));
 
+  // ── Ventana de validar: detalle del material y su foto ──
+  const validarDialogo = document.getElementById('mat-validar-dialogo');
+  const validarForm = document.getElementById('mat-validar-form');
+  document.querySelectorAll('[data-mat-validar]').forEach((boton) => {
+    boton.addEventListener('click', () => {
+      if (!validarDialogo || !validarForm) return;
+      const datos = boton.dataset;
+      const lista = validarDialogo.querySelector('[data-mat-validar-datos]');
+      const filas = [
+        ['Fecha', datos.fecha],
+        ['CM / PM', datos.tipo],
+        ['Site', datos.site],
+        ['Técnico', [datos.tecnico, datos.documento].filter(Boolean).join(' · ')],
+        ['Código', datos.codigo],
+        ['Material', datos.material],
+        ['Cantidad', [datos.cantidad, datos.unidad].filter(Boolean).join(' ')],
+      ];
+      lista.replaceChildren(...filas.map(([etiqueta, valor]) => {
+        const caja = document.createElement('div');
+        caja.className = 'mat-validar-dato';
+        const dt = document.createElement('dt');
+        dt.textContent = etiqueta;
+        const dd = document.createElement('dd');
+        dd.textContent = valor || '—';
+        caja.append(dt, dd);
+        return caja;
+      }));
+      const cajaFoto = validarDialogo.querySelector('[data-mat-validar-foto]');
+      cajaFoto.replaceChildren();
+      if (datos.foto) {
+        const enlace = document.createElement('a');
+        enlace.href = datos.foto;
+        enlace.target = '_blank';
+        enlace.rel = 'noopener';
+        const img = document.createElement('img');
+        img.src = datos.foto;
+        img.alt = 'Foto de la liquidación';
+        enlace.append(img);
+        cajaFoto.append(enlace);
+      } else {
+        const aviso = document.createElement('p');
+        aviso.textContent = 'Sin foto adjunta.';
+        cajaFoto.append(aviso);
+      }
+      validarForm.elements.ids.value = datos.id || '';
+      validarDialogo.showModal();
+    });
+  });
+
   // ── Tabla: filtros por columna y ordenamiento ──
   let refrescarSeleccion = () => {};
   const tabla = document.querySelector('[data-mat-tabla]');
