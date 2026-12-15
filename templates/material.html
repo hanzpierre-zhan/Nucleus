@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Material · Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=29) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=30) }}">
 <section class="mat-page" aria-label="Material" data-pestana="{{ pestana }}">
   {% if aviso %}<p class="mat-aviso ok" role="status">{{ aviso }}</p>{% endif %}
   {% if error %}<p class="mat-aviso error" role="alert">{{ error }}</p>{% endif %}
@@ -169,18 +169,16 @@
     <div class="mat-stock-grid">
       <section class="mat-stock-bloque">
         <h3><i class="fa-solid fa-truck-ramp-box" aria-hidden="true"></i> Datos del ingreso</h3>
-        <label>Fecha
-          <input type="date" name="fecha" value="{{ hoy }}" required>
-        </label>
-        <div class="mat-stock-fila">
+        <div class="mat-stock-fila mat-stock-fila-cinco">
+          <label>Fecha
+            <input type="date" name="fecha" value="{{ hoy }}" required>
+          </label>
           <label>Guía
             <input name="guia" maxlength="40" placeholder="Número de guía" autocomplete="off" required>
           </label>
           <label>OC
             <input name="oc" maxlength="40" placeholder="Orden de compra" autocomplete="off" required>
           </label>
-        </div>
-        <div class="mat-stock-fila">
           <label>Total de la guía / OC
             <input name="total_guia" inputmode="decimal" placeholder="0" data-mat-total autocomplete="off">
           </label>
