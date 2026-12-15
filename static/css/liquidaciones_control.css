@@ -247,9 +247,20 @@ body.dark-mode .lqc-tabla thead tr.lqc-grupos th.lqc-seleccion { background: #1e
   content: ''; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--lqc-g-color);
 }
 
-/* Detalle: botones redondos de colores y t?tulos de fase, como en Cotizaciones. */
-#cc-solicitud-dialogo .cc-dialogo-icono.lqc-azul { background: #1d4ed8 !important; }
-#cc-solicitud-dialogo .cc-dialogo-icono.lqc-verde { background: #217346 !important; }
-#cc-solicitud-dialogo .cc-dialogo-icono.lqc-morado { background: #6d28d9 !important; }
-#cc-solicitud-dialogo .cc-dialogo-icono.lqc-neutro { background: #475569 !important; }
+/* Detalle: registros en tablas, descargas con iconos redondos y botones de colores. */
+.lqc-azul { background: #1d4ed8 !important; }
+.lqc-verde { background: #217346 !important; }
+.lqc-morado { background: #6d28d9 !important; }
+.lqc-neutro { background: #475569 !important; }
+#cc-solicitud-dialogo .lqc-tabla-ficha { overflow-x: auto; }
+#cc-solicitud-dialogo .lqc-registros { width: 100%; border-collapse: collapse; font-size: 13px; }
+#cc-solicitud-dialogo .lqc-registros th,
+#cc-solicitud-dialogo .lqc-registros td { padding: 8px 10px; border-bottom: 1px solid var(--ios-hairline); text-align: left; vertical-align: middle; white-space: nowrap; }
+#cc-solicitud-dialogo .lqc-registros th { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--ios-secondary); }
+#cc-solicitud-dialogo .lqc-registros .num { text-align: right; font-variant-numeric: tabular-nums; }
+#cc-solicitud-dialogo .lqc-registros tbody tr:last-child td { border-bottom: 0; }
+#cc-solicitud-dialogo .lqc-registros tfoot td { font-weight: 700; border-top: 1px solid var(--ios-hairline); border-bottom: 0; }
+.lqc-icono { display: inline-grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; color: #fff !important; font-size: 13px; text-decoration: none; cursor: pointer; }
+.lqc-icono:hover { filter: brightness(1.1); }
+.lqc-icono:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .lqc-fase-titulo { margin: 4px 0 6px; font-size: 13px; font-weight: 600; text-transform: capitalize; color: var(--ios-label); }

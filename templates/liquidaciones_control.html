@@ -1,8 +1,8 @@
-{% extends 'base.html' %}
+﻿{% extends 'base.html' %}
 {% block title %}Liquidaciones · Vista Control{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/caja-chica.css') }}">
-<link rel="stylesheet" href="/static/css/liquidaciones_control.css?v=18">
+<link rel="stylesheet" href="/static/css/liquidaciones_control.css?v=19">
 <section class="lqc cc-gestion" aria-label="Control de refacturables">
   <header class="lqc-barra">
     <input type="search" id="lqc-buscar" class="lqc-buscar" placeholder="Buscar en todas las columnas…" aria-label="Buscar">
@@ -58,8 +58,9 @@
   <div id="lqc-filtro" class="cc-filtro" role="dialog" aria-label="Filtrar columna" hidden></div>
   <p id="lqc-estado" class="lqc-estado" role="status">Cargando…</p>
 </section>
-<script src="/static/js/liquidaciones_control.js?v=25" defer></script>
+<script src="/static/js/liquidaciones_control.js?v=26" defer></script>
 {% endblock %}
+
 
 
 

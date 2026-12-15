@@ -274,7 +274,7 @@
     return el('span', 'lqc-proy ' + (colores[clave] || ''), texto || '—');
   }
 
-  // Detalle: misma ventana que Cotizaciones y Caja Chica (fichas, botones redondos y Cerrar).
+  // Detalle: misma ventana que Cotizaciones y Caja Chica, con registros en tablas y descargas con iconos.
   let turnoDetalle = 0;
   function botonDetalle([titulo, clase, icono, accion]) {
     const boton = el('button', 'cc-dialogo-icono lqc-redondo ' + clase);
@@ -286,7 +286,24 @@
     return boton;
   }
   const abrirEnPestana = url => () => window.open(url, '_blank', 'noopener');
-  function fichaDetalle(icono, titulo, filas, vacio) {
+  function iconoEnlace(titulo, url, icono, clase) {
+    const enlaceIcono = el('a', 'lqc-icono ' + (clase || 'lqc-azul'));
+    enlaceIcono.href = url;
+    enlaceIcono.target = '_blank';
+    enlaceIcono.rel = 'noopener';
+    enlaceIcono.title = titulo;
+    enlaceIcono.setAttribute('aria-label', titulo);
+    enlaceIcono.append(el('i', 'fa-solid ' + icono));
+    return enlaceIcono;
+  }
+  function celdaDetalle(valor, num) {
+    const td = el('td', num ? 'num' : null);
+    if (valor instanceof Node) td.append(valor);
+    else td.textContent = valor ?? '-';
+    return td;
+  }
+  // cabeceras: [texto, esNumero]. Cada fila es un registro con sus valores en el mismo orden.
+  function tablaDetalle(titulo, icono, cabeceras, filas, vacio, pie) {
     const caja = el('section', 'cc-ficha');
     const cabeza = el('h4', 'cc-ficha-titulo');
     cabeza.append(el('i', 'fa-solid ' + icono), el('span', null, titulo));
@@ -295,16 +312,26 @@
       caja.append(el('p', 'cc-nota', vacio));
       return caja;
     }
-    const lista = el('dl', 'cc-ficha-datos');
-    for (const [etiqueta, valor] of filas) {
-      const fila = el('div', 'cc-ficha-fila');
-      const dd = el('dd');
-      if (valor instanceof Node) dd.append(valor);
-      else dd.textContent = valor ?? '-';
-      fila.append(el('dt', null, etiqueta), dd);
-      lista.append(fila);
+    const tabla = el('table', 'lqc-registros');
+    const cabecera = el('tr');
+    cabeceras.forEach(([texto, num]) => cabecera.append(el('th', num ? 'num' : null, texto)));
+    tabla.append(el('thead'), el('tbody'));
+    tabla.querySelector('thead').append(cabecera);
+    for (const valores of filas) {
+      const fila = el('tr');
+      valores.forEach((valor, i) => fila.append(celdaDetalle(valor, cabeceras[i]?.[1])));
+      tabla.querySelector('tbody').append(fila);
     }
-    caja.append(lista);
+    if (pie) {
+      const tfoot = el('tfoot');
+      const fila = el('tr');
+      pie.forEach((valor, i) => fila.append(celdaDetalle(valor, cabeceras[i]?.[1])));
+      tfoot.append(fila);
+      tabla.append(tfoot);
+    }
+    const envoltura = el('div', 'lqc-tabla-ficha');
+    envoltura.append(tabla);
+    caja.append(envoltura);
     return caja;
   }
   function ventanaDetalle(titulo, izquierda, derecha, botones) {
@@ -313,8 +340,9 @@
     const acciones = $('lqc-dialogo-acciones');
     acciones.querySelectorAll('.lqc-redondo').forEach(boton => boton.remove());
     acciones.prepend(...botones.map(botonDetalle));
-    const columnas = el('div', 'cc-validacion-columnas');
-    columnas.append(izquierda, derecha);
+    const columnas = el('div', 'cc-validacion-columnas' + (derecha ? '' : ' cc-una-columna'));
+    columnas.append(izquierda);
+    if (derecha) columnas.append(derecha);
     $('lqc-detalle-contenido').replaceChildren(columnas);
     if (!dialogo.open) dialogo.showModal();
   }
@@ -322,44 +350,36 @@
   async function detalle(caso, tipo, titulo, clave) {
     const turno = ++turnoDetalle;
     const ruta = '/liquidaciones/api/registros/' + caso.id;
+    const cabezaCaso = titulo + ' · ' + caso.repositorio;
     const botones = [];
-    let izquierda;
-    let cuerpoFoto = null;
 
     if (tipo === 'wo') {
-      izquierda = fichaDetalle('fa-ticket', 'Tickets asociados',
+      const izquierda = tablaDetalle('Tickets asociados', 'fa-ticket', [['N.º de WO'], ['FM oficina']],
         caso.detalle_wo.map(wo => [wo.numero, wo.fm_office ? 'FM ' + wo.fm_office : '-']), 'Sin tickets asociados.');
-      const derecha = fichaDetalle('fa-circle-info', 'Datos del caso', [
-        ['Repositorio', caso.repositorio], ['Cotización', caso.presupuesto], ['Estado de cotización', caso.status],
-      ], '');
-      ventanaDetalle(titulo + ' · ' + caso.repositorio, izquierda, derecha, []);
+      ventanaDetalle(cabezaCaso, izquierda, null, botones);
       return;
     }
     if (tipo === 'oc') {
-      const filas = caso.detalle_oc.map(oc => [oc.numero || '-', oc.monto ? dinero(oc.monto) : 'Sin importe']);
-      if (filas.length) filas.push(['Total', caso.total_oc ? dinero(caso.total_oc) : 'Sin importe registrado']);
-      izquierda = fichaDetalle('fa-file-invoice-dollar', clave === 'total_oc' ? 'Importes de la OC' : 'Órdenes de compra',
-        filas, 'Sin OC registradas.');
-      const derecha = fichaDetalle('fa-paperclip', 'Archivos de OC',
-        caso.archivos_oc.map((url, i) => ['OC ' + (i + 1), enlace('Ver archivo', url)]), 'Sin archivos adjuntos.');
-      ventanaDetalle(titulo + ' · ' + caso.repositorio, izquierda, derecha, []);
+      const izquierda = tablaDetalle('Órdenes de compra', 'fa-file-invoice-dollar', [['N.º de OC'], ['Importe', true]],
+        caso.detalle_oc.map(oc => [oc.numero || '-', oc.monto ? dinero(oc.monto) : 'Sin importe']),
+        'Sin OC registradas.', caso.detalle_oc.length ? ['Total', caso.total_oc ? dinero(caso.total_oc) : 'Sin importe registrado'] : null);
+      const derecha = tablaDetalle('Archivos de OC', 'fa-paperclip', [['Documento'], ['Abrir', true]],
+        caso.archivos_oc.map((url, i) => ['OC ' + (i + 1), iconoEnlace('Ver archivo de OC ' + (i + 1), url, 'fa-file-pdf')]),
+        'Sin archivos adjuntos.');
+      ventanaDetalle(cabezaCaso, izquierda, derecha, botones);
       return;
     }
     if (tipo === 'caja') {
-      izquierda = fichaDetalle('fa-cash-register', 'Solicitudes de Caja Chica',
-        caso.solicitudes_caja_chica.map(sol => {
-          const valor = el('span', null, [sol.tecnico, sol.estado, sol.monto ? dinero(sol.monto) : ''].filter(Boolean).join(' · '));
-          if (sol.foto?.startsWith('/mobile/caja-chica/foto/')) valor.append(' ', enlace('Ver depósito', sol.foto));
-          return [sol.codigo, valor];
-        }), 'Sin solicitudes de Caja Chica.');
+      const izquierda = tablaDetalle('Solicitudes de Caja Chica', 'fa-cash-register',
+        [['Código'], ['Técnico'], ['Estado'], ['Monto', true], ['Depósito', true]],
+        caso.solicitudes_caja_chica.map(sol => [sol.codigo, sol.tecnico, sol.estado, sol.monto ? dinero(sol.monto) : '-',
+          sol.foto?.startsWith('/mobile/caja-chica/foto/') ? iconoEnlace('Ver depósito', sol.foto, 'fa-camera', 'lqc-verde') : '-']),
+        'Sin solicitudes de Caja Chica.');
       if (caso.solicitudes_caja_chica.length) {
         botones.push(['Descargar expedientes de Caja Chica', 'lqc-azul', 'fa-file-zipper', boton => descargarZip(boton,
           '/liquidaciones/api/v2/caja-chica/expedientes', caso.solicitudes_caja_chica.map(sol => sol.id))]);
       }
-      const derecha = fichaDetalle('fa-circle-info', 'Datos del caso', [
-        ['Repositorio', caso.repositorio], ['Cotización', caso.presupuesto], ['Monto Caja Chica', dinero(caso.monto_caja_chica)],
-      ], '');
-      ventanaDetalle(titulo + ' · ' + caso.repositorio, izquierda, derecha, botones);
+      ventanaDetalle(cabezaCaso, izquierda, null, botones);
       return;
     }
 
@@ -373,25 +393,27 @@
     if (caso.reporte_fotografico !== 'Pendiente') {
       botones.push(['Descargar reporte fotográfico (ZIP)', 'lqc-verde', 'fa-images', abrirEnPestana(ruta + '/expediente?documentos=reporte')]);
     }
+    let izquierda;
     if (tipo === 'expediente') {
-      izquierda = fichaDetalle('fa-list-check', 'Documentos que aplican', [
-        ['Reporte fotográfico', editor({k: 'sustento', t: 'Reporte fotográfico', campo: 'no_aplica_sustento', opciones: [['0', 'Aplica'], ['1', 'No aplica']]}, {...caso, sustento: caso.aplicabilidad.sustento})],
-        ['Factura', editor({k: 'factura', t: 'Factura', campo: 'no_aplica_factura', opciones: [['0', 'Aplica'], ['1', 'No aplica']]}, {...caso, factura: caso.aplicabilidad.factura})],
-        ['Correo de validación', editor({k: 'correo', t: 'Correo de validación', campo: 'no_aplica_correo', opciones: [['0', 'Aplica'], ['1', 'No aplica']]}, {...caso, correo: caso.aplicabilidad.correo})],
-        ['Cotización', editor({k: 'cotizacion', t: 'Cotización', campo: 'no_aplica_cotizacion', opciones: [['0', 'Aplica'], ['1', 'No aplica']]}, {...caso, cotizacion: caso.aplicabilidad.cotizacion})],
+      const requisito = (campo, etiqueta, aplica) => [etiqueta, editor({k: campo, t: etiqueta, campo: 'no_aplica_' + campo,
+        opciones: [['0', 'Aplica'], ['1', 'No aplica']]}, {...caso, [campo]: aplica})];
+      izquierda = tablaDetalle('Documentos que aplican', 'fa-list-check', [['Documento'], ['Aplica']], [
+        requisito('sustento', 'Reporte fotográfico', caso.aplicabilidad.sustento),
+        requisito('factura', 'Factura', caso.aplicabilidad.factura),
+        requisito('correo', 'Correo de validación', caso.aplicabilidad.correo),
+        requisito('cotizacion', 'Cotización', caso.aplicabilidad.cotizacion),
       ], '');
     } else {
-      izquierda = fichaDetalle('fa-circle-info', 'Datos del caso', [
-        ['Repositorio', caso.repositorio], ['Cotización', caso.presupuesto], ['Estado del reporte', caso.reporte_fotografico],
-      ], '');
+      izquierda = tablaDetalle('Datos del caso', 'fa-circle-info', [['Repositorio'], ['Cotización'], ['Reporte fotográfico']],
+        [[caso.repositorio, caso.presupuesto, caso.reporte_fotografico]], '');
     }
-    cuerpoFoto = el('div', 'lqc-reporte');
+    const cuerpoFoto = el('div', 'lqc-reporte');
     cuerpoFoto.append(el('p', 'cc-nota', 'Cargando el reporte fotográfico…'));
     const derecha = el('section', 'cc-ficha');
     const cabeza = el('h4', 'cc-ficha-titulo');
     cabeza.append(el('i', 'fa-solid fa-camera'), el('span', null, 'Reporte fotográfico'));
     derecha.append(cabeza, cuerpoFoto);
-    ventanaDetalle(titulo + ' · ' + caso.repositorio, izquierda, derecha, botones);
+    ventanaDetalle(cabezaCaso, izquierda, derecha, botones);
 
     try {
       const respuesta = await fetch(ruta + '/sustento');
