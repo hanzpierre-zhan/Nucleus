@@ -443,6 +443,9 @@ def _control_registros(origen_ids=None):
         facturado = (sum((s for s in subtotales if s is not None), Decimal('0')) if any(s is not None for s in subtotales)
                      else _monto(r.get('monto_factura_proveedor')))
         diferencia_oc = sub_total - facturado if sub_total is not None and facturado is not None else None
+        estado_oc = ('Pendiente' if not ordenes
+                     else 'Observado' if diferencia_oc is not None and diferencia_oc < 0
+                     else 'Cargada')
         fee = _fee_control(datos, sub_total, total)
         fecha_ejecucion = str(r.get('fecha_fin') or r.get('fecha_inicio') or '').strip()
         fotos = r['fases_fotograficas']
@@ -480,12 +483,15 @@ def _control_registros(origen_ids=None):
             'subtipo': subtipo,
             'descripcion': str(datos.get('MOTIVO') or datos.get('OBJETIVO') or r.get('objetivo') or '').strip(),
             'fecha_ejecucion': fecha_ejecucion,
+            'inicio_ejecucion': r.get('fecha_inicio') or '',
+            'fin_ejecucion': r.get('fecha_fin') or '',
             'periodo': periodo_produccion(r),
             'condicion': 'Factura',
             'lpus': '',
             'cotizaciones_asociadas': 0,
             'total_oc': _importe(costo_oc),
             'valor_faltante': _importe(diferencia_oc),
+            'estado_oc': estado_oc,
             'facturas': _importe(sub_total),
             'fee': _importe(fee),
             'total_fee': _importe(total),

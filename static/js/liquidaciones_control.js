@@ -33,40 +33,30 @@
     {k: 'subtipo', t: 'Subtipo de cotización', grupo: 'cotizaciones'},
     {k: 'descripcion', t: 'Descripción', grupo: 'cotizaciones'},
     {k: 'ticket', t: 'N.º de WO', detalle: 'wo', grupo: 'cotizaciones'},
-    {k: 'facturas', t: 'Total de cotización sin FEE', money: true, grupo: 'cotizaciones'},
-    {k: 'fee', t: 'FEE (%)', porcentaje: true, grupo: 'cotizaciones'},
-    {k: 'total_fee', t: 'Total con FEE', money: true, grupo: 'cotizaciones'},
-    {k: 'cotizacion', t: 'Cotización', grupo: 'cotizaciones'},
-    {k: 'correo_ppto', t: 'Correo de validación de PPTO', grupo: 'cotizaciones'},
     {k: 'correo_asunto', t: 'Correo o asunto', grupo: 'cotizaciones'},
     {k: 'creado_por', t: 'Cotizador', grupo: 'cotizaciones'},
     {k: 'fecha_creacion', t: 'Fecha de creación', grupo: 'cotizaciones'},
+    {k: 'facturas', t: 'Total sin FEE', money: true, grupo: 'cotizaciones'},
+    {k: 'fee', t: 'FEE (%)', porcentaje: true, grupo: 'cotizaciones'},
+    {k: 'total_fee', t: 'Total con FEE', money: true, grupo: 'cotizaciones'},
     // Proveedor
     {k: 'numero_factura', t: 'N.º de factura', detalle: 'factura', grupo: 'proveedor'},
     {k: 'po', t: 'N.º OC', detalle: 'oc', grupo: 'proveedor'},
     {k: 'total_facturado', t: 'Total facturado', money: true, grupo: 'proveedor'},
-    // Caja Chica
-    {k: 'caja_chica', t: 'Solicitudes Caja Chica', detalle: 'caja', grupo: 'cajachica'},
-    {k: 'monto_caja_chica', t: 'Monto solicitado Caja Chica', money: true, detalle: 'caja', grupo: 'cajachica'},
+    {k: 'valor_faltante', t: 'Diferencia', money: true, grupo: 'proveedor'},
+    {k: 'estado_oc', t: 'Estado de la OC', grupo: 'proveedor'},
     // Operación FLM
     {k: 'fm_office', t: 'FM Oficina', grupo: 'flm'},
-    {k: 'fecha_ejecucion', t: 'Fecha de ejecución', grupo: 'flm'},
-    {k: 'periodo', t: 'Período de ejecución', campo: 'periodo_ejecucion', input: 'month', grupo: 'flm'},
+    {k: 'inicio_ejecucion', t: 'Inicio de ejecución', grupo: 'flm'},
+    {k: 'fin_ejecucion', t: 'Fin de ejecución', grupo: 'flm'},
     {k: 'reporte_fotografico', t: 'Reporte fotográfico', detalle: 'reporte', grupo: 'flm'},
-    {k: 'correo_reporte', t: 'Correo de validación del reporte', grupo: 'flm'},
     {k: 'documentador', t: 'Documentador Responsable', grupo: 'flm'},
     // Liquidaciones
-    {k: 'condicion', t: 'Condición', grupo: 'liquidaciones'},
-    {k: 'lpus', t: 'LPU asociado', vacia: true, grupo: 'liquidaciones'},
-    {k: 'cotizaciones_asociadas', t: 'Cotizaciones asociadas', grupo: 'liquidaciones'},
-    {k: 'valor_faltante', t: 'Diferencia', money: true, grupo: 'liquidaciones'},
-    {k: 'comprobante', t: 'Comprobante', grupo: 'liquidaciones'},
     {k: 'documentacion', t: 'Documentación', porcentaje: true, grupo: 'liquidaciones'},
     {k: 'status', t: 'Estado de liquidación', campo: 'estado_liquidacion', grupo: 'liquidaciones'},
     {k: 'repositorio', t: 'Repositorio', detalle: 'expediente', grupo: 'liquidaciones'},
     {k: 'mes', t: 'Mes de cierre', campo: 'mes_cierre', input: 'month', grupo: 'liquidaciones'},
     {k: 'observaciones', t: 'Observaciones', campo: 'observacion', input: 'text', grupo: 'liquidaciones'},
-    {k: 'estado_correo', t: 'Estado de correo de validación', campo: 'estado_correo', grupo: 'liquidaciones'},
   ];
 
   const identificadores = ['presupuesto', 'expense', 'anexo'];
@@ -81,14 +71,24 @@
   const filtros = new Map();
   const filtro = $('lqc-filtro');
   let filasPorPagina = 50;
-  const columnasDocumentos = new Set(['cotizacion', 'correo_ppto', 'correo_reporte']);
+  const columnasDocumentos = new Set(['cotizacion']);
   const indiceBusqueda = new WeakMap();
   const formatoMoneda = new Intl.NumberFormat('es-PE', {minimumFractionDigits: 2, maximumFractionDigits: 2});
   let orden, pagina = 0, temporizadorBusqueda;
-  const mostrar = (col, fila) => formato(col, fila[col.k]);
+  function estadoOc(fila) {
+    if (fila.estado_oc) return fila.estado_oc;
+    const tieneOc = Boolean(String(fila.po || '').trim())
+      || (Array.isArray(fila.detalle_oc) && fila.detalle_oc.length > 0);
+    if (!tieneOc) return 'Pendiente';
+    const texto = String(fila.valor_faltante ?? '').trim().replace(',', '.');
+    const diferencia = texto === '' ? null : Number(texto);
+    return Number.isFinite(diferencia) && diferencia < 0 ? 'Observado' : 'Cargada';
+  }
+  const valorColumna = (col, fila) => col.k === 'estado_oc' ? estadoOc(fila) : fila[col.k];
+  const mostrar = (col, fila) => formato(col, valorColumna(col, fila));
   const comparar = new Intl.Collator('es', {numeric: true, sensitivity: 'base'}).compare;
   function texto(fila) {
-    if (!indiceBusqueda.has(fila)) indiceBusqueda.set(fila, plano(COLUMNAS.map(col => fila[col.k]).join(' ')));
+    if (!indiceBusqueda.has(fila)) indiceBusqueda.set(fila, plano(COLUMNAS.map(col => valorColumna(col, fila)).join(' ')));
     return indiceBusqueda.get(fila);
   }
   const visibles = (omitirFiltro) => {
@@ -272,13 +272,19 @@
     return link;
   }
 
-  // Proyecto con su color, como en el resto de Nucleus.
-  function chipProyecto(valor) {
+  // Proyecto con su insignia y color oficiales, igual que en el resto de Nucleus.
+  function datosProyecto(valor) {
     const texto = String(valor || '').trim();
     const clave = plano(texto).replace(/^flm\s*-\s*/, '').trim();
-    const colores = {claro: 'lqc-proy-claro', entel: 'lqc-proy-entel',
-      integratel: 'lqc-proy-integratel', pext: 'lqc-proy-pext'};
-    return el('span', 'lqc-proy ' + (colores[clave] || ''), texto || '—');
+    const nombres = {claro: 'Claro', entel: 'Entel', integratel: 'Integratel', pext: 'PEXT'};
+    return {clave: Object.hasOwn(nombres, clave) ? clave : '', nombre: nombres[clave] || texto || '-'};
+  }
+  function nombreProyecto(valor) {
+    return datosProyecto(valor).nombre;
+  }
+  function chipProyecto(valor) {
+    const {clave, nombre} = datosProyecto(valor);
+    return el('span', clave ? 'project-badge project-badge--' + clave : 'lqc-proy', nombre);
   }
 
   // Detalle: misma ventana que Cotizaciones y Caja Chica, con registros en tablas y descargas con iconos.
@@ -860,6 +866,7 @@
 
   function formato(col, valor) {
     if (col.vacia) return '';
+    if (col.k === 'cliente') return nombreProyecto(valor);
     if (columnasDocumentos.has(col.k)) return Number(valor) === 1 ? 'Sí' : 'Pendiente';
     if (col.money) return dinero(valor);
     if (col.porcentaje && valor != null && valor !== '') return Number(valor).toLocaleString('es-PE') + ' %';
@@ -932,7 +939,7 @@
       f.append(celdaSeleccion);
       let grupoAnterior = '';
       for (const col of columnas) {
-        const valor = c[col.k];
+        const valor = valorColumna(col, c);
         const grupo = col.grupo || 'liquidaciones';
         const celda = el('td', 'lqc-g-' + grupo + (grupo !== grupoAnterior ? ' lqc-grupo-inicio' : '')
           + (col.money || col.porcentaje ? ' num' : ''));
@@ -941,8 +948,27 @@
         const texto = formato(col, valor);
         celda.title = texto;
         if (col.k === 'correo_asunto') {
-          // El asunto se lee solo: si aún no llegó, se muestra mientras carga.
-          celda.textContent = c.correo_asunto || (c.correo_leer_asunto ? 'Leyendo…' : '—');
+          // Sin correo o sin asunto queda Pendiente; con asunto se descarga el correo del cliente.
+          if (c.correo_asunto) {
+            if (c.correo_adjunto) {
+              const enlaceCorreo = el('a', 'lqc-correo-boton');
+              enlaceCorreo.href = c.correo_adjunto;
+              enlaceCorreo.download = '';
+              enlaceCorreo.title = 'Descargar correo de validación del cliente';
+              enlaceCorreo.setAttribute('aria-label', 'Descargar correo de validación del cliente: ' + c.correo_asunto);
+              const icoCorreo = el('i', 'fa-solid fa-envelope');
+              icoCorreo.setAttribute('aria-hidden', 'true');
+              enlaceCorreo.append(icoCorreo, el('span', 'lqc-correo-texto', c.correo_asunto));
+              celda.replaceChildren(enlaceCorreo);
+            } else {
+              celda.textContent = c.correo_asunto;
+            }
+            celda.title = c.correo_asunto;
+          } else if (c.correo_leer_asunto) {
+            celda.textContent = 'Leyendo…';
+          } else {
+            celda.replaceChildren(el('span', 'lqc-insignia lqc-pendiente', 'Pendiente'));
+          }
         } else if (col.campo) celda.append(editor(col, c));
         else if (col.detalle && (col.detalle === 'oc' ? c.po : col.detalle === 'caja' ? c.caja_chica : col.detalle === 'factura' ? c.numero_factura : valor)) {
           const etiqueta = col.k === 'total_oc' && !valor ? 'Ver importes de OC' : texto;
@@ -958,6 +984,10 @@
         } else celda.textContent = col.k === 'po' && !valor ? '' : texto;
         if (col.k === 'presupuesto') celda.classList.add('lqc-codigo');
         if (col.k === 'cliente') celda.replaceChildren(chipProyecto(valor));
+        if (col.k === 'estado_oc') {
+          const clase = valor === 'Cargada' ? 'lqc-ok' : valor === 'Pendiente' ? 'lqc-pendiente' : 'lqc-alerta';
+          celda.replaceChildren(el('span', 'lqc-insignia ' + clase, texto));
+        }
         if (columnasDocumentos.has(col.k)) {
           const presente = Number(valor) === 1;
           celda.replaceChildren(el('span', 'lqc-insignia ' + (presente ? 'lqc-ok' : 'lqc-pendiente'), texto));
@@ -1061,7 +1091,7 @@
   function exportar() {
     if (typeof XLSX === 'undefined') { (window.nucleusAlert || alert)('Librería de exportación no disponible.'); return; }
     const filas = visibles().map(c => Object.fromEntries(COLUMNAS.map(col => {
-      const valor = c[col.k];
+      const valor = valorColumna(col, c);
       return [col.t, col.money || col.porcentaje ? (valor == null || valor === '' ? null : Number(valor)) : valor];
     })));
     const libro = XLSX.utils.book_new();

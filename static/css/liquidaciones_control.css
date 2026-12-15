@@ -284,3 +284,44 @@ body.dark-mode .lqc-tabla thead tr.lqc-grupos th.lqc-seleccion { background: #1e
 #cc-solicitud-dialogo .cn-op-tira figure a.lqc-miniatura img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
 #cc-solicitud-dialogo .cn-op-fase { min-height: 140px; }
 #cc-solicitud-dialogo .cn-op-fase .cc-nota { margin: 0 0 6px; font-size: 11.5px; }
+
+/* El detalle de Operaciones en Liquidaciones ocupa el alto disponible y hace scroll. */
+#cc-solicitud-dialogo #lqc-detalle-contenido {
+  flex: 1 1 auto; min-height: 0; overflow: auto; padding: 8px 18px 18px; box-sizing: border-box;
+}
+/* Colores de estado en la columna Reporte fotogr?fico (ganan al estilo global de botones). */
+html body .lqc-tabla button.lqc-detalle-btn.lqc-ok,
+html body.theme-vercel .lqc-tabla button.lqc-detalle-btn.lqc-ok[data-action],
+html body.theme-vercel .lqc-tabla button.lqc-detalle-btn.lqc-ok[data-action]:hover:not(:disabled) {
+  background: #dcfce7 !important; color: #14532d !important; border-color: #86efac !important;
+}
+html body .lqc-tabla button.lqc-detalle-btn.lqc-pendiente,
+html body.theme-vercel .lqc-tabla button.lqc-detalle-btn.lqc-pendiente[data-action],
+html body.theme-vercel .lqc-tabla button.lqc-detalle-btn.lqc-pendiente[data-action]:hover:not(:disabled) {
+  background: #fef3c7 !important; color: #92400e !important; border-color: #fcd34d !important;
+}
+html body .lqc-tabla button.lqc-detalle-btn.lqc-alerta,
+html body.theme-vercel .lqc-tabla button.lqc-detalle-btn.lqc-alerta[data-action],
+html body.theme-vercel .lqc-tabla button.lqc-detalle-btn.lqc-alerta[data-action]:hover:not(:disabled) {
+  background: #fee2e2 !important; color: #991b1b !important; border-color: #fca5a5 !important;
+}
+html body .lqc-tabla button.lqc-detalle-btn.lqc-borrador,
+html body.theme-vercel .lqc-tabla button.lqc-detalle-btn.lqc-borrador[data-action],
+html body.theme-vercel .lqc-tabla button.lqc-detalle-btn.lqc-borrador[data-action]:hover:not(:disabled) {
+  background: #e0e7ff !important; color: #3730a3 !important; border-color: #a5b4fc !important;
+}
+
+.lqc-tabla a.lqc-correo-boton {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; box-sizing: border-box;
+  padding: 4px 9px; border-radius: 8px; text-decoration: none; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--ios-blue, #1d4ed8) 24%, var(--ios-hairline));
+  background: color-mix(in srgb, var(--ios-blue, #1d4ed8) 9%, var(--ios-card-bg));
+  color: var(--ios-blue, #1d4ed8); font-size: 11.5px; font-weight: 650;
+  transition: background .15s, border-color .15s;
+}
+.lqc-tabla a.lqc-correo-boton i { flex: none; font-size: 11px; color: inherit; }
+.lqc-correo-texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lqc-tabla a.lqc-correo-boton:hover {
+  background: color-mix(in srgb, var(--ios-blue, #1d4ed8) 16%, var(--ios-card-bg));
+  border-color: var(--ios-blue, #1d4ed8);
+}
