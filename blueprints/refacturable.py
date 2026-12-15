@@ -600,12 +600,20 @@ def sustento(origen_id):
         wos_detalle.append({'wo': wo, 'encontrado': True, 'proyecto_id': getattr(proyecto_wo, 'id', None),
                             'proyecto_nombre': getattr(proyecto_wo, 'nombre', ''), 'wo_data': wf_data,
                             'fotos_urls': fotos_wo, 'bitacoras': bit_wo})
+    try:
+        items_tabla = json.loads(datos.get('ITEMS_JSON') or '[]')
+    except (TypeError, ValueError):
+        items_tabla = []
+    if not isinstance(items_tabla, list):
+        items_tabla = []
     return jsonify({'registro': {
         **{campo: fila[campo] for campo in ('id', 'cotizacion', 'fecha_inicio', 'fecha_fin', 'fotos', 'comentarios')},
         'key': getattr(origen, 'key_value', '') if origen else '',
         'items': items_cotizacion(datos),
+        'items_tabla': [i for i in items_tabla if isinstance(i, dict)],
         'lpu': listado() if usa_ficha(datos) else [],
         'wos': wos_detalle,
+        'cotizacion_data': datos,
     }})
 
 

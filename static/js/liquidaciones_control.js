@@ -457,6 +457,166 @@
     return evid;
   }
 
+  const OP_CAMPOS = [['ajb_ejb', 'AJB / EJB'], ['expense', 'Expense'], ['site_name', 'Nombre del sitio', true],
+    ['site_id', 'Código del sitio'], ['site_type', 'Tipo de site'], ['site_address', 'Ubicación del sitio', true],
+    ['district', 'Distrito'], ['province', 'Provincia'], ['region', 'Región']];
+  const OP_RESPALDO = {site_name: ['NOMBRE SITE'], site_id: ['CODIGO SITE'], site_address: ['DIRECCION'],
+    site_type: ['TIPO SITE'], district: ['DISTRITO'], province: ['PROVINCIA'], region: ['REGION', 'DEPARTAMENTO']};
+  const valorItemCot = v => {
+    const s = String(v ?? '').trim();
+    if (!s) return null;
+    const n = Number(s.replace(',', '.'));
+    return Number.isFinite(n) ? n : null;
+  };
+  const redondearCot = n => Math.round(n * 100) / 100;
+  function montosItemCot(item) {
+    const unitario = valorItemCot(item.valor_unitario_final) ?? valorItemCot(item.valor_unitario);
+    let subtotal = valorItemCot(item.valor_final);
+    if (subtotal === null && unitario !== null) subtotal = redondearCot((valorItemCot(item.cantidad) ?? 0) * unitario);
+    let total = valorItemCot(item.valor_total);
+    if (total === null && subtotal !== null) total = redondearCot(subtotal * (1 + (valorItemCot(item.fee) ?? 0) / 100));
+    return {unitario, subtotal, fee: total !== null && subtotal !== null ? redondearCot(total - subtotal) : null, total};
+  }
+  const aLocalCot = valor => {
+    const m = String(valor || '').trim().match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
+    return m ? m[1] + 'T' + m[2] : '';
+  };
+  function tablaItemsCotizacion(items, totalCaso) {
+    const seccion = el('section', 'cc-ficha');
+    const titulo = el('h4', 'cc-ficha-titulo');
+    const ico = el('i', 'fa-solid fa-list-check');
+    ico.setAttribute('aria-hidden', 'true');
+    titulo.append(ico, el('span', null, 'Ítems de la cotización (' + items.length + ')'));
+    seccion.append(titulo);
+    if (!items.length) {
+      seccion.append(el('p', 'cc-nota', 'Sin ítems registrados.'));
+      return seccion;
+    }
+    const tabla = el('table', 'cn-items-tabla');
+    const cab = el('tr');
+    ['Descripción', 'Und', 'Cant.', 'V. unitario', 'Sub total', 'FEE', 'Sub total + FEE']
+      .forEach((h, n) => cab.append(el('th', n > 1 ? 'cc-num' : null, h)));
+    tabla.append(cab);
+    const suma = {subtotal: 0, fee: 0};
+    const plata = v => v === null ? '' : dinero(v);
+    for (const item of items) {
+      const m = montosItemCot(item);
+      const tr = el('tr');
+      const desc = el('td', null, item.texto || item.descripcion || '-');
+      tr.append(desc, el('td', null, item.und || ''), el('td', 'cc-num', item.cantidad || ''),
+        el('td', 'cc-num', plata(m.unitario)), el('td', 'cc-num', plata(m.subtotal)),
+        el('td', 'cc-num', plata(m.fee)), el('td', 'cc-num', plata(m.total)));
+      tabla.append(tr);
+      suma.subtotal += m.subtotal || 0;
+      suma.fee += m.fee || 0;
+    }
+    const parciales = el('div', 'cn-subtotales');
+    const linea = (texto, valor) => {
+      const s = el('span', null, texto + ' ');
+      s.append(el('strong', null, dinero(redondearCot(valor))));
+      return s;
+    };
+    parciales.append(linea('Sub total sin FEE', suma.subtotal), linea('FEE', suma.fee));
+    const totalNum = Number(totalCaso);
+    const total = totalCaso !== '' && totalCaso != null && Number.isFinite(totalNum)
+      ? totalNum : redondearCot(suma.subtotal + suma.fee);
+    const pie = el('div', 'cn-total');
+    pie.append(el('span', null, 'Sub total + FEE'), el('strong', null, dinero(total)));
+    const envoltura = el('div', 'cn-items-scroll');
+    envoltura.append(tabla);
+    seccion.append(envoltura, parciales, pie);
+    return seccion;
+  }
+
+  function construirFichaOperaciones(caso, registro, entry) {
+    const columna = el('div', 'cn-op-columna');
+    const cotData = registro.cotizacion_data || {};
+    const datos = entry.wo_data || {};
+    const manual = datos._SUSTENTO_MANUAL || {};
+    const item = (valor, tipo) => {
+      const input = el('input');
+      input.type = tipo || 'text';
+      if (tipo === 'datetime-local') input.value = aLocalCot(valor);
+      else input.value = valor ?? '';
+      input.disabled = true;
+      return input;
+    };
+
+    // Datos del trabajo y del sitio
+    const datosForm = el('form', 'cc-ficha cn-op-form');
+    datosForm.noValidate = true;
+    const h1 = el('h4', 'cc-ficha-titulo');
+    const ico1 = el('i', 'fa-solid fa-location-dot');
+    ico1.setAttribute('aria-hidden', 'true');
+    h1.append(ico1, el('span', null, 'Datos del trabajo y del sitio'));
+    datosForm.append(h1);
+    const rejilla = el('div', 'cn-op-rejilla cn-op-4');
+    datosForm.append(rejilla);
+    campoLectura(rejilla, 'N.º presupuesto', item(cotData['N° COTIZACION'] || caso.presupuesto || ''));
+    campoLectura(rejilla, 'N.º WO', item(manual.wo ?? entry.wo));
+    for (const [k, etiqueta, ancho] of OP_CAMPOS) {
+      let inicial = manual[k];
+      if (inicial === undefined || inicial === null || inicial === '') {
+        inicial = (OP_RESPALDO[k] || [k.toUpperCase()]).map(x => datos[x] || cotData[x]).find(Boolean);
+      }
+      if (!inicial && k === 'ajb_ejb') inicial = caso.anexo || '';
+      if (!inicial && k === 'expense') inicial = caso.expense || '';
+      campoLectura(rejilla, etiqueta, item(inicial || ''), ancho ? 'cn-ancho' : '');
+    }
+    campoLectura(rejilla, 'Responsable del trabajo', item(manual.work_responsible || ''));
+    campoLectura(rejilla, 'Fecha de inicio', item(datos['INICIO EJECUCION'] || '', 'datetime-local'));
+    campoLectura(rejilla, 'Fecha de fin', item(datos['FIN EJECUCION'] || '', 'datetime-local'));
+    columna.append(datosForm);
+
+    // Foto de la ubicación del sitio
+    const ubic = el('section', 'cc-ficha');
+    const h2 = el('h4', 'cc-ficha-titulo');
+    const ico2 = el('i', 'fa-solid fa-image');
+    ico2.setAttribute('aria-hidden', 'true');
+    h2.append(ico2, el('span', null, 'Foto de la ubicación del sitio'));
+    ubic.append(h2);
+    const zona = el('div', 'cc-validacion-zona cn-op-ubicacion');
+    if (manual.location_picture) {
+      const img = el('img');
+      img.src = manual.location_picture;
+      img.alt = 'Ubicación del sitio';
+      zona.append(img);
+    } else {
+      const cam = el('i', 'fa-solid fa-camera');
+      cam.setAttribute('aria-hidden', 'true');
+      zona.append(cam, el('strong', null, 'Sin foto de ubicación'), el('small', null, 'No se adjuntó foto de ubicación.'));
+    }
+    ubic.append(zona);
+    columna.append(ubic);
+
+    // Descripción del trabajo
+    const desc = el('section', 'cc-ficha cn-op-form');
+    const h3 = el('h4', 'cc-ficha-titulo');
+    const ico3 = el('i', 'fa-solid fa-align-left');
+    ico3.setAttribute('aria-hidden', 'true');
+    h3.append(ico3, el('span', null, 'Descripción del trabajo'));
+    desc.append(h3);
+    const rejillaDesc = el('div', 'cn-op-rejilla cn-op-3');
+    desc.append(rejillaDesc);
+    for (const [fase, etiqueta] of [['INICIO', 'Antecedentes'], ['PROCESO', 'Objetivos'], ['CIERRE', 'Detalles del trabajo realizado']]) {
+      const area = el('textarea');
+      area.rows = 3;
+      area.value = datos['_BITACORA_' + fase] || '';
+      area.placeholder = etiqueta;
+      area.disabled = true;
+      campoLectura(rejillaDesc, etiqueta, area);
+    }
+    columna.append(desc);
+
+    columna.append(tablaItemsCotizacion(registro.items_tabla || [], caso.total_fee));
+
+    const legacy = entry.fotos_urls && Object.values(entry.fotos_urls).some(a => Array.isArray(a) && a.length)
+      ? entry.fotos_urls : registro.fotos;
+    columna.append(construirEvidenciaItems(registro.items || [], registro.lpu || [], manual, legacy,
+      entry.bitacoras || registro.comentarios));
+    return columna;
+  }
+
   async function detalle(caso, tipo, titulo, clave) {
     const turno = ++turnoDetalle;
     const ruta = '/liquidaciones/api/registros/' + caso.id;
@@ -506,30 +666,32 @@
     }
 
     if (tipo === 'reporte') {
+      const claveCliente = plano(caso.cliente).replace(/^flm\s*-\s*/, '').replace(/^flm/, '').trim();
+      const nombreCliente = ({claro: 'Claro', entel: 'Entel', integratel: 'Integratel', pext: 'PEXT'})[claveCliente]
+        || caso.cliente || '';
+      const tituloOperaciones = 'Operaciones · ' + (caso.presupuesto || caso.repositorio)
+        + (nombreCliente ? ' · ' + nombreCliente : '');
+      botones.push(['Descargar expediente (ZIP)', 'lqc-azul', 'fa-file-zipper', abrirEnPestana(ruta + '/expediente')]);
+      if (caso.cotizacion_generada) {
+        botones.push(['Ver cotización (PDF)', 'lqc-morado', 'fa-file-pdf', abrirEnPestana(ruta + '/pdf')]);
+      }
       if (caso.reporte_fotografico !== 'Pendiente') {
         botones.push(['Descargar reporte fotográfico (ZIP)', 'lqc-verde', 'fa-images', abrirEnPestana(ruta + '/expediente?documentos=reporte')]);
       }
       const cuerpoReporte = el('div', 'lqc-apilado');
-      cuerpoReporte.append(el('p', 'cc-nota', 'Cargando el reporte fotográfico…'));
-      ventanaDetalle(cabezaCaso, cuerpoReporte, null, botones);
+      cuerpoReporte.append(el('p', 'cc-nota', 'Cargando la ficha del reporte…'));
+      ventanaDetalle(tituloOperaciones, cuerpoReporte, null, botones);
       try {
         const respuesta = await fetch(ruta + '/sustento');
         if (!respuesta.ok) throw Error('No se pudo cargar el reporte fotográfico.');
         const {registro} = await respuesta.json();
         if (turno !== turnoDetalle) return;
-        const items = registro.items || [];
-        const lpu = registro.lpu || [];
         const lista = (registro.wos || []).filter(w => w && w.encontrado);
         const wos = lista.length ? lista : [{wo: '', wo_data: {}}];
         const selector = el('div', 'cn-op-wos');
         const cont = el('div');
         const pintar = indice => {
-          const entry = wos[indice] || {};
-          const datos = entry.wo_data || {};
-          const manual = datos._SUSTENTO_MANUAL || {};
-          const legacy = entry.fotos_urls && Object.values(entry.fotos_urls).some(a => Array.isArray(a) && a.length)
-            ? entry.fotos_urls : registro.fotos;
-          cont.replaceChildren(construirEvidenciaItems(items, lpu, manual, legacy, entry.bitacoras || registro.comentarios));
+          cont.replaceChildren(construirFichaOperaciones(caso, registro, wos[indice] || {}));
         };
         if (wos.length > 1) {
           wos.forEach((w, i) => {
