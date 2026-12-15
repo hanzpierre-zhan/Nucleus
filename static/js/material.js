@@ -60,20 +60,19 @@
 
         const materiales = registro.materiales || [];
         validarDialogo.querySelector('#mat-validar-cantidad').textContent = String(materiales.length);
-        validarDialogo.querySelector('#mat-validar-materiales').replaceChildren(...materiales.map((m) =>
-          filaDato(m.codigo, [m.material, [m.cantidad, m.unidad].filter(Boolean).join(' ')].filter(Boolean).join(' · '))));
-
-        const fotos = validarDialogo.querySelector('#mat-validar-fotos');
-        fotos.replaceChildren();
+        const cajaMateriales = validarDialogo.querySelector('#mat-validar-materiales');
+        cajaMateriales.replaceChildren();
         if (!materiales.length) {
           const aviso = document.createElement('p');
           aviso.className = 'cc-nota';
           aviso.textContent = 'Sin materiales registrados.';
-          fotos.append(aviso);
+          cajaMateriales.append(aviso);
         } else {
           for (const m of materiales) {
-            const figura = document.createElement('figure');
-            figura.className = 'mat-validar-foto-item';
+            const tarjeta = document.createElement('article');
+            tarjeta.className = 'mat-validar-material';
+            const foto = document.createElement('figure');
+            foto.className = 'mat-validar-material-foto';
             if (m.foto) {
               const enlace = document.createElement('a');
               enlace.href = m.foto;
@@ -83,17 +82,22 @@
               img.src = m.foto;
               img.alt = 'Foto de ' + m.material;
               enlace.append(img);
-              figura.append(enlace);
+              foto.append(enlace);
             } else {
               const vacio = document.createElement('div');
               vacio.className = 'mat-validar-sin-foto';
               vacio.textContent = 'Sin foto adjunta';
-              figura.append(vacio);
+              foto.append(vacio);
             }
-            const pie = document.createElement('figcaption');
-            pie.textContent = [m.codigo, m.material, [m.cantidad, m.unidad].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
-            figura.append(pie);
-            fotos.append(figura);
+            const datosMaterial = document.createElement('dl');
+            datosMaterial.className = 'cc-ficha-datos mat-validar-material-datos';
+            datosMaterial.append(
+              filaDato('Código', m.codigo),
+              filaDato('Material', m.material),
+              filaDato('Cantidad', [m.cantidad, m.unidad].filter(Boolean).join(' '))
+            );
+            tarjeta.append(foto, datosMaterial);
+            cajaMateriales.append(tarjeta);
           }
         }
 

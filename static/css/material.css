@@ -703,3 +703,27 @@ html body.theme-vercel .mat-page .mat-accion-redonda[data-action]:hover:not(:dis
 #cc-solicitud-dialogo .mat-validar-foto-item img { display: block; width: 100%; max-height: 300px; object-fit: contain; }
 #cc-solicitud-dialogo .mat-validar-sin-foto { min-height: 130px; display: grid; place-items: center; font-size: 12px; color: var(--ios-secondary); }
 #cc-solicitud-dialogo .mat-validar-foto-item figcaption { padding: 8px 10px; font-size: 12px; color: var(--ios-label); border-top: 1px solid var(--ios-hairline); background: var(--ios-card-bg); overflow-wrap: anywhere; }
+
+/* Detalle de liquidación a ancho completo: cada material con su foto y sus datos. */
+#cc-solicitud-dialogo .mat-detalle-ancho { display: flex; flex-direction: column; gap: 12px; }
+#cc-solicitud-dialogo .mat-detalle-datos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 24px; }
+#cc-solicitud-dialogo .mat-validar-materiales { display: flex; flex-direction: column; }
+#cc-solicitud-dialogo .mat-validar-material {
+  display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 14px; align-items: start;
+  padding: 12px 0; border-bottom: 1px solid var(--ios-hairline);
+}
+#cc-solicitud-dialogo .mat-validar-material:first-child { padding-top: 2px; }
+#cc-solicitud-dialogo .mat-validar-material:last-child { border-bottom: 0; padding-bottom: 0; }
+#cc-solicitud-dialogo .mat-validar-material-foto {
+  margin: 0; border: 1px solid var(--ios-hairline); border-radius: 10px; overflow: hidden;
+  background: var(--ios-fill); min-height: 110px; display: flex; align-items: center; justify-content: center;
+}
+#cc-solicitud-dialogo .mat-validar-material-foto a { display: block; width: 100%; }
+#cc-solicitud-dialogo .mat-validar-material-foto img { display: block; width: 100%; max-height: 130px; object-fit: contain; }
+#cc-solicitud-dialogo .mat-validar-sin-foto { padding: 12px; text-align: center; font-size: 12px; color: var(--ios-secondary); }
+#cc-solicitud-dialogo .mat-validar-material-datos { align-content: start; }
+#cc-solicitud-dialogo .mat-validar-material-datos .cc-ficha-fila { grid-template-columns: 86px minmax(0, 1fr); }
+@media (max-width: 700px) {
+  #cc-solicitud-dialogo .mat-detalle-datos { grid-template-columns: 1fr; }
+  #cc-solicitud-dialogo .mat-validar-material { grid-template-columns: 110px minmax(0, 1fr); }
+}
