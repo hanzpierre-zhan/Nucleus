@@ -8,6 +8,10 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/abastecimiento.css', v=37) }}">
 <section class="cc-gestion cn-gestion" aria-label="Abastecimiento">
   <div class="cc-barra">
+    {% if estado != 'consolidado' %}
+    <input type="search" id="cc-buscar" data-ab-buscar aria-label="Buscar en Abastecimiento"
+           placeholder="{{ 'Buscar QR, serie o zona' if estado == 'generadores' else 'Buscar código, técnico, site o placa' }}">
+    {% endif %}
     <nav class="cc-tabs" aria-label="Secciones de Abastecimiento">
       {% for clave, etiqueta in pestañas.items() %}
       <a href="{{ url_for('vistas_nuevas.abastecimiento', estado=clave) }}" class="cc-tab ab-tab-{{ clave }} {{ 'activa' if clave == estado }}"{% if clave == estado %} aria-current="page"{% endif %}>
@@ -15,9 +19,6 @@
       </a>
       {% endfor %}
     </nav>
-    {% if puede_probar %}
-    <a id="ab-abrir-prueba" href="{{ url_for('abastecimiento.prueba_tecnico') }}" class="cn-redondo cn-azul" aria-haspopup="dialog"><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i> Vista del técnico</a>
-    {% endif %}
     {% if estado == 'generadores' %}
     <a href="{{ url_for('vistas_nuevas.abastecimiento', estado='generadores', nuevo=1, _anchor='ab-form-generador') }}" class="cn-redondo cn-verde cc-nuevo" aria-label="Registrar generador"><i class="fa-solid fa-plus" aria-hidden="true"></i> Nuevo generador</a>
     {% endif %}
@@ -196,22 +197,11 @@
   {% endfor %}
   {% endif %}
 </section>
-{% if puede_probar %}
-<dialog id="ab-prueba" class="ab-prueba" aria-labelledby="ab-prueba-titulo">
-  <header class="ab-prueba-cabecera">
-    <h2 id="ab-prueba-titulo">Nucleus Mobile · Vista del técnico</h2>
-    <form method="dialog">
-      <button class="cc-dialogo-icono cc-dialogo-cerrar" aria-label="Cerrar vista de prueba" title="Cerrar" autofocus><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
-    </form>
-  </header>
-  <iframe id="ab-prueba-pantalla" class="ab-prueba-pantalla" title="Simulación de Nucleus Mobile" allow="camera; fullscreen" allowfullscreen></iframe>
-</dialog>
-{% endif %}
-<script src="{{ url_for('static', filename='js/abastecimiento.js', v=17) }}" defer></script>
+<script src="{{ url_for('static', filename='js/abastecimiento.js', v=18) }}" defer></script>
 {% if estado == 'consolidado' %}
 <script src="{{ url_for('static', filename='js/abastecimiento-portatiles.js', v=3) }}" defer></script>
 {% else %}
 <div class="cc-filtro" id="ab-filtro-tabla" role="dialog" aria-label="Filtrar columna" hidden></div>
-<script src="{{ url_for('static', filename='js/abastecimiento-tabla.js', v=1) }}" defer></script>
+<script src="{{ url_for('static', filename='js/abastecimiento-tabla.js', v=2) }}" defer></script>
 {% endif %}
 {% endblock %}

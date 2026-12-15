@@ -173,11 +173,17 @@ def test_abastecimiento_prueba_abre_como_celular(auth_client, servidor):
             pw.expect(validacion).to_have_css('text-decoration-line', 'none')
             assert validacion.evaluate("e => getComputedStyle(e).getPropertyValue('--cc-color')") != qr.evaluate(
                 "e => getComputedStyle(e).getPropertyValue('--cc-color')")
-            assert pagina.locator('#ab-abrir-prueba .fa-mobile-screen-button').count() == 1
-            pagina.get_by_role('link', name='Vista del técnico').click()
-            modal = pagina.get_by_role('dialog', name='Nucleus Mobile · Vista del técnico')
-            pw.expect(modal).to_be_visible()
-            pantalla = modal.frame_locator('iframe')
+            assert pagina.locator('[data-ab-buscar]').count() == 1
+            assert pagina.locator('#ab-abrir-prueba').count() == 0
+            movil_ctx = navegador.new_context(viewport={'width': 390, 'height': 844}, permissions=['camera'])
+            movil_ctx.add_cookies([{'name': 'session', 'value': cookie.value, 'url': servidor}])
+            movil = movil_ctx.new_page()
+            movil.route('**/api/perfil-personal', lambda ruta: ruta.fulfill(
+                json={'perfil': {'fecha_nacimiento': '1990-02-01'}, 'cumpleanos': []}))
+            movil.route('**/abastecimiento/catalogos?*ticket=CM*', lambda ruta: ruta.fulfill(
+                json={'tickets': ['CM-20261124-00000018']}))
+            movil.goto(servidor + '/abastecimiento/prueba/', wait_until='domcontentloaded')
+            pantalla = movil
             pw.expect(pantalla.get_by_text('TOTAL POR RENDIR')).to_be_visible()
             pantalla.locator('.mobile-ajustes summary').press('Enter')
             pantalla.get_by_role('link', name='Editar perfil').press('Enter')
@@ -199,7 +205,6 @@ def test_abastecimiento_prueba_abre_como_celular(auth_client, servidor):
             pantalla.get_by_role('link', name='Abastecimiento').press('Enter')
             pw.expect(pantalla.get_by_role('heading', name='Abastecimiento')).to_be_visible()
             pw.expect(pantalla.get_by_text('Modo de prueba · Técnico simulado')).to_have_count(0)
-            assert modal.bounding_box()['width'] <= 420
             pantalla.get_by_role('link', name='Bandeja').press('Enter')
             pw.expect(pantalla.get_by_role('heading', name='Mis pedidos')).to_be_visible()
             pw.expect(pantalla.get_by_role('navigation', name='Opciones de Abastecimiento')).to_have_count(0)
@@ -233,8 +238,7 @@ def test_abastecimiento_prueba_abre_como_celular(auth_client, servidor):
             campo_foto.get_by_role('button', name='Quitar foto').press('Enter')
             pw.expect(campo_foto.locator('img')).to_be_hidden()
 
-            modal.get_by_role('button', name='Cerrar vista de prueba').click()
-            pw.expect(modal).to_be_hidden()
+            movil_ctx.close()
             pagina.get_by_role('link', name=re.compile(r'^Generadores \d+$')).click()
             pagina.wait_for_load_state('domcontentloaded')
             pw.expect(pagina.locator('#ab-form-generador')).to_have_count(0)

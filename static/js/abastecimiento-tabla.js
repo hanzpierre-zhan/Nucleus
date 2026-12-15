@@ -1,6 +1,7 @@
 (() => {
   const tabla = document.querySelector('[data-ab-tabla]');
   const panel = document.getElementById('ab-filtro-tabla');
+  const busquedaGeneral = document.querySelector('[data-ab-buscar]');
   const cuerpo = tabla.tBodies[0];
   const vacio = cuerpo.querySelector('[data-sin-resultados]');
   const filas = [...cuerpo.querySelectorAll('[data-ab-fila]')];
@@ -15,6 +16,8 @@
   let orden = null, filtroAbierto = null;
 
   function coincide(fila) {
+    const general = busquedaGeneral ? normalizar(busquedaGeneral.value) : '';
+    if (general && !normalizar(fila.textContent).includes(general)) return false;
     return columnas.every(columna => {
       const {buscar, valores} = estado.get(columna);
       const texto = valor(fila, columna);
@@ -109,6 +112,7 @@
     buscar.focus({preventScroll: true});
   }
 
+  busquedaGeneral?.addEventListener('input', pintar);
   for (const columna of columnas) {
     const {buscar, ordenar, filtrar} = estado.get(columna);
     buscar.addEventListener('input', pintar);
