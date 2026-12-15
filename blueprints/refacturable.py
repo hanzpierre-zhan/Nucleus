@@ -567,8 +567,46 @@ def sustento(origen_id):
     if not filas:
         abort(404)
     fila = filas[0]
-    return jsonify({'registro': {campo: fila[campo] for campo in (
-        'id', 'cotizacion', 'fecha_inicio', 'fecha_fin', 'fotos', 'comentarios')}})
+    from blueprints.cotizacion import _resolver_sustento_cot, _leer_evidencia_wo, _split_wos
+    from services.sustento import efectivos
+    from services.cotizacion_ficha import ficha as ficha_sustento, items_cotizacion, usa_ficha
+    from services.lpu import listado
+    origen = db.session.get(NucleusData, origen_id)
+    try:
+        datos = json.loads(origen.data_json or '{}') if origen else {}
+    except (TypeError, ValueError):
+        datos = {}
+    claves_wo = _split_wos(datos.get('NUMERO WO'))
+    wos_detalle = []
+    for wo in (claves_wo or ['']):
+        try:
+            resolved = _resolver_sustento_cot(origen, wo, datos)
+        except Exception:
+            resolved = None
+        if not resolved:
+            wos_detalle.append({'wo': wo, 'encontrado': False})
+            continue
+        proyecto_wo, row_wo = resolved
+        try:
+            wf_data = json.loads(row_wo.data_json or '{}')
+            if not isinstance(wf_data, dict):
+                wf_data = {}
+            wf_data = efectivos(datos, wf_data, len(claves_wo) <= 1)
+            wf_data['_SUSTENTO_MANUAL'] = ficha_sustento(datos, wo)
+            wf_data['_key'] = row_wo.key_value
+            fotos_wo, bit_wo = _leer_evidencia_wo(row_wo, wf_data)
+        except Exception:
+            wf_data, fotos_wo, bit_wo = {'_SUSTENTO_MANUAL': {}}, {}, {}
+        wos_detalle.append({'wo': wo, 'encontrado': True, 'proyecto_id': getattr(proyecto_wo, 'id', None),
+                            'proyecto_nombre': getattr(proyecto_wo, 'nombre', ''), 'wo_data': wf_data,
+                            'fotos_urls': fotos_wo, 'bitacoras': bit_wo})
+    return jsonify({'registro': {
+        **{campo: fila[campo] for campo in ('id', 'cotizacion', 'fecha_inicio', 'fecha_fin', 'fotos', 'comentarios')},
+        'key': getattr(origen, 'key_value', '') if origen else '',
+        'items': items_cotizacion(datos),
+        'lpu': listado() if usa_ficha(datos) else [],
+        'wos': wos_detalle,
+    }})
 
 
 def _fotos_sustento(datos):

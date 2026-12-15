@@ -354,6 +354,109 @@
     if (!dialogo.open) dialogo.showModal();
   }
 
+  // Evidencia por ítem, igual que la ficha de Cotizaciones (solo lectura).
+  function campoLectura(contenedor, etiqueta, control, clase) {
+    const label = el('label', 'cc-pendiente-campo' + (clase ? ' ' + clase : ''));
+    label.append(el('span', null, etiqueta), control);
+    contenedor.append(label);
+    return control;
+  }
+
+  function construirEvidenciaItems(items, lpu, manual, legacy, comentarios) {
+    const evid = el('section', 'cc-ficha');
+    const titulo = el('h4', 'cc-ficha-titulo');
+    const ico = el('i', 'fa-solid fa-list-check');
+    ico.setAttribute('aria-hidden', 'true');
+    titulo.append(ico, el('span', null, 'Evidencia de los ítems (' + items.length + ')'));
+    evid.append(titulo);
+    if (!items.length) {
+      evid.append(el('p', 'cc-nota', 'La cotización no tiene ítems.'));
+      for (const [fase, nombre] of [['inicio', 'Inicio'], ['proceso', 'Proceso'], ['cierre', 'Cierre']]) {
+        if (comentarios?.[fase]) evid.append(el('p', 'cc-nota', nombre + ': ' + comentarios[fase]));
+      }
+      return evid;
+    }
+    const fotosItems = {...(manual.item_photos || {})};
+    const hayFotosItems = Object.values(fotosItems).some(grupo => Array.isArray(grupo) && grupo.length);
+    if (!hayFotosItems && legacy) {
+      const fotos = [];
+      for (const [fase, nombre] of [['inicio', 'before'], ['proceso', 'during'], ['cierre', 'after']]) {
+        for (const url of (legacy[fase] || [])) if (url) fotos.push({url, phase: nombre});
+      }
+      if (fotos.length) fotosItems[items[0].key] = fotos;
+    }
+    const detalles = manual.item_details || {};
+    for (const item of items) {
+      const caja = el('details', 'cn-op-item');
+      caja.open = true;
+      const fotos = (fotosItems[item.key] || []).filter(f => f && f.url);
+      const cabeza = el('summary');
+      const cuenta = el('small', fotos.length + (fotos.length === 1 ? ' foto' : ' fotos'));
+      cabeza.append(el('span', null, 'Ítem ' + item.numero + ' · ' + item.texto), cuenta);
+      caja.append(cabeza);
+      const previo = detalles[item.key] || {};
+      const codigo = previo.unique_code || item.unique_code || '8828126757';
+      const fila = (lpu || []).find(x => x.code === codigo);
+      const campos = el('div', 'cn-op-rejilla cn-op-3');
+      const sel = el('select');
+      sel.disabled = true;
+      (lpu || []).forEach(x => sel.add(new Option(x.code, x.code)));
+      if (!(lpu || []).some(x => x.code === codigo)) sel.add(new Option(codigo, codigo));
+      sel.value = codigo;
+      campoLectura(campos, 'Código único', sel);
+      const v = (k, def) => (previo.unique_code ? previo[k] : undefined) ?? def;
+      const textoInput = valor => {
+        const input = el('input');
+        input.type = 'text';
+        input.value = valor ?? '';
+        input.disabled = true;
+        return input;
+      };
+      const textoArea = valor => {
+        const area = el('textarea');
+        area.rows = 2;
+        area.value = valor ?? '';
+        area.disabled = true;
+        return area;
+      };
+      campoLectura(campos, 'Unidad', textoInput(v('unit', fila?.unit ?? item.und ?? '')));
+      campoLectura(campos, 'Comentario', textoInput(previo.remarks === item.texto ? '' : (previo.remarks || '')));
+      campoLectura(campos, 'Descripción de la partida (Esp)',
+        textoArea(v('description_es', fila?.description_es ?? item.texto ?? '')));
+      campoLectura(campos, 'LPU description (Eng)', textoArea(v('description_en', fila?.description_en ?? '')));
+      campoLectura(campos, 'Descripción de la actividad',
+        textoArea(v('activity', fila?.activity || fila?.description_es || '')));
+      caja.append(campos);
+      const fases = el('div', 'cn-op-fases');
+      for (const [fase, nombre] of [['before', 'Antes'], ['during', 'Durante'], ['after', 'Después']]) {
+        const s = el('div', 'cn-op-fase');
+        s.append(el('strong', 'cn-op-fase-titulo', nombre));
+        const tira = el('div', 'cn-op-tira');
+        fotos.forEach(foto => {
+          if ((foto.phase || 'before') !== fase) return;
+          const figura = el('figure');
+          const a = el('a');
+          a.href = foto.url;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          a.className = 'lqc-miniatura';
+          const img = el('img');
+          img.src = foto.url;
+          img.loading = 'lazy';
+          img.alt = nombre + ' · Ítem ' + item.numero;
+          a.append(img);
+          figura.append(a);
+          tira.append(figura);
+        });
+        s.append(tira);
+        fases.append(s);
+      }
+      caja.append(fases);
+      evid.append(caja);
+    }
+    return evid;
+  }
+
   async function detalle(caso, tipo, titulo, clave) {
     const turno = ++turnoDetalle;
     const ruta = '/liquidaciones/api/registros/' + caso.id;
@@ -402,6 +505,52 @@
       return;
     }
 
+    if (tipo === 'reporte') {
+      if (caso.reporte_fotografico !== 'Pendiente') {
+        botones.push(['Descargar reporte fotográfico (ZIP)', 'lqc-verde', 'fa-images', abrirEnPestana(ruta + '/expediente?documentos=reporte')]);
+      }
+      const cuerpoReporte = el('div', 'lqc-apilado');
+      cuerpoReporte.append(el('p', 'cc-nota', 'Cargando el reporte fotográfico…'));
+      ventanaDetalle(cabezaCaso, cuerpoReporte, null, botones);
+      try {
+        const respuesta = await fetch(ruta + '/sustento');
+        if (!respuesta.ok) throw Error('No se pudo cargar el reporte fotográfico.');
+        const {registro} = await respuesta.json();
+        if (turno !== turnoDetalle) return;
+        const items = registro.items || [];
+        const lpu = registro.lpu || [];
+        const lista = (registro.wos || []).filter(w => w && w.encontrado);
+        const wos = lista.length ? lista : [{wo: '', wo_data: {}}];
+        const selector = el('div', 'cn-op-wos');
+        const cont = el('div');
+        const pintar = indice => {
+          const entry = wos[indice] || {};
+          const datos = entry.wo_data || {};
+          const manual = datos._SUSTENTO_MANUAL || {};
+          const legacy = entry.fotos_urls && Object.values(entry.fotos_urls).some(a => Array.isArray(a) && a.length)
+            ? entry.fotos_urls : registro.fotos;
+          cont.replaceChildren(construirEvidenciaItems(items, lpu, manual, legacy, entry.bitacoras || registro.comentarios));
+        };
+        if (wos.length > 1) {
+          wos.forEach((w, i) => {
+            const boton = el('button', i === 0 ? 'activo' : '', w.wo || 'Sin WO');
+            boton.type = 'button';
+            boton.addEventListener('click', () => {
+              selector.querySelectorAll('button').forEach(x => x.classList.toggle('activo', x === boton));
+              pintar(i);
+            });
+            selector.append(boton);
+          });
+          cuerpoReporte.replaceChildren(selector, cont);
+        } else {
+          cuerpoReporte.replaceChildren(cont);
+        }
+        pintar(0);
+      } catch (error) {
+        if (turno === turnoDetalle) cuerpoReporte.replaceChildren(el('p', 'cc-nota', error.message));
+      }
+      return;
+    }
     // Expediente y reporte fotográfico: documentos arriba y el reporte con sus fotos a la derecha.
     if (tipo === 'expediente') {
       botones.push(['Descargar expediente (ZIP)', 'lqc-azul', 'fa-file-zipper', abrirEnPestana(ruta + '/expediente')]);
