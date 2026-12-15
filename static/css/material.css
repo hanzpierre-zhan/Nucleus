@@ -587,3 +587,14 @@
 @media (max-width: 760px) {
   .mat-stock-fila-cinco { grid-template-columns: 1fr 1fr; }
 }
+
+/* Datos del ingreso en una fila de 3 campos y total de cantidades al pie de los materiales. */
+.mat-stock-fila-tres { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr) minmax(0, 1.1fr); gap: 10px; align-items: start; }
+.mat-materiales-pie { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.mat-material-total {
+  display: inline-flex; align-items: baseline; gap: 8px; margin-left: auto; padding: 7px 12px;
+  border: 1px solid var(--ios-hairline); border-radius: 9px; background: var(--ios-card-bg, #fff);
+  font-size: 12px; color: var(--ios-secondary);
+}
+.mat-material-total strong { font-size: 15px; color: var(--ios-label); font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .mat-stock-fila-tres { grid-template-columns: 1fr; } }

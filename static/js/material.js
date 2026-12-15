@@ -148,22 +148,18 @@
     const listaMateriales = movimiento.querySelector('[data-mat-materiales-lista]');
     const plantillaMaterial = document.getElementById('mat-material-plantilla');
     const jsonMateriales = movimiento.querySelector('[data-mat-materiales-json]');
-    const totalInput = movimiento.querySelector('[data-mat-total]');
-    const saldoInput = movimiento.querySelector('[data-mat-saldo]');
+    const totalCantidad = movimiento.querySelector('[data-mat-total-cantidad]');
     const agregarMaterial = movimiento.querySelector('[data-mat-agregar-material]');
 
     const numero = (valor) => {
       const n = parseFloat(String(valor ?? '').replace(',', '.'));
       return Number.isFinite(n) ? n : 0;
     };
-    const totalGuia = () => numero(totalInput?.value);
     const sumaCantidades = () => [...(listaMateriales?.querySelectorAll('[data-mat-material-cantidad]') || [])]
       .reduce((total, entrada) => total + numero(entrada.value), 0);
-    const pintarSaldo = () => {
-      if (!saldoInput) return;
-      const total = totalGuia();
-      const saldo = Math.max(total - sumaCantidades(), 0);
-      saldoInput.value = total ? String(Math.round(saldo * 1000) / 1000) : '';
+    const pintarTotal = () => {
+      const total = sumaCantidades();
+      if (totalCantidad) totalCantidad.textContent = total ? String(Math.round(total * 1000) / 1000) : '0';
     };
     const actualizarFilaMaterial = (fila) => {
       const select = fila.querySelector('[data-mat-material-select]');
@@ -184,21 +180,21 @@
       const select = fila.querySelector('[data-mat-material-select]');
       const cantidad = fila.querySelector('[data-mat-material-cantidad]');
       select?.addEventListener('change', () => actualizarFilaMaterial(fila));
-      cantidad?.addEventListener('input', pintarSaldo);
+      cantidad?.addEventListener('input', pintarTotal);
       fila.querySelector('[data-mat-quitar-material]')?.addEventListener('click', () => {
         if (listaMateriales.children.length <= 1) {
           if (select) select.value = '';
           if (cantidad) cantidad.value = '';
           actualizarFilaMaterial(fila);
-          pintarSaldo();
+          pintarTotal();
           return;
         }
         fila.remove();
-        pintarSaldo();
+        pintarTotal();
       });
       listaMateriales.appendChild(fila);
       actualizarFilaMaterial(fila);
-      pintarSaldo();
+      pintarTotal();
       return fila;
     };
     agregarMaterial?.addEventListener('click', () => {
@@ -206,8 +202,6 @@
       fila?.querySelector('[data-mat-material-select]')?.focus();
     });
     crearFilaMaterial();
-    totalInput?.addEventListener('input', pintarSaldo);
-    totalInput?.addEventListener('change', pintarSaldo);
 
     movimiento.querySelector('form')?.addEventListener('submit', (evento) => {
       const filas = [...(listaMateriales?.querySelectorAll('[data-mat-material-fila]') || [])];
@@ -234,12 +228,6 @@
       if (!items.length) {
         evento.preventDefault();
         (window.nucleusAlert || alert)('Agrega al menos un material.');
-        return;
-      }
-      const total = totalGuia();
-      if (total > 0 && sumaCantidades() > total + 1e-6) {
-        evento.preventDefault();
-        (window.nucleusAlert || alert)('La cantidad ingresada supera el total de la guía (' + total + ').');
         return;
       }
       if (jsonMateriales) jsonMateriales.value = JSON.stringify(items);
