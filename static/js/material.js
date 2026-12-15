@@ -18,10 +18,20 @@
   document.querySelectorAll('[data-mat-nuevo]').forEach((boton) =>
     boton.addEventListener('click', () => abrirDialogo(document.getElementById('mat-movimiento-dialogo'))));
 
-  // ── Ventana de validar: detalle del material y su foto ──
+  // ── Ventana de validar: liquidación completa (varios materiales y sus fotos) ──
   const validarDialogo = document.getElementById('cc-solicitud-dialogo');
   const validarForm = document.getElementById('mat-validar-form');
   const validarConfirmar = document.getElementById('mat-validar-confirmar');
+  const filaDato = (etiqueta, valor) => {
+    const caja = document.createElement('div');
+    caja.className = 'cc-ficha-fila';
+    const dt = document.createElement('dt');
+    dt.textContent = etiqueta;
+    const dd = document.createElement('dd');
+    dd.textContent = valor || '—';
+    caja.append(dt, dd);
+    return caja;
+  };
   validarConfirmar?.addEventListener('click', () => {
     if (!validarForm) return;
     validarConfirmar.disabled = true;
@@ -29,51 +39,77 @@
     else validarForm.submit();
   });
   document.querySelectorAll('[data-mat-validar]').forEach((boton) => {
-    boton.addEventListener('click', () => {
+    boton.addEventListener('click', async () => {
       if (!validarDialogo || !validarForm) return;
-      const datos = boton.dataset;
-      const lista = validarDialogo.querySelector('#mat-validar-datos');
-      const filas = [
-        ['Fecha', datos.fecha],
-        ['CM / PM', datos.tipo],
-        ['Site', datos.site],
-        ['Técnico', datos.tecnico],
-        ['Documento', datos.documento],
-        ['Código', datos.codigo],
-        ['Material', datos.material],
-        ['Cantidad', [datos.cantidad, datos.unidad].filter(Boolean).join(' ')],
-      ];
-      lista.replaceChildren(...filas.map(([etiqueta, valor]) => {
-        const caja = document.createElement('div');
-        caja.className = 'cc-ficha-fila';
-        const dt = document.createElement('dt');
-        dt.textContent = etiqueta;
-        const dd = document.createElement('dd');
-        dd.textContent = valor || '—';
-        caja.append(dt, dd);
-        return caja;
-      }));
-      const cajaFoto = validarDialogo.querySelector('#mat-validar-foto');
-      cajaFoto.replaceChildren();
-      if (datos.foto) {
-        const enlace = document.createElement('a');
-        enlace.href = datos.foto;
-        enlace.target = '_blank';
-        enlace.rel = 'noopener';
-        const img = document.createElement('img');
-        img.src = datos.foto;
-        img.alt = 'Foto de la liquidación';
-        enlace.append(img);
-        cajaFoto.append(enlace);
-      } else {
-        const aviso = document.createElement('p');
-        aviso.className = 'cc-nota';
-        aviso.textContent = 'Sin foto adjunta.';
-        cajaFoto.append(aviso);
+      try {
+        const respuesta = await fetch('/api/material/detalle/' + encodeURIComponent(boton.dataset.id || ''),
+          {headers: {Accept: 'application/json'}});
+        const datos = await respuesta.json().catch(() => ({}));
+        if (!respuesta.ok || !datos.registro) throw Error(datos.error || 'No se pudo cargar el detalle.');
+        const registro = datos.registro;
+        const lista = validarDialogo.querySelector('#mat-validar-datos');
+        const generales = [
+          ['Fecha', registro.fecha],
+          ['CM / PM', registro.tipo_mtto],
+          ['Site', registro.site],
+          ['Técnico', registro.tecnico],
+          ['Documento', registro.documento],
+        ];
+        if (registro.ticket) generales.push(['Ticket', registro.ticket]);
+        lista.replaceChildren(...generales.map(([etiqueta, valor]) => filaDato(etiqueta, valor)));
+
+        const materiales = registro.materiales || [];
+        validarDialogo.querySelector('#mat-validar-cantidad').textContent = String(materiales.length);
+        validarDialogo.querySelector('#mat-validar-materiales').replaceChildren(...materiales.map((m) =>
+          filaDato(m.codigo, [m.material, [m.cantidad, m.unidad].filter(Boolean).join(' ')].filter(Boolean).join(' · '))));
+
+        const fotos = validarDialogo.querySelector('#mat-validar-fotos');
+        fotos.replaceChildren();
+        if (!materiales.length) {
+          const aviso = document.createElement('p');
+          aviso.className = 'cc-nota';
+          aviso.textContent = 'Sin materiales registrados.';
+          fotos.append(aviso);
+        } else {
+          for (const m of materiales) {
+            const figura = document.createElement('figure');
+            figura.className = 'mat-validar-foto-item';
+            if (m.foto) {
+              const enlace = document.createElement('a');
+              enlace.href = m.foto;
+              enlace.target = '_blank';
+              enlace.rel = 'noopener';
+              const img = document.createElement('img');
+              img.src = m.foto;
+              img.alt = 'Foto de ' + m.material;
+              enlace.append(img);
+              figura.append(enlace);
+            } else {
+              const vacio = document.createElement('div');
+              vacio.className = 'mat-validar-sin-foto';
+              vacio.textContent = 'Sin foto adjunta';
+              figura.append(vacio);
+            }
+            const pie = document.createElement('figcaption');
+            pie.textContent = [m.codigo, m.material, [m.cantidad, m.unidad].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+            figura.append(pie);
+            fotos.append(figura);
+          }
+        }
+
+        for (const viejo of [...validarForm.querySelectorAll('input[name="ids"]')]) viejo.remove();
+        for (const ident of (registro.ids || [registro.id])) {
+          const oculto = document.createElement('input');
+          oculto.type = 'hidden';
+          oculto.name = 'ids';
+          oculto.value = String(ident);
+          validarForm.append(oculto);
+        }
+        if (validarConfirmar) validarConfirmar.disabled = false;
+        if (!validarDialogo.open) validarDialogo.showModal();
+      } catch (error) {
+        (window.nucleusAlert || alert)(error.message || 'No se pudo cargar el detalle.');
       }
-      if (validarConfirmar) validarConfirmar.disabled = false;
-      validarForm.elements.ids.value = datos.id || '';
-      validarDialogo.showModal();
     });
   });
 

@@ -264,6 +264,7 @@ def registrar(tipo, tecnico, datos, archivo=None, creado_por=''):
         material_codigo=material['codigo'][:40], material_descripcion=material['descripcion'][:300],
         unidad=material['unidad'][:40], cantidad=cantidad, total_guia=total_guia,
         ticket=str(datos.get('ticket') or '').strip()[:40],
+        grupo=str(datos.get('grupo') or '').strip()[:40],
         foto=foto,
         estado=str(datos.get('estado') or estado_por_defecto)[:20],
         creado_por=str(creado_por or '')[:100], creado_en=ahora_peru().replace(tzinfo=None),
@@ -273,16 +274,35 @@ def registrar(tipo, tecnico, datos, archivo=None, creado_por=''):
     return fila
 
 
-def validar(ids, usuario=''):
-    """Pasa registros de la Bandeja a Liquidado. Devuelve cuántos cambió."""
+def _filas_con_grupo(ids, tipo, estado):
+    """Incluye todos los materiales de la misma liquidación (grupo) al validar/devolver."""
     ids = [int(i) for i in ids if str(i).isdigit()]
     if not ids:
-        raise ValueError('Selecciona al menos un registro de la bandeja.')
+        return []
     filas = MaterialMovimiento.query.filter(
         MaterialMovimiento.id.in_(ids),
-        MaterialMovimiento.tipo == 'LIQUIDACION',
-        MaterialMovimiento.estado == 'BANDEJA',
+        MaterialMovimiento.tipo == tipo,
+        MaterialMovimiento.estado == estado,
     ).all()
+    grupos = {str(f.grupo or '').strip() for f in filas if str(f.grupo or '').strip()}
+    if grupos:
+        extras = MaterialMovimiento.query.filter(
+            MaterialMovimiento.tipo == tipo,
+            MaterialMovimiento.estado == estado,
+            MaterialMovimiento.grupo.in_(grupos),
+        ).all()
+        por_id = {f.id: f for f in filas}
+        for f in extras:
+            por_id.setdefault(f.id, f)
+        filas = list(por_id.values())
+    return filas
+
+
+def validar(ids, usuario=''):
+    """Pasa registros de la Bandeja a Liquidado. Devuelve cuántos cambió."""
+    if not any(str(i).isdigit() for i in ids):
+        raise ValueError('Selecciona al menos un registro de la bandeja.')
+    filas = _filas_con_grupo(ids, 'LIQUIDACION', 'BANDEJA')
     if not filas:
         raise ValueError('Los registros seleccionados ya no están en la bandeja.')
     for fila in filas:
@@ -295,14 +315,9 @@ def validar(ids, usuario=''):
 
 def rechazar(ids, usuario=''):
     """Rechaza registros de la Bandeja; salen del flujo de liquidación."""
-    ids = [int(i) for i in ids if str(i).isdigit()]
-    if not ids:
+    if not any(str(i).isdigit() for i in ids):
         raise ValueError('Selecciona al menos un registro de la bandeja.')
-    filas = MaterialMovimiento.query.filter(
-        MaterialMovimiento.id.in_(ids),
-        MaterialMovimiento.tipo == 'LIQUIDACION',
-        MaterialMovimiento.estado == 'BANDEJA',
-    ).all()
+    filas = _filas_con_grupo(ids, 'LIQUIDACION', 'BANDEJA')
     if not filas:
         raise ValueError('Los registros seleccionados ya no están en la bandeja.')
     for fila in filas:
@@ -315,14 +330,9 @@ def rechazar(ids, usuario=''):
 
 def devolver(ids, usuario=''):
     """Devuelve registros de Liquidado a la Bandeja para corregir."""
-    ids = [int(i) for i in ids if str(i).isdigit()]
-    if not ids:
+    if not any(str(i).isdigit() for i in ids):
         raise ValueError('Selecciona al menos un registro liquidado.')
-    filas = MaterialMovimiento.query.filter(
-        MaterialMovimiento.id.in_(ids),
-        MaterialMovimiento.tipo == 'LIQUIDACION',
-        MaterialMovimiento.estado == 'LIQUIDADO',
-    ).all()
+    filas = _filas_con_grupo(ids, 'LIQUIDACION', 'LIQUIDADO')
     if not filas:
         raise ValueError('Los registros seleccionados ya no están liquidados.')
     for fila in filas:

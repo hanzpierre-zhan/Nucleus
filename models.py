@@ -469,6 +469,7 @@ class MaterialMovimiento(db.Model):
     cantidad = db.Column(db.Float, nullable=False, default=1)
     total_guia = db.Column(db.Float, nullable=False, default=0)
     ticket = db.Column(db.String(40), nullable=False, default='')
+    grupo = db.Column(db.String(40), nullable=False, default='', index=True)
     foto = db.Column(db.String(200), nullable=False, default='')
     estado = db.Column(db.String(20), nullable=False, default='BANDEJA', index=True)
     validado_por = db.Column(db.String(100), nullable=False, default='')

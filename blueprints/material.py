@@ -348,6 +348,43 @@ def foto(rid):
                     headers={'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff'})
 
 
+@bp.get('/api/material/detalle/<int:rid>')
+@login_required
+def api_detalle(rid):
+    _acceso()
+    fila = db.session.get(MaterialMovimiento, rid)
+    if not fila:
+        abort(404)
+    grupo = str(fila.grupo or '').strip()
+    if fila.tipo == 'LIQUIDACION' and grupo:
+        filas = (MaterialMovimiento.query
+                 .filter_by(tipo='LIQUIDACION', estado=fila.estado, grupo=grupo)
+                 .order_by(MaterialMovimiento.id).all())
+    else:
+        filas = [fila]
+    materiales = [{
+        'id': m.id,
+        'codigo': m.material_codigo,
+        'material': m.material_descripcion,
+        'unidad': m.unidad,
+        'cantidad': '%g' % (m.cantidad or 0),
+        'foto': url_for('material.foto', rid=m.id) if m.foto else '',
+    } for m in filas]
+    return jsonify(registro={
+        'id': fila.id,
+        'ids': [m.id for m in filas],
+        'grupo': grupo,
+        'fecha': fila.fecha.strftime('%d/%m/%Y'),
+        'tipo_mtto': fila.tipo_mtto,
+        'site': fila.site,
+        'tecnico': fila.tecnico_nombre,
+        'documento': fila.tecnico_documento,
+        'ticket': fila.ticket or '',
+        'estado': fila.estado,
+        'materiales': materiales,
+    })
+
+
 @bp.get('/api/material/catalogo')
 @login_required
 def api_catalogo():
@@ -540,11 +577,12 @@ def guardar_movil():
     if len(items) > 30:
         return jsonify(error='Puedes agregar hasta 30 materiales por envío.'), 400
     comunes = request.form.to_dict()
+    grupo = 'LIQ-' + secrets.token_hex(8).upper()
     registros = []
     for n, item in enumerate(items):
         if not isinstance(item, dict):
             return jsonify(error='Revisa los materiales enviados.'), 400
-        datos = {**comunes, 'material': item.get('material'), 'cantidad': item.get('cantidad')}
+        datos = {**comunes, 'material': item.get('material'), 'cantidad': item.get('cantidad'), 'grupo': grupo}
         archivo = request.files.get('foto_%d' % n) or (request.files.get('foto') if len(items) == 1 else None)
         try:
             fila = mat.registrar('LIQUIDACION', tecnico, datos, archivo, creado_por=tecnico['nombre'])
