@@ -649,3 +649,26 @@
   .mat-validar-contenido { grid-template-columns: 1fr; }
   .mat-validar-datos { grid-template-columns: 1fr; }
 }
+
+/* Acciones circulares en Bandeja, iguales a los botones rápidos de los demás módulos. */
+.mat-accion-redonda {
+  display: inline-grid; place-items: center; width: 30px !important; height: 30px !important;
+  min-width: 0 !important; min-height: 0 !important; padding: 0 !important; margin-left: 6px;
+  border: 0 !important; border-radius: 50% !important; clip-path: circle(50%);
+  background: #1d4ed8 !important; color: #fff !important; font-size: 12px; line-height: 1;
+  cursor: pointer; vertical-align: middle; text-decoration: none; box-shadow: none !important;
+}
+.mat-accion-redonda:hover { filter: brightness(1.08); }
+.mat-accion-redonda.mat-accion-ok { background: #16a34a !important; }
+.mat-accion-redonda.mat-accion-no { background: #b91c1c !important; }
+.mat-accion-redonda.mat-accion-foto { background: #1d4ed8 !important; }
+.mat-col-acciones { min-width: 128px !important; }
+
+/* Ventana de validación con el sistema común #cc-solicitud-dialogo. */
+#cc-solicitud-dialogo .mat-validar-foto {
+  margin: 0; border-radius: 10px; overflow: hidden; background: var(--ios-fill);
+  min-height: 220px; display: flex; align-items: center; justify-content: center;
+}
+#cc-solicitud-dialogo .mat-validar-foto a { display: block; width: 100%; }
+#cc-solicitud-dialogo .mat-validar-foto img { display: block; width: 100%; max-height: 380px; object-fit: contain; }
+#cc-solicitud-dialogo .mat-validar-foto p { margin: 0; padding: 16px; font-size: 12.5px; color: var(--ios-secondary); }

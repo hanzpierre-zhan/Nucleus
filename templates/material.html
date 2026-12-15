@@ -1,7 +1,8 @@
 {% extends 'base.html' %}
 {% block title %}Material · Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=33) }}">
+<link rel="stylesheet" href="/static/css/caja-chica.css?v=116">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=34) }}">
 <section class="mat-page" aria-label="Material" data-pestana="{{ pestana }}">
   {% if aviso %}<p class="mat-aviso ok" role="status">{{ aviso }}</p>{% endif %}
   {% if error %}<p class="mat-aviso error" role="alert">{{ error }}</p>{% endif %}
@@ -86,21 +87,21 @@
               {% if pestana == 'liquidado' %}
               <input type="checkbox" name="ids" value="{{ fila.id }}" form="mat-acciones" data-mat-fila aria-label="Seleccionar {{ fila.material_codigo }}">
               {% endif %}
-              {% if fila.foto %}<a class="mat-foto-icono" href="{{ url_for('material.foto', rid=fila.id) }}" target="_blank" rel="noopener" title="Ver foto" aria-label="Ver foto"><i class="fa-solid fa-camera" aria-hidden="true"></i></a>{% endif %}
+              {% if fila.foto %}<a class="mat-accion-redonda mat-accion-foto" href="{{ url_for('material.foto', rid=fila.id) }}" target="_blank" rel="noopener" title="Ver foto" aria-label="Ver foto"><i class="fa-solid fa-camera" aria-hidden="true"></i></a>{% endif %}
               {% if pestana == 'bandeja' %}
-              <button type="button" class="mat-accion-boton mat-accion-ok" data-mat-validar
+              <button type="button" class="mat-accion-redonda mat-accion-ok" data-mat-validar title="Validar" aria-label="Validar {{ fila.material_codigo }}"
                       data-id="{{ fila.id }}" data-fecha="{{ fila.fecha.strftime('%d/%m/%Y') }}"
                       data-tipo="{{ fila.tipo_mtto }}" data-site="{{ fila.site }}"
                       data-tecnico="{{ fila.tecnico_nombre }}" data-documento="{{ fila.tecnico_documento }}"
                       data-codigo="{{ fila.material_codigo }}" data-material="{{ fila.material_descripcion }}"
                       data-cantidad="{{ '%g'|format(fila.cantidad) }}" data-unidad="{{ fila.unidad }}"
                       data-foto="{% if fila.foto %}{{ url_for('material.foto', rid=fila.id) }}{% endif %}">
-                <i class="fa-solid fa-check" aria-hidden="true"></i> Validar
+                <i class="fa-solid fa-check" aria-hidden="true"></i>
               </button>
               <form method="post" action="{{ url_for('material.rechazar') }}" class="mat-accion-form">
                 <input type="hidden" name="csrf" value="{{ csrf }}">
                 <input type="hidden" name="ids" value="{{ fila.id }}">
-                <button type="submit" class="mat-accion-boton mat-accion-no" title="Rechazar" aria-label="Rechazar {{ fila.material_codigo }}"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Rechazar</button>
+                <button type="submit" class="mat-accion-redonda mat-accion-no" title="Rechazar" aria-label="Rechazar {{ fila.material_codigo }}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
               </form>
               {% endif %}
             </td>
@@ -242,25 +243,33 @@
   </tr>
 </template>
 
-<dialog id="mat-validar-dialogo" class="mat-dialogo mat-dialogo-validar" aria-labelledby="mat-validar-titulo">
+<dialog id="cc-solicitud-dialogo" aria-labelledby="cc-solicitud-titulo">
   <header>
-    <div>
-      <h2 id="mat-validar-titulo">Detalle de liquidación</h2>
-      <p class="mat-nota">Revisa el material y su foto antes de validar.</p>
+    <h2 id="cc-solicitud-titulo">Detalle de liquidación</h2>
+    <div class="cc-dialogo-acciones">
+      <button type="button" class="cc-dialogo-icono cc-dialogo-guardar" id="mat-validar-confirmar" title="Validar" aria-label="Validar"><i class="fa-solid fa-check" aria-hidden="true"></i></button>
+      <form method="dialog"><button type="submit" class="cc-dialogo-icono cc-dialogo-cerrar" aria-label="Cerrar detalle" title="Cerrar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></form>
     </div>
-    <button type="button" class="mat-dialogo-cerrar" data-mat-cerrar aria-label="Cerrar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
   </header>
-  <div class="mat-validar-contenido">
-    <dl class="mat-validar-datos" data-mat-validar-datos></dl>
-    <figure class="mat-validar-foto" data-mat-validar-foto></figure>
+  <div id="cc-solicitud-contenido">
+    <div class="cc-validacion-columnas">
+      <div class="cc-validacion-izquierda">
+        <section class="cc-ficha">
+          <h4 class="cc-ficha-titulo"><i class="fa-solid fa-file-lines" aria-hidden="true"></i><span>Detalle de lo liquidado</span></h4>
+          <dl class="cc-ficha-datos" id="mat-validar-datos"></dl>
+        </section>
+      </div>
+      <div class="cc-validacion-derecha">
+        <section class="cc-ficha">
+          <h4 class="cc-ficha-titulo"><i class="fa-solid fa-camera" aria-hidden="true"></i><span>Foto de la liquidación</span></h4>
+          <figure class="mat-validar-foto" id="mat-validar-foto"></figure>
+        </section>
+      </div>
+    </div>
   </div>
-  <form method="post" action="{{ url_for('material.validar') }}" id="mat-validar-form">
+  <form method="post" action="{{ url_for('material.validar') }}" id="mat-validar-form" hidden>
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="hidden" name="ids" value="">
-    <footer>
-      <button type="button" class="mat-btn-secundario" data-mat-cerrar>Cancelar</button>
-      <button type="submit" class="mat-btn-primario"><i class="fa-solid fa-check" aria-hidden="true"></i> Validar</button>
-    </footer>
   </form>
 </dialog>
 
@@ -330,7 +339,7 @@
 </dialog>
 {% endif %}
 
-<script src="{{ url_for('static', filename='js/material.js', v=20) }}" defer></script>
+<script src="{{ url_for('static', filename='js/material.js', v=21) }}" defer></script>
 {% endblock %}
 
 
