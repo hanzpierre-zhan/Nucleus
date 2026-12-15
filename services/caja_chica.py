@@ -1030,6 +1030,7 @@ def a_dict(sol, gestion=False):
         'depositado_en': sol.depositado_en.isoformat(timespec='minutes') if sol.depositado_en else '',
         'archivado_en': sol.archivado_en.isoformat(timespec='minutes') if sol.archivado_en else '',
         'validado_por': sol.validado_por or '',
+        'validado_en': sol.validado_en.isoformat(timespec='minutes') if sol.validado_en else '',
         # Nombre de presentación de quien validó (el identificador de auditoría no se toca).
         'validado_por_nombre': nombre_usuario(sol.validado_por),
         'deposito_monto': dinero(sol.deposito_monto) if sol.deposito_monto is not None else '',
