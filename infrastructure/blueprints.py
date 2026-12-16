@@ -28,6 +28,7 @@ def _register_blueprints(app):
     from blueprints.abastecimiento import bp as abastecimiento_bp
     from blueprints.sla import bp as sla_bp
     from blueprints.operaciones import bp as operaciones_bp
+    from blueprints.operaciones_modulo import bp as operaciones_modulo_bp
 
     for _bp in (
         auth_bp,
@@ -54,6 +55,7 @@ def _register_blueprints(app):
         abastecimiento_bp,
         sla_bp,
         operaciones_bp,
+        operaciones_modulo_bp,
     ):
         app.register_blueprint(_bp)
     app.register_blueprint(

@@ -30,6 +30,12 @@
 .cn-neutro { background: #475569 !important; }
 .cn-gestion .cc-acciones-rapidas { display: flex; gap: 6px; justify-content: center; }
 .cn-gestion .cc-acciones-rapidas.cc-col-acciones { justify-content: flex-start; }
+/* Acciones de cada fila: siempre en una sola línea, alineadas a la izquierda. */
+.cn-gestion .cc-tabla .cc-acciones-rapidas.cc-col-acciones {
+  display: flex !important; flex-wrap: nowrap !important; align-items: center !important;
+  justify-content: flex-start !important; gap: 6px !important; width: 100%;
+}
+.cn-gestion .cc-tabla .cc-acciones-rapidas.cc-col-acciones > .cc-rapida { flex: 0 0 auto; }
 
 /* Estado como etiqueta de color */
 .cc-chip.cn-e-registro { background: rgba(100, 116, 139, .18); color: #94a3b8; }
@@ -278,6 +284,15 @@ body .cn-factura-quitar { width: 28px !important; height: 28px !important; min-h
 
 /* Operaciones: una columna en el orden de la ficha clásica. */
 .cn-op-columna { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.cn-acciones-ficha { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding: 12px 2px 4px; border-top: 1px solid var(--ios-hairline); }
+.cn-acciones-ficha button { display: inline-flex; align-items: center; gap: 7px; padding: 9px 14px; border-radius: 10px; border: 0; cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 700; color: #fff !important; }
+.cn-acciones-ficha button:disabled { opacity: .55; cursor: default; }
+.cn-acciones-ficha button.cn-azul { background: #1d4ed8 !important; }
+.cn-acciones-ficha button.cn-verde { background: #217346 !important; }
+.cn-acciones-ficha button.cn-neutro { background: #475569 !important; }
+.cn-acciones-ficha button.cn-naranja { background: #a14a08 !important; }
+.cn-acciones-ficha button.cn-morado { background: #6d28d9 !important; }
+.cn-acciones-ficha button.cn-rojo { background: #b91c1c !important; }
 .cn-op-columna .cc-ficha, .cn-op-rejilla > *, .cn-op-fase { min-width: 0; }
 .cn-op-rejilla .cc-pendiente-campo { grid-template-columns: minmax(0, 1fr); }
 .cn-op-rejilla :is(input, select, textarea) { min-width: 0; }

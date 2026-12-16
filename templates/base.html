@@ -71,7 +71,7 @@
                 {% if request.path == '/espacios' and navegacion_negocio and not navegacion_negocio.admin %}
                 {% include '_navegacion_proyectos.html' %}
                 {% else %}
-                {# Menú por tema: Indicadores, Operación FLM, Personal, Finanzas, Logística y Administración.
+                {# Menú por tema: Indicadores, Operación FLM, Personal, Gestión, Logística y Administración.
                    Cada opción conserva su permiso; un grupo sin opciones visibles no se muestra. #}
                 {% set _nombres = proyectos_list | map(attribute='nombre') | list %}
                 {% macro _modulo(nombre) %}{% for p in proyectos_list %}{% if p.nombre == nombre %}{{ p.id }}{% endif %}{% endfor %}{% endmacro %}
@@ -129,13 +129,16 @@
                 {% endif %}
                 {# Cumpleaños no va en el menú: se entra desde Inicio ("Ver todos los cumpleaños"). #}
 
-                {# Finanzas: Caja Chica (módulo aislado), Cotizaciones y Liquidaciones. #}
-                <div class="sidebar-section-label">Finanzas</div>
+                {# Gestión: Cotizaciones, Caja Chica (módulo aislado), Operaciones y Liquidaciones. #}
+                <div class="sidebar-section-label">Gestión</div>
+                {% if 'Cotizaciones' in _nombres %}
+                <a href="/cot-new/" class="sidebar-link {% if request.path.startswith('/cot-new/') %}active{% endif %}" data-nav="/cot-new/" title="Cotizaciones"><i class="fa-solid fa-file-invoice-dollar"></i><span class="sidebar-link-text">Cotizaciones</span></a>
+                {% endif %}
                 {% if 'Caja Chica' in _nombres %}
                 <a href="/caja-chica/" class="sidebar-link {% if request.path.startswith('/caja-chica') %}active{% endif %}" data-nav="/caja-chica/" title="Caja Chica"><i class="fa-solid fa-cash-register"></i><span class="sidebar-link-text">Caja Chica</span></a>
                 {% endif %}
-                {% if 'Cotizaciones' in _nombres %}
-                <a href="/cot-new/" class="sidebar-link {% if request.path.startswith('/cot-new/') %}active{% endif %}" data-nav="/cot-new/" title="Cotizaciones"><i class="fa-solid fa-file-invoice-dollar"></i><span class="sidebar-link-text">Cotizaciones</span></a>
+                {% if 'Operaciones' in _nombres %}
+                <a href="/operaciones/" class="sidebar-link {% if request.path.startswith('/operaciones') %}active{% endif %}" data-nav="/operaciones/" title="Operaciones"><i class="fa-solid fa-screwdriver-wrench"></i><span class="sidebar-link-text">Operaciones</span></a>
                 {% endif %}
                 <a href="/liquidaciones/" class="sidebar-link {% if (request.path.startswith('/refacturable') or request.path.startswith('/liquidaciones')) %}active{% endif %}" data-nav="/liquidaciones/" title="Liquidaciones">
                     <i class="fa-solid fa-file-invoice"></i> <span class="sidebar-link-text">Liquidaciones</span>
