@@ -16,7 +16,7 @@ from models import (Proyecto, AppConfig, NucleusData, KpiConfig,
                     AccesoProyecto, HistorialCambios)
 
 # ── Proyectos que no pueden borrarse ni accederse externamente ─────────────
-PROYECTOS_FIJOS = frozenset({'FLM - ENTEL', 'FLM - INTEGRATEL', 'FLM - CLARO', 'FLM - PEXT', 'PEXT', 'Dataper', 'Material', 'Abastecimiento'})
+PROYECTOS_FIJOS = frozenset({'FLM - ENTEL', 'FLM - INTEGRATEL', 'FLM - CLARO', 'FLM - PEXT', 'PEXT', 'Dataper', 'Material', 'Abastecimiento', 'Operaciones'})
 # Módulos retirados del menú y del selector de proyectos.
 PROYECTOS_REMOVIDOS = frozenset({'FLM', 'PEXT (old)', 'Claro', 'Integratel', 'CLARO', 'INTEGRATEL', 'FLM - CLARO y INTEGRATEL'})
 

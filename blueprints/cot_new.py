@@ -26,7 +26,7 @@ PESTANAS = (
     ('cajachica', 'Caja chica', 'fa-wallet', '#16a34a'),
     ('transito', 'Tránsito', 'fa-shoe-prints', '#0891b2'),
     ('proveedor', 'Proveedor', 'fa-file-invoice', '#7c3aed'),
-    ('sustentar', 'Operaciones', 'fa-screwdriver-wrench', '#2563eb'),
+    ('oc', 'OC', 'fa-file-circle-check', '#0e7490'),
     ('atendido', 'Atendido', 'fa-circle-check', '#16a34a'),
     ('cancelado', 'Anulado', 'fa-ban', '#94a3b8'),
 )
@@ -35,7 +35,6 @@ SIN_DATO = {'', '-', '--', '—', 'NO TIENE', 'NO APLICA', 'N/A', 'NA', 'PENDIEN
 ESTADO_PESTANA = {
     'pdt. cotización': 'registro', 'pdt. cotizacion': 'registro',
     'en aprobación': 'cliente', 'en aprobacion': 'cliente', 'cotizado': 'cliente',
-    'aprobado': 'sustentar', 'sustentar': 'sustentar',
     'atendido': 'atendido', 'validado': 'atendido',
     'cancelado': 'cancelado', 'anulado': 'cancelado', 'anulada': 'cancelado',
 }
@@ -63,7 +62,31 @@ def _proyecto():
 
 
 def pestana_de(datos):
-    return ESTADO_PESTANA.get(str(datos.get('ESTADO COTIZACION') or '').strip().lower(), 'registro')
+    estado = str(datos.get('ESTADO COTIZACION') or '').strip().lower()
+    if estado in ESTADO_PESTANA and ESTADO_PESTANA[estado] in ('registro', 'cliente', 'cancelado', 'atendido'):
+        return ESTADO_PESTANA[estado]
+    if estado in ('pdt. cotización', 'pdt. cotizacion', 'en aprobación', 'en aprobacion', 'cotizado',
+                  'cancelado', 'anulado', 'anulada', 'atendido', 'validado'):
+        return ESTADO_PESTANA.get(estado, 'registro')
+    from services import operaciones_modulo as opmod
+    if not opmod.aprobada_cliente(datos):
+        return 'registro'
+    if opmod.servicio_completo(datos):
+        return 'atendido'
+    tipo = tipo_atencion(datos)
+    if tipo == 'Proveedor':
+        if not str(datos.get('FECHA PAGO') or '').strip():
+            return 'proveedor'
+        return 'oc'
+    if tipo == 'Tránsito':
+        if not str(datos.get('FECHA PAGO') or '').strip():
+            return 'cajachica'
+        if not datos.get('_TRANSITO_A_PROVEEDOR'):
+            return 'transito'
+        return 'oc'
+    if not tipo:
+        return 'atendido'
+    return 'cajachica'
 
 
 def tipo_atencion(datos):
@@ -83,29 +106,23 @@ def documentos_proveedor(datos):
 
 
 def por_pagar(datos):
-    """Aprobada con el flujo de pago y aún sin pagar (las aprobadas antes del flujo se toman como pagadas).
-    Sigue por pagar aunque Operaciones ya la pase a Atendido."""
-    return pestana_de(datos) in ('sustentar', 'atendido') and bool(datos.get('_PAGO_PENDIENTE'))
+    """Cotización aprobada que aún espera depósito/voucher u OC del proveedor."""
+    return pestana_de(datos) in ('cajachica', 'proveedor', 'transito') and not str(datos.get('FECHA PAGO') or '').strip()
 
 
 def en_proveedor(datos):
-    """Pestaña Proveedor: por pagar al proveedor, o pagada (tránsito o anterior) y sin sus documentos completos."""
-    if pestana_de(datos) not in ('sustentar', 'atendido'):
-        return False
-    tipo = tipo_atencion(datos)
-    if tipo == 'Proveedor':
-        return por_pagar(datos) or not documentos_proveedor(datos)
-    return (tipo == 'Tránsito' and not por_pagar(datos) and bool(datos.get('_TRANSITO_A_PROVEEDOR'))
-            and not documentos_proveedor(datos))
+    """La cotización está en la pestaña Proveedor (pendiente de depósito o factura/OC)."""
+    return pestana_de(datos) == 'proveedor'
 
 
 def aprobada(datos):
     """Ya la aprobó el cliente (desde ahí corren el estado de pago y el operativo)."""
-    return pestana_de(datos) in ('sustentar', 'atendido')
+    from services import operaciones_modulo as opmod
+    return opmod.aprobada_cliente(datos)
 
 
 def estado_pago(datos):
-    """Pendiente Depósito, Depositado Caja Chica, Depositado sin proveedor o Facturado Proveedor."""
+    """Pendiente Depósito, Depositado Caja Chica, Depositado Proveedor, Depositado sin proveedor o Facturado Proveedor."""
     if not aprobada(datos):
         return ''
     tipo = tipo_atencion(datos)
@@ -113,8 +130,10 @@ def estado_pago(datos):
         return ''
     if tipo in ('Proveedor', 'Tránsito') and documentos_proveedor(datos):
         return 'Facturado Proveedor'
-    if por_pagar(datos) or tipo == 'Proveedor':
+    if not str(datos.get('FECHA PAGO') or '').strip():
         return 'Pendiente Depósito'
+    if tipo == 'Proveedor':
+        return 'Depositado Proveedor'
     return 'Depositado sin proveedor' if tipo == 'Tránsito' else 'Depositado Caja Chica'
 
 
@@ -147,17 +166,12 @@ def falta_wo_site(datos):
 
 
 def pestanas_de(datos):
-    """Desde la aprobación va a Operaciones y, en paralelo, a Caja chica (Caja chica o Tránsito) o a Proveedor
-    hasta pagar. Ya pagada: Operaciones (con Tránsito o Proveedor en paralelo)."""
+    """Cada caso está en una sola etapa: cliente, Caja chica, Tránsito, Proveedor o Atendido.
+    La etapa Operaciones vive ahora en su propio módulo."""
     base = pestana_de(datos)
-    if por_pagar(datos):
-        return [base, 'proveedor' if tipo_atencion(datos) == 'Proveedor' else 'cajachica'] + (['pendientes'] if falta_wo_site(datos) else [])
+    if base == 'cancelado':
+        return ['cancelado']
     pestanas = [base]
-    if (base in ('sustentar', 'atendido') and tipo_atencion(datos) == 'Tránsito'
-            and not datos.get('_TRANSITO_A_PROVEEDOR') and datos.get('FECHA PAGO')):
-        pestanas.append('transito')
-    if en_proveedor(datos):
-        pestanas.append('proveedor')
     if falta_wo_site(datos):
         pestanas.append('pendientes')
     return pestanas
@@ -570,6 +584,8 @@ def _guardar(fila, datos, accion, usuario, detalle=''):
     datos.setdefault('_MOVIMIENTOS_PAGO', []).append({'accion': accion, 'por': usuario, 'fecha': ahora, 'detalle': detalle})
     if accion == 'pagar':
         datos['FECHA PAGO'] = ahora
+        from services.operaciones_modulo import marcar_atendido_si_listo
+        marcar_atendido_si_listo(datos, usuario, ahora)
     fila.data_json = json.dumps(datos, ensure_ascii=False)
     db.session.commit()
     return ahora
@@ -587,20 +603,21 @@ def _usuario():
 @bp.post('/api/cot-new/pagar')
 @login_required
 def pagar():
-    """Registra el pago (foto; fecha y hora automáticas): sale de Caja chica o Proveedor (ya está en Operaciones)."""
+    """Registra el pago (foto; fecha y hora automáticas): sale de Caja chica o Proveedor (ya está en Operaciones).
+    En Proveedor el voucher de depósito se carga antes de Factura y OC."""
     if not _puede_mover():
         return jsonify(error='No tienes permisos para registrar pagos.'), 403
     entrada = request.get_json(silent=True) or {}
     modulo, fila, datos = _fila_cotizacion(entrada.get('key'))
-    if not por_pagar(datos):
+    if not aprobada(datos) or tipo_atencion(datos) not in ('Caja Chica', 'Proveedor', 'Tránsito'):
         return jsonify(error='Esta cotización no está pendiente de pago.'), 409
+    if str(datos.get('FECHA PAGO') or '').strip():
+        return jsonify(error='El depósito/pago de esta cotización ya está registrado.'), 409
     from werkzeug.utils import secure_filename
     foto = str(entrada.get('foto') or '').strip()
     prefijo = '/api/cotizacion/correo/%d/%s/pago_' % (modulo.id, secure_filename(fila.key_value))
     if not foto.startswith(prefijo) or any(c in foto for c in '<>"\'\\'):
         return jsonify(error='Adjunta la foto del pago.'), 400
-    if tipo_atencion(datos) == 'Proveedor' and not documentos_proveedor(datos):
-        return jsonify(error='Carga primero la factura y la OC del proveedor.'), 409
     usuario = _usuario()
     datos.pop('_PAGO_PENDIENTE', None)
     datos.update({'FOTO PAGO': foto, 'PAGADO POR': usuario, 'MONTO PAGADO': _monto(datos) or ''})
@@ -616,7 +633,8 @@ def pagar():
 
 
 # Cambios permitidos entre bandejas: (desde, hacia).
-MOVIMIENTOS = {('cajachica', 'transito'), ('cajachica', 'proveedor'), ('proveedor', 'cajachica'), ('transito', 'proveedor')}
+MOVIMIENTOS = {('cajachica', 'transito'), ('cajachica', 'proveedor'), ('proveedor', 'cajachica'),
+               ('oc', 'cajachica'), ('transito', 'proveedor')}
 
 
 @bp.post('/api/cot-new/mover')
@@ -633,8 +651,8 @@ def mover():
     if desde == 'transito':
         datos['_TRANSITO_A_PROVEEDOR'] = '1'
         datos['_PROVEEDOR_PARALELO'] = True
-    elif desde == 'proveedor' and not por_pagar(datos):
-        # Ya pagada (viene de Tránsito): no se encontró proveedor y queda como Caja chica; sigue en Operaciones.
+    elif desde in ('proveedor', 'oc') and not por_pagar(datos):
+        # Ya pagada (viene de Tránsito u OC): no se encontró proveedor y queda como Caja chica.
         datos['TIPO GASTO APROBACION'] = 'Caja Chica'
         datos['_PROVEEDOR_PARALELO'] = False
         datos.pop('_TRANSITO_A_PROVEEDOR', None)

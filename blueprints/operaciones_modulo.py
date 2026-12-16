@@ -1,0 +1,255 @@
+"""Módulo Operaciones: vista, avance de casos y reporte fotográfico."""
+import io
+import json
+import os
+import uuid
+
+from flask import Blueprint, abort, current_app, jsonify, render_template, request, send_file, session
+from werkzeug.utils import secure_filename
+
+from db import db
+from models import NucleusHistory
+from services import get_menu_proyectos, login_required
+from services import operaciones_modulo as op
+from services.utilidades import audit_user
+
+bp = Blueprint('operaciones_modulo', __name__)
+
+EXT_FOTOS = {'.jpg', '.jpeg', '.png', '.webp'}
+ROLES_TODO = ('zeno', 'suport')
+
+
+def _rol():
+    return str(session.get('rol') or '').strip().lower()
+
+
+def _acceso():
+    menu = get_menu_proyectos(session.get('user_id'), session.get('rol'))
+    if _rol() not in ROLES_TODO and not any(p.nombre == op.MODULO for p in menu):
+        abort(403)
+    return menu
+
+
+def _puede_gestionar():
+    return _rol() not in ('demo', 'contrata')
+
+
+def _usuario():
+    return audit_user() or str(session.get('username') or 'Desconocido')
+
+
+def _carpeta_fotos(fila_id):
+    ruta = os.path.join(current_app.config['EVIDENCIA_DIR'], 'operaciones', str(fila_id))
+    os.makedirs(ruta, exist_ok=True)
+    return ruta
+
+
+@bp.get('/operaciones/')
+@login_required
+def pagina():
+    menu = _acceso()
+    return render_template(
+        'operaciones.html', pestanas=op.PESTANAS, puede_gestionar=_puede_gestionar(),
+        proyectos_list=menu,
+    )
+
+
+def _supervisores_por_proyecto():
+    from blueprints.cot_new import SUPERVISORES, SUPERVISORES_CLIENTE
+    general = list(dict.fromkeys(SUPERVISORES))
+    salida = {'': general, 'OTROS': general}
+    for familia in ('CLARO', 'ENTEL', 'INTEGRATEL', 'PEXT'):
+        nombres = set(general) | set(SUPERVISORES_CLIENTE.get(familia, ()))
+        salida[familia] = sorted(nombres, key=str.casefold)
+    return salida
+
+
+@bp.get('/api/operaciones/lista')
+@login_required
+def lista():
+    _acceso()
+    return jsonify(casos=op.listar_operaciones(), supervisores=_supervisores_por_proyecto(),
+                   estatus=op.estatus_catalogo())
+
+
+@bp.get('/api/operaciones/estatus')
+@login_required
+def estatus_lista():
+    _acceso()
+    return jsonify(estatus=op.estatus_catalogo())
+
+
+@bp.post('/api/operaciones/estatus')
+@login_required
+def estatus_guardar():
+    _acceso()
+    if not _puede_gestionar():
+        return jsonify(error='Tu rol no permite gestionar Operaciones.'), 403
+    datos = request.get_json(silent=True) or {}
+    try:
+        estatus = op.guardar_estatus_catalogo(datos.get('estatus'))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(success=True, estatus=estatus)
+
+
+@bp.post('/api/operaciones/exportar')
+@login_required
+def exportar():
+    _acceso()
+    ids = request.get_json(silent=True)
+    if ids is not None and (not isinstance(ids, list) or not 1 <= len(ids) <= 10000
+                            or any(type(i) is not int for i in ids)):
+        return jsonify(error='Selecciona casos válidos para exportar.'), 400
+    casos = op.listar_operaciones()
+    if ids is not None:
+        elegidos = set(ids)
+        casos = [c for c in casos if c['id'] in elegidos]
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    libro = Workbook()
+    hoja = libro.active
+    hoja.title = 'Operaciones'
+    cabecera = ['N.° cotización', 'Cliente', 'Nombre cliente', 'Site', 'N.° Ticket', 'Descripción', 'Supervisor',
+                'Tipo de gasto', '¿Es refacturable?', 'Interacción', 'Sub total + FEE', 'Aprobado cliente', 'Etapa', 'Estado',
+                'Fecha programada', 'Fecha fin programada', 'Responsable', 'Inicio de ejecución', 'Fin de ejecución', 'Comentarios',
+                'Fotos del reporte', 'Fecha del reporte', 'Comentario del reporte']
+    hoja.append(cabecera)
+    for celda in hoja[1]:
+        celda.font = Font(bold=True, color='FFFFFF')
+        celda.fill = PatternFill('solid', fgColor='173E76')
+    for c in casos:
+        r = c.get('reporte') if isinstance(c.get('reporte'), dict) else {}
+        fotos = r.get('fotos') if isinstance(r.get('fotos'), list) else []
+        refact = c.get('refacturable')
+        hoja.append([
+            c.get('cotizacion'), c.get('cliente'), c.get('cliente_nombre'), c.get('site'), c.get('wo'),
+            c.get('motivo'), c.get('supervisor'), c.get('tipo_gasto'),
+            'Sí' if refact is True else ('No' if refact is False else '-'), c.get('interaccion'),
+            float(c.get('monto') or 0), c.get('fecha_aprobacion'), op.TEXTO_ESTADO.get(c.get('estado'), c.get('estado')),
+            c.get('estado_texto'), c.get('fecha_programada'), c.get('fecha_fin_programada'), c.get('responsable'),
+            c.get('fecha_inicio'), c.get('fecha_fin'), c.get('observacion'), len(fotos),
+            r.get('fecha') or '', r.get('comentario') or '',
+        ])
+    for columna, ancho in zip('ABCDEFGHIJKLMNOPQRSTUVW',
+                              (18, 12, 24, 24, 18, 36, 24, 18, 16, 14, 14, 18, 20, 18, 16, 18, 22, 18, 18, 28, 14, 16, 34)):
+        hoja.column_dimensions[columna].width = ancho
+    hoja.freeze_panes = 'A2'
+    salida = io.BytesIO()
+    libro.save(salida)
+    salida.seek(0)
+    return send_file(salida, as_attachment=True, download_name='Operaciones.xlsx',
+                     mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+
+@bp.post('/api/operaciones/<path:key>/accion')
+@login_required
+def accion(key):
+    _acceso()
+    if not _puede_gestionar():
+        return jsonify(error='Tu rol no permite gestionar Operaciones.'), 403
+    entrada = request.get_json(silent=True) or {}
+    try:
+        caso = op.accion_operacion(key, str(entrada.get('accion') or ''), entrada, _usuario())
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 409
+    return jsonify(success=True, caso=caso)
+
+
+@bp.post('/api/operaciones/<path:key>/extorno')
+@login_required
+def extorno(key):
+    _acceso()
+    if not _puede_gestionar():
+        return jsonify(error='Tu rol no permite gestionar Operaciones.'), 403
+    try:
+        _, fila, _ = op._fila(key)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 404
+    archivo = request.files.get('foto')
+    if not archivo or not archivo.filename:
+        return jsonify(error='Adjunta la captura del depósito de extorno.'), 400
+    ext = os.path.splitext(secure_filename(archivo.filename))[1].lower()
+    if ext not in EXT_FOTOS:
+        return jsonify(error='Solo se aceptan fotos JPG, PNG o WEBP.'), 400
+    carpeta = _carpeta_fotos(fila.id)
+    nombre = 'extorno_' + uuid.uuid4().hex + ext
+    archivo.save(os.path.join(carpeta, nombre))
+    url = '/api/operaciones/foto/%d/%s' % (fila.id, nombre)
+    try:
+        caso = op.guardar_extorno(key, request.form.get('monto'), request.form.get('comentario'), url, _usuario())
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 409
+    return jsonify(success=True, caso=caso)
+
+
+@bp.post('/api/operaciones/<path:key>/comprobante')
+@login_required
+def comprobante(key):
+    _acceso()
+    if not _puede_gestionar():
+        return jsonify(error='Tu rol no permite gestionar Operaciones.'), 403
+    try:
+        _, fila, _ = op._fila(key)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 404
+    archivo = request.files.get('foto')
+    if not archivo or not archivo.filename:
+        return jsonify(error='Adjunta la foto del comprobante.'), 400
+    ext = os.path.splitext(secure_filename(archivo.filename))[1].lower()
+    if ext not in EXT_FOTOS:
+        return jsonify(error='Solo se aceptan fotos JPG, PNG o WEBP.'), 400
+    carpeta = _carpeta_fotos(fila.id)
+    nombre = 'comprobante_' + uuid.uuid4().hex + ext
+    archivo.save(os.path.join(carpeta, nombre))
+    url = '/api/operaciones/foto/%d/%s' % (fila.id, nombre)
+    try:
+        caso = op.guardar_comprobante(key, url, _usuario())
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 409
+    return jsonify(success=True, caso=caso, url=url)
+
+
+@bp.post('/api/operaciones/<path:key>/reporte')
+@login_required
+def reporte(key):
+    _acceso()
+    if not _puede_gestionar():
+        return jsonify(error='Tu rol no permite gestionar Operaciones.'), 403
+    fila = None
+    try:
+        _, fila, _ = op._fila(key)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 404
+    archivos = request.files.getlist('fotos')
+    archivos = [a for a in archivos if a and a.filename]
+    if not archivos:
+        return jsonify(error='Adjunta al menos una foto del reporte.'), 400
+    if len(archivos) > 20:
+        return jsonify(error='Puedes subir hasta 20 fotos por reporte.'), 400
+    carpeta = _carpeta_fotos(fila.id)
+    urls = []
+    for archivo in archivos:
+        ext = os.path.splitext(secure_filename(archivo.filename))[1].lower()
+        if ext not in EXT_FOTOS:
+            return jsonify(error='Solo se aceptan fotos JPG, PNG o WEBP.'), 400
+        nombre = uuid.uuid4().hex + ext
+        archivo.save(os.path.join(carpeta, nombre))
+        urls.append('/api/operaciones/foto/%d/%s' % (fila.id, nombre))
+    try:
+        caso = op.guardar_reporte(key, request.form.get('fecha'), request.form.get('comentario'),
+                                  urls, _usuario())
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 409
+    return jsonify(success=True, caso=caso)
+
+
+@bp.get('/api/operaciones/foto/<int:fila_id>/<path:nombre>')
+@login_required
+def foto(fila_id, nombre):
+    _acceso()
+    nombre = secure_filename(nombre)
+    ruta = os.path.join(current_app.config['EVIDENCIA_DIR'], 'operaciones', str(fila_id), nombre)
+    if not nombre or not os.path.isfile(ruta):
+        abort(404)
+    return send_file(ruta)

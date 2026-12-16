@@ -67,14 +67,14 @@
   // Cómo se atiende la cotización aprobada: Caja chica, Proveedor o Tránsito.
   const atencion = c => ({'caja chica': 'Caja chica', proveedor: 'Proveedor', transito: 'Tránsito', 'tránsito': 'Tránsito'})[String(c['TIPO GASTO APROBACION'] || '').trim().toLowerCase()] || '';
   // Estados independientes de la pestaña: corren desde que el cliente aprueba.
-  const CHIP_PAGO = {'Pendiente Depósito': 'cn-p-pendiente', 'Depositado Caja Chica': 'cn-a-caja', 'Depositado sin proveedor': 'cn-a-transito', 'Facturado Proveedor': 'cn-a-proveedor'};
+  const CHIP_PAGO = {'Pendiente Depósito': 'cn-p-pendiente', 'Depositado Caja Chica': 'cn-a-caja', 'Depositado Proveedor': 'cn-a-proveedor', 'Depositado sin proveedor': 'cn-a-transito', 'Facturado Proveedor': 'cn-a-proveedor'};
   const CHIP_OPERATIVO = {'Pdt. ejecutar': 'cn-o-pendiente', 'En ejecución': 'cn-o-ejecucion', 'Ejecutado en campo': 'cn-o-ejecutado', 'Sustentado': 'cn-o-sustentado'};
   const fechaTexto = t => { const v = fechaValor(t); return v ? new Date(v).toLocaleDateString('es-PE') : (t || '—'); };
 
   // SLA de Proveedor: desde la aprobación del cliente hasta que se guardan las facturas.
   // Semáforo: verde < 2 días, ámbar < 5 días, rojo desde 5 días; con facturas queda fijo (✓).
   function slaProveedor(c) {
-    if (!(c.pestanas.includes('proveedor') || c['FECHA FACTURA PROVEEDOR'])) return null;
+    if (!(c.pestanas.includes('proveedor') || c.pestanas.includes('oc') || c['FECHA FACTURA PROVEEDOR'])) return null;
     const inicio = fechaValor(c['FECHA APROBACION']); if (!inicio) return null;
     const fin = fechaValor(c['FECHA FACTURA PROVEEDOR']), ms = Math.max(0, (fin || Date.now()) - inicio);
     const h = Math.floor(ms / 3600000), texto = h >= 24 ? Math.floor(h / 24) + ' d ' + (h % 24) + ' h' : h + ' h';
@@ -92,14 +92,14 @@
   const listaWo = v => String(v || '').split(/\s*[,;|\n]\s*/).map(t => t.trim()).filter(Boolean);
   const acumuladoCC = c => (c.depositos_cc || []).reduce((t, d) => t + Number(d.monto || 0), 0);
   // ── Columnas ──
-  // Cada pestaña muestra lo de la etapa anterior más lo suyo. Operaciones tiene todo (menos Anulado y WO / Site);
-  // Caja chica, Tránsito y Proveedor van en paralelo a Operaciones (salen de la aprobación del cliente).
-  const T_REGISTRO = ['registro', 'cliente', 'cajachica', 'transito', 'proveedor', 'sustentar', 'atendido', 'cancelado', 'pendientes'];
-  const T_CLIENTE = ['cliente', 'cajachica', 'transito', 'proveedor', 'sustentar', 'atendido', 'cancelado'];
-  const T_PAGO = ['cajachica', 'transito', 'proveedor', 'sustentar', 'atendido'];
-  const T_DEPOSITO = ['transito', 'sustentar', 'atendido'];
-  const T_PROVEEDOR = ['proveedor', 'sustentar', 'atendido'];
-  const T_OPERACION = ['sustentar', 'atendido'];
+  // Cotizaciones termina en Caja chica / Proveedor / Tránsito y al completar pasa a Atendido.
+  // Lo operativo y el sustento ahora viven en el módulo Operaciones.
+  const T_REGISTRO = ['registro', 'cliente', 'cajachica', 'transito', 'proveedor', 'atendido', 'cancelado', 'pendientes'];
+  const T_CLIENTE = ['cliente', 'cajachica', 'transito', 'proveedor', 'atendido', 'cancelado'];
+  const T_PAGO = ['cajachica', 'transito', 'proveedor', 'atendido'];
+  const T_DEPOSITO = ['transito', 'atendido'];
+  const T_PROVEEDOR = ['proveedor', 'atendido'];
+  const T_OPERACION = [];
   const SIN_DATO = ['', '-', '--', '—', 'NO TIENE', 'NO APLICA', 'N/A', 'NA', 'PENDIENTE', 'SIN WO', 'SIN SITE', 'CM PENDIENTE', 'SITE PENDIENTE', 'POR DEFINIR'];
   const sinDato = v => SIN_DATO.includes(String(v || '').trim().toUpperCase());
   const faltaWoSite = c => [sinDato(c['NUMERO WO']) && 'WO', sinDato(c['NOMBRE SITE']) && 'Site'].filter(Boolean).join(' y ');
@@ -133,42 +133,44 @@
   const fecha = (titulo, campo, tabs, ancho) => ({titulo, ancho: ancho || 'minmax(140px, .8fr)', tabs,
     texto: c => fechaTexto(c[campo]), orden: c => fechaValor(c[campo])});
   const COLUMNAS = {
-    numero: {titulo: 'N.º cotización', ancho: 'minmax(150px, 1fr)', tabs: T_REGISTRO, texto: c => c['N° COTIZACION'] || c.key, celda: c => {
+    numero: {titulo: 'N.º cotización', ancho: 'minmax(150px, 1fr)', tabs: ['registro','cliente','cajachica','transito','proveedor','oc','atendido','cancelado'], texto: c => c['N° COTIZACION'] || c.key, celda: c => {
       const a = el('a', 'cc-codigo-link', c['N° COTIZACION'] || c.key); a.href = '#cot-' + c.id;
       a.addEventListener('click', e => { e.preventDefault(); verDetalle(c); }); return a;
     }},
-    fecha: {titulo: 'Fecha', ancho: 'minmax(100px, .7fr)', tabs: T_REGISTRO, texto: c => fechaTexto(c.FECHA), orden: c => fechaValor(c.FECHA)},
-    cliente: {titulo: 'Cliente', ancho: 'minmax(100px, .7fr)', tabs: T_REGISTRO, texto: c => CLIENTES[c.familia] || c.CLIENTE || '—', celda: c => {
+    fecha: {titulo: 'Fecha', ancho: 'minmax(100px, .7fr)', tabs: ['registro','cliente','cancelado'], texto: c => fechaTexto(c.FECHA), orden: c => fechaValor(c.FECHA)},
+    cliente: {titulo: 'Cliente', ancho: 'minmax(100px, .7fr)', tabs: ['registro','cliente','cajachica','transito','proveedor','oc','atendido','cancelado'], texto: c => CLIENTES[c.familia] || c.CLIENTE || '—', celda: c => {
       const nombre = CLIENTES[c.familia];
       return el('span', nombre ? 'project-badge project-badge--' + c.familia.toLowerCase() : null, nombre || c.CLIENTE || '—');
     }},
     // Junto al cliente: cómo va el caso en la etapa de la pestaña.
-    interaccion: {titulo: 'Interacción', ancho: 'minmax(120px, .8fr)', tabs: T_PAGO, texto: c => atencion(c) || '—'},
-    pago: {titulo: 'Estado de pago', ancho: 'minmax(150px, 1fr)', tabs: T_PAGO, texto: c => c.estado_pago || '—',
+    interaccion: {titulo: 'Tipo de atención', ancho: 'minmax(120px, .8fr)', tabs: ['atendido'], texto: c => atencion(c) || '—'},
+    pago: {titulo: 'Estado de pago', ancho: 'minmax(150px, 1fr)', tabs: ['cajachica','transito','proveedor','oc'], texto: c => c.estado_pago || '—',
            celda: c => c.estado_pago ? el('span', 'cc-chip ' + (CHIP_PAGO[c.estado_pago] || ''), c.estado_pago) : el('span', null, '—')},
     operativo: {titulo: 'Estado operativo', ancho: 'minmax(140px, .9fr)', tabs: T_OPERACION, texto: c => c.estado_operativo || '—',
                 celda: c => c.estado_operativo ? el('span', 'cc-chip ' + (CHIP_OPERATIVO[c.estado_operativo] || ''), c.estado_operativo) : el('span', null, '—')},
     inicioEjecucion: {titulo: 'Inicio de ejecución', ancho: 'minmax(155px, .9fr)', tabs: T_OPERACION, texto: c => fechaTexto(c.inicio_ejecucion), orden: c => fechaValor(c.inicio_ejecucion)},
     finEjecucion: {titulo: 'Fin de ejecución', ancho: 'minmax(155px, .9fr)', tabs: T_OPERACION, texto: c => fechaTexto(c.fin_ejecucion), orden: c => fechaValor(c.fin_ejecucion)},
-    sustento: {titulo: 'Sustento', ancho: 'minmax(120px, .8fr)', tabs: ['atendido'], texto: c => c._SUSTENTO_APROBADO ? 'Aprobado' : 'Por revisar',
+    sustento: {titulo: 'Sustento', ancho: 'minmax(120px, .8fr)', tabs: [], texto: c => c._SUSTENTO_APROBADO ? 'Aprobado' : 'Por revisar',
                celda: c => chipTexto(c._SUSTENTO_APROBADO ? 'Aprobado' : 'Por revisar', c._SUSTENTO_APROBADO ? 'cn-a-caja' : 'cn-p-pendiente')},
-    fotoDeposito: {titulo: 'Foto depósito', ancho: 'minmax(110px, .7fr)', tabs: T_DEPOSITO, texto: c => fotosDeposito(c).length ? fotosDeposito(c).length + ' foto(s)' : '—',
+    fotoDeposito: {titulo: 'Foto depósito', ancho: 'minmax(110px, .7fr)', tabs: [], texto: c => fotosDeposito(c).length ? fotosDeposito(c).length + ' foto(s)' : '—',
                    celda: c => {
                      const fotos = fotosDeposito(c); if (!fotos.length) return el('span', null, '—');
                      const caja = el('span', 'cn-fotos-deposito');
                      fotos.forEach(f => { const a = el('a', 'cn-foto-deposito'); a.href = f.url; a.target = '_blank'; a.rel = 'noopener'; a.title = f.titulo; a.setAttribute('aria-label', 'Ver foto del depósito: ' + f.titulo); a.append(icono('fa-camera')); a.addEventListener('click', e => e.stopPropagation()); caja.append(a); });
                      return caja;
                    }},
-    provision: {titulo: 'Provisión', ancho: 'minmax(110px, .7fr)', num: true, tabs: T_PROVEEDOR, texto: c => c.PROVISION ? dinero(c.PROVISION) : '—', orden: c => Number(c.PROVISION) || 0,
+    montoTransito: {titulo: 'Monto Tránsito', ancho: 'minmax(135px, .8fr)', num: true, tabs: ['transito'], texto: c => c['MONTO TRANSITO'] ? dinero(c['MONTO TRANSITO']) : '—', orden: c => Number(c['MONTO TRANSITO']) || 0,
+                   celda: c => el('span', 'cc-num', c['MONTO TRANSITO'] ? dinero(c['MONTO TRANSITO']) : '—')},
+    provision: {titulo: 'Provisión', ancho: 'minmax(110px, .7fr)', num: true, tabs: ['transito','oc'], texto: c => c.PROVISION ? dinero(c.PROVISION) : '—', orden: c => Number(c.PROVISION) || 0,
                 celda: c => c.PROVISION ? el('strong', 'cc-num cn-provision-texto', dinero(c.PROVISION)) : el('span', null, '—')},
     estado: {titulo: 'Estado', ancho: 'minmax(130px, .9fr)', tabs: ['pendientes', ...etapasCotizacion], texto: c => estadoTexto(c),
              celda: c => el('span', 'cc-chip ' + (COLOR_ESTADO[c.pestanas[0]] || ''), estadoTexto(c))},
     falta: {titulo: 'Qué falta', ancho: 'minmax(110px, .7fr)', tabs: [], texto: c => faltaWoSite(c) || '—', celda: c => chipTexto(faltaWoSite(c), 'cn-p-pendiente')},
     fechaAnulacion: fecha('Fecha de anulación', 'FECHA CANCELACION', ['cancelado']),
     motivoAnulacion: {titulo: 'Motivo de anulación', ancho: 'minmax(200px, 1.6fr)', tabs: ['cancelado'], texto: c => c['MOTIVO CANCELACION'] || '—', clase: 'cn-motivo'},
-    site: {titulo: 'Nombre del site', ancho: 'minmax(150px, 1.1fr)', tabs: T_REGISTRO, texto: c => c['NOMBRE SITE'] || '—'},
+    site: {titulo: 'Nombre del site', ancho: 'minmax(150px, 1.1fr)', tabs: ['registro','cliente','cajachica','transito','proveedor','oc','atendido','cancelado'], texto: c => c['NOMBRE SITE'] || '—'},
     // Varios WO: una línea con la cantidad (clic: lista); uno solo se ve tal cual.
-    wo: {titulo: 'Número de Ticket', ancho: 'minmax(150px, .9fr)', tabs: T_REGISTRO, texto: c => c['NUMERO WO'] || '—', celda: c => {
+    wo: {titulo: 'Número de Ticket', ancho: 'minmax(150px, .9fr)', tabs: ['registro','cliente','cajachica','transito','proveedor','oc','atendido','cancelado'], texto: c => c['NUMERO WO'] || '—', celda: c => {
       const lista = listaWo(c['NUMERO WO']);
       if (lista.length < 2) return el('span', null, lista[0] || '—');
       const b = el('button', 'cn-depositos-resumen'); b.type = 'button';
@@ -177,19 +179,19 @@
       b.addEventListener('click', e => { e.stopPropagation(); verWos(c, lista); });
       return b;
     }},
-    motivo: {titulo: 'Descripción', ancho: 'minmax(200px, 1.8fr)', tabs: T_REGISTRO, texto: c => c.MOTIVO || c.OBJETIVO || '—', clase: 'cn-motivo'},
-    supervisor: {titulo: 'Supervisor', ancho: 'minmax(140px, 1fr)', tabs: T_REGISTRO, texto: c => c.SUPERVISOR || '—'},
-    gestor: {titulo: 'Solicitante', ancho: 'minmax(120px, .9fr)', tabs: T_REGISTRO, texto: c => nombreDe(c['SOLICITADO POR'] || c.GESTOR) || '—'},
-    cotizador: {titulo: 'Cotizador', ancho: 'minmax(130px, .9fr)', tabs: T_REGISTRO, texto: c => nombreDe(c['COTIZADO POR']) || '—'},
-    tipoGasto: {titulo: 'Tipo de gasto', ancho: 'minmax(120px, .8fr)', tabs: T_REGISTRO, texto: c => c['TIPO DE GASTO'] || '—'},
-    envio: fecha('Fecha envío al cliente', 'FECHA ENVIO CLIENTE', T_CLIENTE, 'minmax(165px, .9fr)'),
+    motivo: {titulo: 'Descripción', ancho: 'minmax(200px, 1.8fr)', tabs: ['registro','cliente','cajachica','transito','proveedor','oc','atendido','cancelado'], texto: c => c.MOTIVO || c.OBJETIVO || '—', clase: 'cn-motivo'},
+    supervisor: {titulo: 'Supervisor', ancho: 'minmax(140px, 1fr)', tabs: ['registro','cliente','cajachica','transito','proveedor','oc','atendido','cancelado'], texto: c => c.SUPERVISOR || '—'},
+    gestor: {titulo: 'Solicitante', ancho: 'minmax(120px, .9fr)', tabs: [], texto: c => nombreDe(c['SOLICITADO POR'] || c.GESTOR) || '—'},
+    cotizador: {titulo: 'Cotizador', ancho: 'minmax(130px, .9fr)', tabs: [], texto: c => nombreDe(c['COTIZADO POR']) || '—'},
+    tipoGasto: {titulo: 'Tipo de gasto', ancho: 'minmax(120px, .8fr)', tabs: ['registro','cliente','atendido'], texto: c => c['TIPO DE GASTO'] || '—'},
+    envio: fecha('Fecha envío al cliente', 'FECHA ENVIO CLIENTE', ['registro','cliente'], 'minmax(165px, .9fr)'),
     dias: {titulo: 'Días esperando', ancho: 'minmax(130px, .7fr)', num: true, tabs: ['cliente'],
            texto: c => { const n = diasEsperando(c); return n === null ? '—' : n + (n === 1 ? ' día' : ' días'); }, orden: c => diasEsperando(c) ?? -1,
            celda: c => { const n = diasEsperando(c); return n === null ? el('span', null, '—')
              : el('span', 'cc-chip cn-sla cn-sla-' + (n >= 15 ? 'rojo' : n >= 7 ? 'ambar' : 'verde'), n + (n === 1 ? ' día' : ' días')); }},
-    aprobacion: fecha('Fecha aprobación', 'FECHA APROBACION', T_PAGO),
+    aprobacion: fecha('Fecha aprobación', 'FECHA APROBACION', ['cajachica','transito','proveedor','oc','atendido']),
     // Ítems de la cotización: clic abre el detalle con la lista y sus montos.
-    items: {titulo: 'Ítems', ancho: 'minmax(100px, .6fr)', tabs: T_REGISTRO, orden: c => c.items.length,
+    items: {titulo: 'Ítems', ancho: 'minmax(100px, .6fr)', tabs: [], orden: c => c.items.length,
             texto: c => c.items.length ? c.items.length + (c.items.length === 1 ? ' ítem' : ' ítems') : '—',
             celda: c => {
               if (!c.items.length) return el('span', null, '—');
@@ -198,10 +200,10 @@
               b.addEventListener('click', e => { e.stopPropagation(); verDetalle(c); });
               return b;
             }},
-    monto: {titulo: 'Sub total + FEE', ancho: 'minmax(120px, .8fr)', num: true, tabs: T_REGISTRO, texto: c => dinero(c.monto), orden: c => Number(c.monto) || 0,
+    monto: {titulo: 'Sub total + FEE', ancho: 'minmax(120px, .8fr)', num: true, tabs: ['registro','cliente','cajachica','transito','proveedor','oc','atendido','cancelado'], texto: c => dinero(c.monto), orden: c => Number(c.monto) || 0,
             celda: c => el('strong', 'cc-num', dinero(c.monto))},
     // Depósitos de Caja Chica que citan esta cotización: uno se ve tal cual; varios, cantidad y acumulado (clic: lista).
-    depositos: {titulo: 'Depósitos Caja Chica', ancho: 'minmax(170px, 1.1fr)', num: true, tabs: ['cajachica', 'transito', 'sustentar', 'atendido'],
+    depositos: {titulo: 'Depósitos Caja Chica', ancho: 'minmax(170px, 1.1fr)', num: true, tabs: ['cajachica', 'transito'],
                 texto: c => (c.depositos_cc || []).map(d => d.codigo + ' ' + dinero(d.monto)).join(' · ') || '—',
                 orden: c => acumuladoCC(c),
                 celda: c => {
@@ -214,22 +216,22 @@
                   b.addEventListener('click', e => { e.stopPropagation(); verDepositos(c); });
                   return b;
                 }},
-    fechaPago: fecha('Fecha de pago', 'FECHA PAGO', T_DEPOSITO, 'minmax(125px, .7fr)'),
-    pagadoPor: {titulo: 'Pagado por', ancho: 'minmax(140px, 1fr)', tabs: T_DEPOSITO, texto: c => c['PAGADO POR'] ? nombreDe(c['PAGADO POR']) : '—'},
-    montoPagado: {titulo: 'Monto pagado', ancho: 'minmax(120px, .7fr)', num: true, tabs: T_DEPOSITO, texto: c => c['MONTO PAGADO'] ? dinero(c['MONTO PAGADO']) : '—',
+    fechaPago: fecha('Fecha de pago', 'FECHA PAGO', ['transito','oc'], 'minmax(125px, .7fr)'),
+    pagadoPor: {titulo: 'Pagado por', ancho: 'minmax(140px, 1fr)', tabs: [], texto: c => c['PAGADO POR'] ? nombreDe(c['PAGADO POR']) : '—'},
+    montoPagado: {titulo: 'Monto pagado', ancho: 'minmax(120px, .7fr)', num: true, tabs: ['transito','oc'], texto: c => c['MONTO PAGADO'] ? dinero(c['MONTO PAGADO']) : '—',
                   orden: c => Number(c['MONTO PAGADO']) || 0, celda: c => el('span', 'cc-num', c['MONTO PAGADO'] ? dinero(c['MONTO PAGADO']) : '—')},
-    proveedor: {titulo: 'Proveedor', ancho: 'minmax(150px, 1fr)', tabs: T_PROVEEDOR, texto: c => c['NOMBRE DE PROVEEDOR'] || '-'},
-    facturaProveedor: {titulo: 'N.º de factura', ancho: 'minmax(155px, 1.1fr)', tabs: T_PROVEEDOR,
+    proveedor: {titulo: 'Proveedor', ancho: 'minmax(150px, 1fr)', tabs: ['oc'], texto: c => c['NOMBRE DE PROVEEDOR'] || '-'},
+    facturaProveedor: {titulo: 'N.º de factura', ancho: 'minmax(155px, 1.1fr)', tabs: ['oc'],
                        texto: c => unicosFacturas(c, 'factura') || '-'},
-    ocProveedor: {titulo: 'N.º OC', ancho: 'minmax(130px, .9fr)', tabs: T_PROVEEDOR,
+    ocProveedor: {titulo: 'N.º OC', ancho: 'minmax(130px, .9fr)', tabs: ['oc'],
                   texto: c => unicosFacturas(c, 'oc') || '-'},
-    subtotalProveedor: {titulo: 'Subtotal factura', ancho: 'minmax(135px, .8fr)', num: true, tabs: T_PROVEEDOR,
+    subtotalProveedor: {titulo: 'Subtotal factura', ancho: 'minmax(135px, .8fr)', num: true, tabs: ['oc'],
                         texto: c => c['SUBTOTAL FACTURA PROVEEDOR'] !== '' && c['SUBTOTAL FACTURA PROVEEDOR'] != null
                           ? dinero(c['SUBTOTAL FACTURA PROVEEDOR']) : '-',
                         orden: c => Number(c['SUBTOTAL FACTURA PROVEEDOR']) || 0,
                         celda: c => el('span', 'cc-num', c['SUBTOTAL FACTURA PROVEEDOR'] !== '' && c['SUBTOTAL FACTURA PROVEEDOR'] != null
                           ? dinero(c['SUBTOTAL FACTURA PROVEEDOR']) : '-')},
-    documentos: {titulo: 'Documentos proveedor', ancho: 'minmax(170px, 1fr)', tabs: T_PROVEEDOR, texto: documentosTexto,
+    documentos: {titulo: 'Documentos proveedor', ancho: 'minmax(170px, 1fr)', tabs: ['oc'], texto: documentosTexto,
                  celda: c => chipTexto(documentosTexto(c), c.documentos_ok ? 'cn-a-caja' : 'cn-p-pendiente')},
   };
   // Orden general (se puede arrastrar); cada pestaña muestra solo las suyas.
@@ -238,8 +240,10 @@
     ? etapasCotizacion.includes(t) : t === tab);
   const columnasTab = () => columnas.filter(columnaVisible);
   function estadoTexto(c) {
-    if (c._PAGO_PENDIENTE && c.pestanas.some(p => ['cajachica', 'proveedor'].includes(p))) return 'Por pagar';
-    return c.pestanas[0] === 'sustentar' ? 'En operaciones' : (c['ESTADO COTIZACION'] || 'Pdt. Cotización');
+    if (['cajachica', 'proveedor', 'transito', 'oc'].includes(c.pestanas[0])) {
+      if (c.estado_pago === 'Pendiente Depósito') return 'Por pagar';
+    }
+    return c['ESTADO COTIZACION'] || 'Pdt. Cotización';
   }
   try {
     const guardadas = JSON.parse(localStorage.getItem('cn-columnas') || 'null');
@@ -345,7 +349,7 @@
   const cargadoProveedor = c => usaDocumentos(c) && !!c.documentos_ok && !c.pestanas.includes('cancelado');
   function base(excepto) {
     const texto = plano($('cc-buscar').value.trim());
-    const filas = delCliente().filter(c => (tab === 'proveedor' && soloCargadas
+    const filas = delCliente().filter(c => (tab === 'oc' && soloCargadas
         ? cargadoProveedor(c) : enPestana(c, tab))
       && (!soloPendientes || c.pestanas.includes('pendientes'))
       && (!texto || plano([c['N° COTIZACION'], c.key, c['NOMBRE SITE'], c['NUMERO WO'], c.MOTIVO, c.SUPERVISOR].join(' ')).includes(texto))
@@ -925,31 +929,37 @@
     $('cc-solicitud-contenido').firstChild.classList.add('cn-editor');
   }
   // ── Pago: foto del pago; la fecha y hora se graban solas. Sale de Caja chica (ya está en Operaciones); si es Tránsito, pasa a Tránsito ──
+  // Proveedor: antes de Factura y OC se carga el voucher de depósito, igual que Caja chica.
   function pagar(c) {
     const izquierda = fichasDetalle(c);
     const derecha = el('div', 'cc-validacion-derecha cn-columna-archivos');
     const caja = el('section', 'cc-ficha cn-aprobacion');
-    const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-money-bill-wave'), el('span', null, 'Pago')); caja.append(h);
+    const esProveedor = atencion(c) === 'Proveedor';
+    const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-money-bill-wave'), el('span', null, esProveedor ? 'Voucher de depósito' : 'Pago')); caja.append(h);
     const esTransito = atencion(c) === 'Tránsito', aPagar = esTransito ? num(c['MONTO TRANSITO']) : num(c.monto);
     const monto = el('div', 'cn-total'); monto.append(el('span', null, 'Monto a pagar · ' + (atencion(c) || '')), el('strong', null, dinero(aPagar)));
     // Solo la captura (imagen) del depósito; no se acepta PDF.
-    const foto = zonaArchivo('Captura del depósito', 'Toca para elegirla, arrástrala aquí o pégala con Ctrl+V', 'image/png,image/jpeg,image/webp', true);
+    const foto = zonaArchivo(esProveedor ? 'Voucher de depósito' : 'Captura del depósito', 'Toca para elegirla, arrástrala aquí o pégala con Ctrl+V', 'image/png,image/jpeg,image/webp', true);
     const pegar = e => { if (dialogo.open && foto.isConnected) foto.usar(e.clipboardData?.files); };
     document.addEventListener('paste', pegar);
     dialogo.addEventListener('close', () => document.removeEventListener('paste', pegar), {once: true});
     const tras = atencion(c) === 'Tránsito' ? ' y pasa a Tránsito hasta encontrar proveedor' : '';
     caja.append(monto);
-    caja.append(foto, el('p', 'cc-nota', 'La fecha y hora del pago se registran solas al confirmar. Sale de Caja chica' + tras + '; sigue en Operaciones.'));
+    caja.append(foto, el('p', 'cc-nota', esProveedor
+      ? 'La fecha y hora del depósito se registran solas al confirmar. El caso pasará a la pestaña OC para completar Factura, OC, total y adjuntos.'
+      : 'La fecha y hora del pago se registran solas al confirmar. Sale de Caja chica' + (esTransito ? tras + '.' : ' y pasa a Atendido.')));
     const error = errorCaja(); caja.append(error);
     derecha.append(fichaItems(c), caja);
-    ventana('Registrar pago · ' + (c['N° COTIZACION'] || c.key), izquierda, derecha, [...botonCorreo(c), ['Confirmar pago', 'cn-verde', 'fa-check', conErrorEn(error, async () => {
+    ventana((esProveedor ? 'Voucher de depósito' : 'Registrar pago') + ' · ' + (c['N° COTIZACION'] || c.key), izquierda, derecha, [...botonCorreo(c), [esProveedor ? 'Confirmar depósito' : 'Confirmar pago', 'cn-verde', 'fa-check', conErrorEn(error, async () => {
       if (!foto.input.files.length) throw Error('Adjunta la captura del depósito.');
       const subido = await subir('/api/cotizacion/subir_pago', c.key, foto.input.files[0]);
       const r = await fetch('/api/cot-new/pagar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key, foto: subido.url})});
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw Error(j.error || 'No se pudo registrar el pago.');
       dialogo.close(); await cargar();
-      avisar('Pago registrado: ' + (c['N° COTIZACION'] || c.key) + ' salió de Caja chica' + (atencion(c) === 'Tránsito' ? ' y pasó a Tránsito.' : '.'));
+      avisar(esProveedor
+        ? 'Depósito registrado: ' + (c['N° COTIZACION'] || c.key) + '. Pasó a la pestaña OC.'
+        : 'Pago registrado: ' + (c['N° COTIZACION'] || c.key) + ' salió de Caja chica' + (atencion(c) === 'Tránsito' ? ' y pasó a Tránsito.' : ' y pasó a Atendido.'));
     })]]);
   }
   function pedirMonto(c) {
@@ -990,12 +1000,12 @@
       el('p', 'cc-nota', 'El 20 % es una sugerencia para negociar con el proveedor.'));
     const error = errorCaja(); caja.append(error);
     derecha.append(fichaItems(c), caja);
-    ventana('Pasar a Proveedor · ' + (c['N° COTIZACION'] || c.key), izquierda, derecha, [...botonCorreo(c), ['Pasar a Proveedor', 'cn-morado', 'fa-file-invoice', conErrorEn(error, async () => {
+    ventana('Pasar a OC · ' + (c['N° COTIZACION'] || c.key), izquierda, derecha, [...botonCorreo(c), ['Pasar a OC', 'cn-morado', 'fa-file-invoice', conErrorEn(error, async () => {
       const r = await fetch('/api/cot-new/mover', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key, desde: 'transito', hacia: 'proveedor'})});
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw Error(j.error || 'No se pudo mover la cotización.');
       dialogo.close(); await cargar();
-      avisar((c['N° COTIZACION'] || c.key) + ' pasó a Proveedor.');
+      avisar((c['N° COTIZACION'] || c.key) + ' pasó a OC.');
     })]]);
   }
   async function moverA(c, desde, hacia, nombre) {
@@ -1220,6 +1230,14 @@
   function proveedor(c) {
     const izquierda = fichasDetalle(c);
     const derecha = el('div', 'cc-validacion-derecha cn-columna-archivos');
+    if (c['FOTO PAGO']) {
+      const comprobante = ficha('fa-receipt', 'Voucher de depósito', [
+        ['Fecha de pago', c['FECHA PAGO']],
+        ['Monto pagado', c['MONTO PAGADO'] && dinero(c['MONTO PAGADO'])],
+      ]);
+      comprobante.append(capturaDeposito(c['FOTO PAGO'], 'Voucher de depósito del proveedor'));
+      derecha.append(comprobante);
+    }
     const caja = el('section', 'cc-ficha');
     const t = el('h4', 'cc-ficha-titulo'); t.append(icono('fa-file-invoice'), el('span', null, 'Facturas del proveedor')); caja.append(t);
     const lista = el('div', 'cn-facturas');
@@ -1286,7 +1304,7 @@
     caja.append(error);
     { const sla = slaProveedor(c); if (sla) { const f = el('div', 'cn-total cn-sla-fila'); f.append(el('span', null, 'SLA proveedor (desde la aprobación del cliente)'), chipSla(c)); caja.querySelector('.cc-ficha-titulo').after(f); } }
     derecha.append(fichaItems(c), caja);
-    ventana('Proveedor · ' + (c['N° COTIZACION'] || c.key), izquierda, derecha, [['Guardar facturas', 'cn-verde', 'fa-floppy-disk', conErrorEn(error, async () => {
+    ventana('Factura y OC · ' + (c['N° COTIZACION'] || c.key), izquierda, derecha, [['Guardar factura y OC', 'cn-verde', 'fa-floppy-disk', conErrorEn(error, async () => {
       const registros = [];
       for (const f of lista.children) {
         let url = f.url;
@@ -1599,6 +1617,14 @@
       dialogo.close();
       avisar((c['N° COTIZACION'] || c.key) + ' volvió a Sustentar. Ya puedes agregar las fotos.');
     })]);
+    const barraAcciones = el('div', 'cn-acciones-ficha');
+    botones.forEach(([titulo, clase, simbolo, fn]) => {
+      const b = el('button', clase); b.type = 'button';
+      b.append(icono(simbolo), el('span', null, titulo));
+      b.addEventListener('click', async () => { b.disabled = true; try { await fn(); } finally { b.disabled = false; } });
+      barraAcciones.append(b);
+    });
+    columna.append(barraAcciones);
     ventana((enAtendido ? 'Ficha de sustento · ' : 'Operaciones · ') + (c['N° COTIZACION'] || c.key) + ' · ' + (CLIENTES[c.familia] || c.CLIENTE || ''), columna, null, botones);
     $('cc-solicitud-contenido').firstChild.classList.add('cn-operaciones');
     if (editable) {
@@ -1644,7 +1670,11 @@
         descargar(await r.blob(), (c['N° COTIZACION'] || c.key) + '.pdf');
       } catch (e) { avisar(e.message); }
     }]];
-    if (!puedeGestionar) return lista;
+    const fotos = fotosDeposito(c);
+    const agregarFoto = () => {
+      if (fotos.length) lista.push(['Ver foto del depósito', 'cn-cian', 'fa-camera', () => window.open(fotos[0].url, '_blank', 'noopener')]);
+    };
+    if (!puedeGestionar) { agregarFoto(); return lista; }
     // Lápiz: se edita hasta que el cliente la aprueba (Registro y Cliente).
     if (p === 'registro') lista.push(['Editar cotización', 'cn-neutro', 'fa-pen', () => editorCotizacion(c)],
       ['Generar cotización', 'cn-verde', 'fa-file-invoice-dollar', () => editorCotizacion(c)],
@@ -1652,22 +1682,23 @@
     else if (p === 'cliente') lista.push(['Editar cotización (antes de la aprobación del cliente)', 'cn-neutro', 'fa-pen', () => editorCotizacion(c)],
       ['Registrar aprobación del cliente', 'cn-verde', 'fa-check', () => aprobar(c)],
       ['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
-    else if (p === 'sustentar') lista.push(['Ficha de sustento y pasar a Atendido', 'cn-azul', 'fa-screwdriver-wrench', () => operaciones(c)]);
-    else if (p === 'atendido') lista.push(['Ficha de sustento (todo lo cargado)', 'cn-azul', 'fa-images', () => operaciones(c)],
-      ['Revisar sustento', 'cn-verde', 'fa-magnifying-glass', () => sustento(c)]);
     else if (p === 'cajachica') {
       lista.push(['Registrar pago', 'cn-verde', 'fa-money-bill-wave', () => pagar(c)]);
     } else if (p === 'proveedor') {
-      lista.push(['Factura y OC del proveedor', 'cn-morado', 'fa-file-arrow-up', () => proveedor(c)]);
+      if (!c['FECHA PAGO']) lista.push(['Cargar voucher de depósito', 'cn-verde', 'fa-receipt', () => pagar(c)]);
       lista.push(['Derivar a Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'proveedor', 'cajachica', 'Caja chica')]);
-    } else if (p === 'transito') lista.push(['Pasar a Proveedor (se encontró proveedor)', 'cn-morado', 'fa-file-invoice', () => transitoAProveedor(c)]);
+    } else if (p === 'oc') {
+      lista.push(['Factura y OC del proveedor', 'cn-morado', 'fa-file-arrow-up', () => proveedor(c)]);
+      lista.push(['Derivar a Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'oc', 'cajachica', 'Caja chica')]);
+    } else if (p === 'transito') lista.push(['Pasar a OC (se encontró proveedor)', 'cn-morado', 'fa-file-invoice', () => transitoAProveedor(c)]);
     if (soloPendientes && c.pestanas.includes('pendientes')) lista.push(
       ['Completar WO y site', 'cn-naranja', 'fa-location-dot', () => completarWoSite(c)]);
-    if (puedeAdminCampos) lista.push(['Editar campos (administrador)', 'cn-neutro', 'fa-user-pen', () => editarCampos(c)]);
     if (p === 'atendido' && c['ADJUNTO CORREO CLIENTE']) {
       lista.push(['Descargar correo de aprobación', 'cn-azul', 'fa-envelope-open-text',
         () => window.location.assign(c['ADJUNTO CORREO CLIENTE'])]);
     }
+    agregarFoto();
+    if (puedeAdminCampos) lista.push(['Editar campos (administrador)', 'cn-neutro', 'fa-user-pen', () => editarCampos(c)]);
     return lista;
   }
   // WO / Site pendiente: se completan el N.º WO y el site; al tener ambos sale de la pestaña.
@@ -1798,7 +1829,7 @@
   // Botón superior: solo tiene sentido en Proveedor.
   function actualizarCargados() {
     if (!botonCargadas) return;
-    const aplica = tab === 'proveedor';
+    const aplica = tab === 'oc';
     botonCargadas.hidden = !aplica;
     botonCargadas.setAttribute('aria-pressed', String(aplica && soloCargadas));
     botonCargadas.querySelector('.cc-cuenta').textContent = delCliente().filter(cargadoProveedor).length;

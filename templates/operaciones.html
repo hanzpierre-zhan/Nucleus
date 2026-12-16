@@ -1,92 +1,78 @@
 {% extends 'base.html' %}
-{% block title %}Seguimiento {{ dashboard.proyecto }} · Nucleus{% endblock %}
+{% block title %}Operaciones · Nucleus{% endblock %}
 {% block content %}
-{# Seguimiento: cuadrillas (ticket actual y backlog por zona) y actividad por día de cada técnico. Reglas en services/operaciones.py. #}
-<link rel="stylesheet" href="/static/css/dashboard-integratel.css?v=7">
-<link rel="stylesheet" href="/static/css/analytics-comun.css?v=10">
-<link rel="stylesheet" href="/static/css/operaciones.css?v=11">
-<section class="di-page op-page">
-<header class="op-cabecera">
-  {% if vista_operativa %}
-  {# Misma barra que la vista Tickets del proyecto: buscador a la izquierda y el cambio de vista a la derecha. #}
-  <div class="op-barra-flm">
-    <input type="search" id="op-buscar" placeholder="Buscar técnico, ticket o site" aria-label="Buscar técnico, ticket o site">
-    {% set proyecto_vista_id = proyecto_operativo_id %}
-    {% include '_flm_selector_vista.html' %}
-  </div>
-  {% endif %}
-  <div class="op-titulo"{% if vista_operativa %} hidden{% endif %}>
-    {% if not vista_operativa %}
-    <h1>Seguimiento</h1>
-    <nav class="op-vistas" role="tablist" aria-label="Vista">
-      <button type="button" role="tab" class="op-vista" data-vista="cuadrillas" aria-selected="true"><i class="fa-solid fa-people-group" aria-hidden="true"></i> Cuadrillas</button>
-      <button type="button" role="tab" class="op-vista" data-vista="actividad" aria-selected="false"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> Actividad</button>
-    </nav>
-    <nav class="op-proyectos" aria-label="Proyecto">
-      {% for c, nombre, color, puede in proyectos_flm %}
-      {% if c == clave %}<span class="op-proy activo" aria-current="page" style="--proy: {{ color }}">{{ nombre }}</span>
-      {% elif puede %}<a class="op-proy" href="{{ url_for('operaciones.tablero', p=c) }}" style="--proy: {{ color }}">{{ nombre }}</a>
-      {% else %}<span class="op-proy op-proy-sin" title="No tienes acceso a este proyecto">{{ nombre }}</span>{% endif %}
+{# Mismo diseño que Cotizaciones y Caja Chica: clases cc-*/cn-*. #}
+<link rel="stylesheet" href="/static/css/caja-chica.css?v=116">
+<link rel="stylesheet" href="/static/css/cot-new.css?v=54">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/operaciones.css', v=14) }}">
+<section class="cc-gestion cn-gestion op-gestion" aria-label="Operaciones" data-gestionar="{{ 'si' if puede_gestionar else 'no' }}">
+  <div class="cc-barra">
+    <input type="search" id="cc-buscar" placeholder="Buscar N.° cotización, site, WO o cliente" aria-label="Buscar en Operaciones">
+    <nav class="cc-tabs" role="tablist" aria-label="Etapas de Operaciones">
+      {% for clave, nombre, icono, color in pestanas %}
+      <button type="button" role="tab" class="cc-tab cn-tab op-tab" data-tab="{{ clave }}" style="--cc-color: {{ color }}">
+        <span class="cc-tab-fila"><i class="fa-solid {{ icono }}" aria-hidden="true"></i> {{ nombre }} <span class="cc-cuenta" data-cuenta="{{ clave }}" title="Operaciones">0</span></span>
+        <span class="cc-plata" data-plata="{{ clave }}">S/ 0</span>
+      </button>
       {% endfor %}
     </nav>
-    <span class="op-corte">{% if ultima_import %}<i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Última importación: <strong>{{ ultima_import.texto }}</strong> · {% endif %}Calculado {{ dashboard.corte }}</span>
-    {% endif %}
-  </div>
-  <div class="op-filtros" role="group" aria-label="Filtros">
-    <label class="op-campo"><span>Zona</span><select id="op-zona"><option value="">Todas</option></select></label>
-    <label class="op-campo"><span>Cargo</span><select id="op-cargo"><option value="">Todos</option></select></label>
-    <label class="op-campo op-solo-actividad"><span>Desde</span><input type="date" id="op-desde"></label>
-    <label class="op-campo op-solo-actividad"><span>Hasta</span><input type="date" id="op-hasta"></label>
-    <div class="op-rapidos op-solo-actividad" role="group" aria-label="Rango rápido">
-      <button type="button" data-rango="7">7 d</button><button type="button" data-rango="15">15 d</button><button type="button" data-rango="30">30 d</button><button type="button" data-rango="mes">Este mes</button>
+    <nav class="cc-proyecto-pill" aria-label="Filtrar por cliente">
+      <button type="button" id="op-cliente-btn" class="cc-proyecto-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="op-cliente-menu" title="Filtrar por cliente">
+        <i class="fa-solid fa-building" aria-hidden="true"></i>
+        <span id="op-cliente-texto">Todos los clientes</span>
+        <i class="fa-solid fa-chevron-down cc-proyecto-flecha" aria-hidden="true"></i>
+      </button>
+      <div id="op-cliente-menu" class="cc-proyecto-menu" role="listbox" aria-label="Clientes" hidden></div>
+    </nav>
+    <div class="cc-exportar">
+      <button type="button" id="op-excel" class="cc-excel" aria-haspopup="menu" aria-expanded="false" aria-controls="op-exportar-menu"
+              title="Exportar a Excel" aria-label="Exportar a Excel">
+        <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
+      </button>
+      <nav id="op-exportar-menu" class="cc-exportar-menu" role="menu" aria-label="Qué exportar" hidden>
+        <button type="button" role="menuitem" class="cc-exportar-opcion" data-alcance="pestana">
+          <i class="fa-solid fa-table-list" aria-hidden="true"></i>
+          <span><strong>Pestaña actual</strong><small id="op-exportar-pestana">Lo que ves en pantalla</small></span>
+        </button>
+        <button type="button" role="menuitem" class="cc-exportar-opcion" data-alcance="todo">
+          <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
+          <span><strong>Exportar todo</strong><small id="op-exportar-todo">Todas las etapas</small></span>
+        </button>
+        <button type="button" role="menuitem" class="cc-exportar-opcion" data-alcance="seleccion" id="op-exportar-seleccion">
+          <i class="fa-solid fa-check-double" aria-hidden="true"></i>
+          <span><strong>Seleccionados</strong><small id="op-exportar-seleccion-txt">Marca casos en la tabla</small></span>
+        </button>
+      </nav>
     </div>
-    {% if not vista_operativa %}<label class="op-campo op-buscar"><span>Buscar</span><input type="search" id="op-buscar" placeholder="Técnico, ticket o site"></label>{% endif %}
-    <button type="button" class="op-toggle op-solo-cuadrillas" id="op-solo-alertas" aria-pressed="false"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Solo alertas</button>
-    <button type="button" class="op-toggle op-solo-actividad" id="op-solo-sa" aria-pressed="false"><i class="fa-solid fa-user-clock" aria-hidden="true"></i> Solo con días SA</button>
-    <button type="button" class="op-toggle op-solo-actividad" id="op-completed" aria-pressed="true"><i class="fa-solid fa-filter" aria-hidden="true"></i> <span>Solo Completed</span></button>
-    <button type="button" class="op-toggle" id="op-quitar-fuera" aria-pressed="false"><i class="fa-solid fa-user-slash" aria-hidden="true"></i> Sin los que no están en Dataper</button>
-    <button type="button" class="op-limpiar" id="op-limpiar"><i class="fa-solid fa-filter-circle-xmark" aria-hidden="true"></i> Limpiar</button>
-    {% if vista_operativa %}<span class="op-corte op-corte-filtros">{% if ultima_import %}<i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Importado <strong>{{ ultima_import.texto }}</strong> · {% endif %}Calculado {{ dashboard.corte }}</span>{% endif %}
+    <div class="cc-ajustes">
+      <button type="button" id="op-ajustes-btn" class="cc-ajustes-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="op-ajustes-menu" title="Opciones">
+        <i class="fa-solid fa-gear" aria-hidden="true"></i><span class="sr-only">Opciones</span>
+      </button>
+      <div id="op-ajustes-menu" class="cc-ajustes-menu" role="menu" hidden>
+        <button type="button" role="menuitem" data-accion="extorno"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> <span id="op-ver-extorno-txt">Ver extorno (cerrados)</span></button>
+        <button type="button" role="menuitem" data-accion="estatus"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Estatus y criterios</button>
+        <button type="button" role="menuitem" data-accion="copiar"><i class="fa-solid fa-copy" aria-hidden="true"></i> Copiar tabla</button>
+        <button type="button" role="menuitem" data-accion="limpiar"><i class="fa-solid fa-filter-circle-xmark" aria-hidden="true"></i> Limpiar filtros y búsqueda</button>
+        <button type="button" role="menuitem" data-accion="restablecer"><i class="fa-solid fa-table-columns" aria-hidden="true"></i> Restablecer columnas</button>
+        <button type="button" role="menuitem" data-accion="actualizar"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Actualizar lista</button>
+      </div>
+    </div>
   </div>
-</header>
-
-<div id="op-vista-cuadrillas">
-  <div class="op-graficos">
-    <article class="op-card op-grafico"><h2>Técnicos por supervisor</h2><div class="op-canvas"><canvas id="op-g-supervisor" role="img" aria-label="Técnicos por supervisor"></canvas></div></article>
-    <article class="op-card op-grafico"><h2>Técnicos por cargo</h2><div class="op-canvas"><canvas id="op-g-cargo" role="img" aria-label="Técnicos por cargo"></canvas></div></article>
-    <article class="op-card op-grafico"><h2>Backlog por estado</h2><div class="op-canvas"><canvas id="op-g-estado" role="img" aria-label="Backlog por estado"></canvas></div></article>
-    <article class="op-card op-grafico"><h2>Antigüedad del backlog</h2><div class="op-canvas"><canvas id="op-g-antiguedad" role="img" aria-label="Antigüedad del backlog"></canvas></div></article>
-    <article class="op-card op-grafico"><h2>Backlog por zona</h2><div class="op-canvas"><canvas id="op-g-zona" role="img" aria-label="Backlog por zona"></canvas></div></article>
+  <div class="cc-tabla" id="op-tabla" tabindex="0" role="region" aria-label="Tabla de Operaciones">
+    <div class="cc-encabezado" id="op-encabezado"></div>
+    <div id="op-lista" class="cc-lista" aria-live="polite"><p class="cc-vacio">Cargando…</p></div>
   </div>
-  <article class="op-card op-tabla-card">
-    <div class="op-tabla-scroll"><table class="op-tabla">
-      <thead><tr><th scope="col">Zona</th><th scope="col">Técnicos</th><th scope="col">Estatus</th><th scope="col">Ticket ID</th>
-        <th scope="col" class="op-c">Site 06:00–09:00</th><th scope="col" class="op-c op-ahora">Site {{ dashboard.hora }}</th>
-        <th scope="col">Alarma</th><th scope="col">Backlog por estado</th></tr></thead>
-      <tbody id="op-filas"></tbody>
-    </table></div>
-    <p class="op-nota"><span class="op-marca op-marca-24" aria-hidden="true">★</span> más de 24 h · <span class="op-marca op-marca-48" aria-hidden="true">●</span> más de 48 h abierto ·
-      Tiempo: ámbar ≥ {{ dashboard.umbral.lento }} h, rojo ≥ {{ dashboard.umbral.limite }} h desde el despacho · La pareja titular / junior es la de la asistencia de cuadrilla de hoy.</p>
-  </article>
-</div>
-
-<div id="op-vista-actividad" hidden>
-  <div class="op-kpis" id="op-act-kpis"></div>
-  <article class="op-card op-tabla-card">
-    <div class="op-tabla-scroll op-act-scroll"><table class="op-actividad" id="op-actividad"></table></div>
-    <p class="op-nota">Cada número son los tickets que el técnico cerró ese día (más oscuro, más tickets). <b class="op-sa-txt">SA</b> = sin actividad ese día.
-      En blanco: días antes de su primer ticket registrado. Datos de los últimos {{ dashboard.dias|length }} días.</p>
-  </article>
-</div>
-
-<article class="op-card op-mapeo" id="op-mapeo" {% if not dashboard.sin_cruzar and not dashboard.mapeados and not dashboard.ocultos %}hidden{% endif %}>
-  <header><div><h2><i class="fa-solid fa-link" aria-hidden="true"></i> Técnicos de los tickets que no están en Dataper <span class="op-num" id="op-mapeo-n">{{ dashboard.sin_cruzar|length }}</span></h2>
-    <p>Si es personal nuestro, <b>regístralo en Dataper</b>. Si no es de Cobra, márcalo y no volverá a salir en los datos.</p></div>
-    <button type="button" class="op-redondo" id="op-mapeo-plegar" aria-expanded="true" title="Mostrar u ocultar" aria-label="Mostrar u ocultar el mapeo"><i class="fa-solid fa-chevron-up" aria-hidden="true"></i></button></header>
-  <div class="op-mapeo-cuerpo" id="op-mapeo-cuerpo"></div>
-</article>
+  <div id="cc-filtro" class="cc-filtro" role="dialog" aria-label="Filtrar columna" hidden></div>
+  <dialog id="cc-solicitud-dialogo" class="cn-dialogo op-dialogo" aria-labelledby="cc-solicitud-titulo">
+    <header>
+      <h2 id="cc-solicitud-titulo"></h2>
+      <div class="cc-dialogo-acciones" id="cn-dialogo-acciones">
+        <form method="dialog"><button type="submit" class="cc-dialogo-icono cc-dialogo-cerrar" aria-label="Cerrar detalle" title="Cerrar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></form>
+      </div>
+    </header>
+    <div id="cc-solicitud-contenido"></div>
+  </dialog>
 </section>
-<datalist id="op-personas">{% for p in dashboard.personas %}<option value="{{ p.nombre }} · {{ p.documento }}">{{ p.cargo }}{{ ' · ' ~ p.proyecto if p.proyecto }}</option>{% endfor %}</datalist>
-<script id="op-data" type="application/json">{{ dashboard|tojson }}</script>
-<script src="/static/js/operaciones.js?v=12" data-csrf="{{ csrf }}" data-vista-inicial="{{ vista_operativa }}"></script>
+<script src="{{ url_for('static', filename='js/ficha_sustento.js', v=4) }}" defer></script>
+<script src="{{ url_for('static', filename='js/operaciones.js', v=30) }}" defer></script>
 {% endblock %}

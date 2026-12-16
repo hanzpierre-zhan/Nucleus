@@ -213,6 +213,10 @@ def create_app(config_object=None):
         from services.asistencia_movil import instalar as instalar_asistencia_movil
 
         instalar_asistencia_movil()
+        from services.operaciones_modulo import instalar as instalar_operaciones_modulo
+
+        startup_stage('Configurando Operaciones')
+        instalar_operaciones_modulo()
 
     startup_stage('Aplicación lista')
     return app

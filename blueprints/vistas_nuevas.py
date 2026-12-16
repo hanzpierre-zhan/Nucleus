@@ -372,7 +372,7 @@ def _solo_admin():
 def usuarios():
     _solo_admin()
     vigentes = ('FLM - ENTEL', 'FLM - INTEGRATEL', 'FLM - CLARO', 'FLM - PEXT', 'SITE',
-                'Dataper', 'Caja Chica', 'Cotizaciones', 'Liquidaciones', 'Material', 'Abastecimiento')
+                'Dataper', 'Caja Chica', 'Cotizaciones', 'Operaciones', 'Liquidaciones', 'Material', 'Abastecimiento')
     proyectos = Proyecto.query.filter(Proyecto.nombre.in_(vigentes)).order_by(Proyecto.id).all()
     return render_template('vista_nueva.html', slug='usuarios', titulo='Usuarios', icono='fa-user', proyecto_id=0,
                            pestanas=ROLES_USUARIO, campo_clave='Usuario', unidad='', suma='', puede_editar=True,

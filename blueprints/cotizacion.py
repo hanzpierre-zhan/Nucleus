@@ -944,8 +944,10 @@ def api_cotizacion_modulo_old():
 
 
 def _cot_en_proveedor(row):
-    return (str(row.get('TIPO GASTO APROBACION') or '').strip().casefold() == 'proveedor'
-            and _cot_pestania(row) in ('sustentar', 'atendido'))
+    tipo = str(row.get('TIPO GASTO APROBACION') or '').strip().casefold()
+    if tipo == 'proveedor' and _cot_pestania(row) in ('sustentar', 'atendido'):
+        return True
+    return bool(row.get('_TRANSITO_A_PROVEEDOR')) and _cot_pestania(row) in ('sustentar', 'atendido')
 
 
 def _cot_puede_gestionar():
@@ -1319,6 +1321,7 @@ def api_cotizacion_proveedor():
         if error:
             return jsonify({'error': error}), 400
         _marcar_fecha_factura(row)
+        _cerrar_cotizacion_si_lista(row)
         db.session.add(NucleusHistory(proyecto_id=proy.id, key_value=key, data_json=fila.data_json))
         fila.data_json = safe_json_dumps(row)
         db.session.commit()
@@ -1358,6 +1361,7 @@ def api_cotizacion_proveedor():
     row['_PROVEEDOR_OCS']=ocs
     if ocs:row['ADJUNTO OC PROVEEDOR']=ocs[0]
     _marcar_fecha_factura(row)
+    _cerrar_cotizacion_si_lista(row)
     db.session.add(NucleusHistory(proyecto_id=proy.id,key_value=key,data_json=fila.data_json))
     fila.data_json = safe_json_dumps(row)
     db.session.commit()
@@ -1369,6 +1373,15 @@ def _marcar_fecha_factura(row):
     from blueprints.cot_new import documentos_proveedor
     if documentos_proveedor(row) and not row.get('FECHA FACTURA PROVEEDOR'):
         row['FECHA FACTURA PROVEEDOR'] = (datetime.utcnow() - timedelta(hours=5)).strftime('%Y-%m-%d %H:%M:%S')
+
+
+def _cerrar_cotizacion_si_lista(row):
+    """Cuando Proveedor ya tiene depósito + factura/OC completos, Cotizaciones pasa a Atendido."""
+    from services.operaciones_modulo import marcar_atendido_si_listo
+    from services.utilidades import audit_user
+    usuario = audit_user() or str(session.get('username') or 'Desconocido')
+    momento = (datetime.utcnow() - timedelta(hours=5)).strftime('%Y-%m-%d %H:%M:%S')
+    marcar_atendido_si_listo(row, usuario, momento)
 
 
 def _guardar_registros_proveedor(proy, key, row, registros, montos_oc=None):
@@ -1839,6 +1852,14 @@ def _resolver_sustento_cot(cot,wo,datos):
     return _cot_proyecto(),SustentoAdicional(cot,wo)
 
 
+def _operaciones_culminado(datos):
+    """Ficha editable desde el módulo Operaciones cuando el caso está en Culminado."""
+    if request.headers.get('X-Nucleus-Operaciones') != '1':
+        return False
+    from services.operaciones_modulo import estado_operacion
+    return estado_operacion(datos) == 'culminado'
+
+
 @bp.route('/api/cotizacion/sustento', methods=['GET'])
 @login_required
 def api_cotizacion_sustento():
@@ -1888,6 +1909,9 @@ def api_cotizacion_sustento():
             total += sum(sum(bool(u) for u in arr) for arr in fotos.values()) + fotos_items + fotos_ubicacion - n
             bloqueado = bloqueado or str(d.get('_SUSTENTO_APROBADO') or '') == '1'
             bloqueo = _motivo_bloqueo_sustento(d, wf, fila.id)
+            if _operaciones_culminado(d):
+                bloqueado = False
+                bloqueo = {'motivo': '', 'cotizacion': ''}
         except Exception:
             current_app.logger.exception('No se pudo leer el sustento de %s, WO %s', key, wo)
             return jsonify(error='No se pudo cargar el sustento completo. No se modificó ningún dato; vuelve a intentarlo.'),503
@@ -1901,9 +1925,10 @@ def api_cotizacion_sustento():
         })
     from services.cotizacion_ficha import items_cotizacion,usa_ficha
     from services.lpu import listado
+    aprobado_resp = str(d.get('_SUSTENTO_APROBADO') or '') == '1' and not _operaciones_culminado(d)
     return jsonify({'success': True, 'wos': info, 'items':items_cotizacion(d), 'lpu':listado() if usa_ficha(d) else [], 'total_fotos': total,
                     'estado': d.get('ESTADO COTIZACION'), 'pestania': _cot_pestania(d),
-                    'sin_wo': not wos, 'cotizacion_data': d, 'sustento_aprobado': str(d.get('_SUSTENTO_APROBADO') or '') == '1'})
+                    'sin_wo': not wos, 'cotizacion_data': d, 'sustento_aprobado': aprobado_resp})
 
 
 def _guardar_sustento(datos, finalizar=False):
@@ -1914,9 +1939,17 @@ def _guardar_sustento(datos, finalizar=False):
     cot=NucleusData.query.filter_by(proyecto_id=p.id,key_value=key).with_for_update().first() if p else None
     if not cot:return jsonify({'error':'Cotización no encontrada.'}),404
     d=json.loads(cot.data_json or '{}')
-    if bloqueado(d):return jsonify({'error':'El sustento aprobado no puede modificarse.'}),403
+    operaciones_modo = bool(datos.get('operaciones')) or request.headers.get('X-Nucleus-Operaciones') == '1'
+    operaciones_culminado = False
+    if operaciones_modo:
+        from services.operaciones_modulo import estado_operacion
+        if estado_operacion(d) != 'culminado':
+            return jsonify({'error':'La ficha de sustento solo se edita en la etapa Culminado.'}),409
+        operaciones_culminado = True
+    if bloqueado(d) and not operaciones_culminado:
+        return jsonify({'error':'El sustento aprobado no puede modificarse.'}),403
     respaldo_cot = cot.data_json
-    if _cot_pestania(d) not in ('sustentar','atendido'):
+    if _cot_pestania(d) not in ('sustentar','atendido') and not operaciones_culminado:
         return jsonify({'error':'La cotización debe estar en Sustentar o Atendido.'}),409
     claves=_split_wos(d.get('NUMERO WO'))
     wo=str(datos.get('wo') or '').strip()
@@ -1937,7 +1970,7 @@ def _guardar_sustento(datos, finalizar=False):
     from services.cotizacion_ficha import usa_ficha
     if manual is not None and not usa_ficha(d,proyecto.nombre):return jsonify(error='FLM - PEXT conserva el formulario de sustento anterior.'),400
     actual=json.loads(fila.data_json or '{}')
-    if bloqueado_para_cot(actual, cot.id) or _evidencia_aprobacion_bloquea(proyecto.id,fila.key_value,cot.id):return jsonify({'error':'El sustento de este WO ya fue aprobado o está bloqueado para tu rol.'}),403
+    if not operaciones_culminado and (bloqueado_para_cot(actual, cot.id) or _evidencia_aprobacion_bloquea(proyecto.id,fila.key_value,cot.id)):return jsonify({'error':'El sustento de este WO ya fue aprobado o está bloqueado para tu rol.'}),403
     nuevo=efectivos(d,actual,len(claves)==1)
     cambios=datos.get('evidencia') or {}
     if not isinstance(cambios,dict) or set(cambios)-set(CAMPOS):
@@ -2001,14 +2034,44 @@ def _guardar_sustento(datos, finalizar=False):
         if usuario:
             d['DOCUMENTADOR RESPONSABLE'] = usuario
     if finalizar:
-        d['ESTADO COTIZACION']='Atendido'
-        d['_SUSTENTO_VALIDADO']=datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')
-        d['ATENDIDO POR']=audit_user() or ''
+        if operaciones_modo:
+            from services.operaciones_modulo import ahora as op_ahora
+            fichas = d.get('_SUSTENTO_FICHAS') if isinstance(d.get('_SUSTENTO_FICHAS'), dict) else {}
+            fotos_sustento = []
+            for ficha_wo in fichas.values():
+                if not isinstance(ficha_wo, dict): continue
+                if ficha_wo.get('location_picture'): fotos_sustento.append(str(ficha_wo['location_picture']))
+                for grupo in (ficha_wo.get('item_photos') or {}).values():
+                    if not isinstance(grupo, list): continue
+                    for foto in grupo:
+                        if isinstance(foto, dict) and foto.get('url'): fotos_sustento.append(str(foto['url']))
+            fotos_sustento = list(dict.fromkeys(u for u in fotos_sustento if u))
+            if not fotos_sustento:
+                db.session.rollback()
+                return jsonify({'error':'Adjunta al menos una foto en la ficha de sustento antes de documentar.'}),409
+            momento_op = op_ahora()
+            usuario_op = audit_user() or ''
+            reporte_anterior = d.get('OP_REPORTE') if isinstance(d.get('OP_REPORTE'), dict) else {}
+            d['OP_ESTADO']='documentado'
+            d['OP_ESTATUS']='Conforme'
+            d['OP_DOCUMENTADO_EN']=momento_op
+            d['OP_DOCUMENTADO_POR']=usuario_op
+            d['OP_ACTUALIZADO']=momento_op
+            d['OP_USUARIO']=usuario_op
+            d['OP_REPORTE']={'fecha': str(nuevo.get('FIN EJECUCION') or '').strip()[:10] or momento_op[:10],
+                              'comentario': str(nuevo.get('_BITACORA_CIERRE') or reporte_anterior.get('comentario') or '').strip()[:1500],
+                              'fotos': fotos_sustento, 'registrado_en': momento_op, 'usuario': usuario_op}
+            d.setdefault('_MOVIMIENTOS_OPERACION', []).append({'accion': 'documentar', 'por': usuario_op, 'fecha': momento_op})
+            d['DOCUMENTADOR RESPONSABLE']=usuario_op
+        else:
+            d['ESTADO COTIZACION']='Atendido'
+            d['_SUSTENTO_VALIDADO']=datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')
+            d['ATENDIDO POR']=audit_user() or ''
     cot.data_json=safe_json_dumps(d)
     if cot.data_json != respaldo_cot:
         db.session.add(NucleusHistory(proyecto_id=p.id,key_value=cot.key_value,data_json=respaldo_cot))
     db.session.commit()
-    if finalizar:_avisar_cambio_estado(p.id,key,anterior,d,audit_user() or '')
+    if finalizar and not operaciones_modo:_avisar_cambio_estado(p.id,key,anterior,d,audit_user() or '')
     return jsonify({'success':True,'newData':d,'wo_data':nuevo,'wo':wo_definida,'estado':d.get('ESTADO COTIZACION'),'pestania':_cot_pestania(d),'guardados':1,'errores':[]})
 
 
@@ -2044,12 +2107,13 @@ def sustento_ubicacion_subir(item=False):
     cot=NucleusData.query.filter_by(proyecto_id=p.id,key_value=request.form.get('key','')).with_for_update().first() if p else None
     if not cot:return jsonify(error='Cotización no encontrada.'),404
     d=json.loads(cot.data_json or '{}');wo=request.form.get('wo','').strip()
-    if bloqueado(d) or _cot_pestania(d) not in ('sustentar','atendido'):return jsonify(error='Este sustento no permite cambios.'),403
+    op_culm = _operaciones_culminado(d)
+    if not op_culm and (bloqueado(d) or _cot_pestania(d) not in ('sustentar','atendido')):return jsonify(error='Este sustento no permite cambios.'),403
     if wo.casefold() not in [c.casefold() for c in (_split_wos(d.get('NUMERO WO')) or [''])]:return jsonify(error='WO no pertenece a esta cotización.'),400
     origen,registro=_resolver_sustento_cot(cot,wo,d)
     from services.cotizacion_ficha import usa_ficha
     if not usa_ficha(d,origen.nombre):return jsonify(error='FLM - PEXT conserva el formulario de sustento anterior.'),400
-    if bloqueado_para_cot(json.loads(registro.data_json or '{}'), cot.id) or _evidencia_aprobacion_bloquea(origen.id,registro.key_value,cot.id):return jsonify(error='El sustento está aprobado o bloqueado.'),403
+    if not op_culm and (bloqueado_para_cot(json.loads(registro.data_json or '{}'), cot.id) or _evidencia_aprobacion_bloquea(origen.id,registro.key_value,cot.id)):return jsonify(error='El sustento está aprobado o bloqueado.'),403
     item_key=request.form.get('item_key','')
     photo_index=None
     phase=request.form.get('phase','before')
@@ -2105,13 +2169,14 @@ def sustento_foto_eliminar():
     cot=NucleusData.query.filter_by(proyecto_id=p.id,key_value=str(datos.get('key') or '').strip()).with_for_update().first() if p else None
     if not cot:return jsonify(error='Cotización no encontrada.'),404
     d=json.loads(cot.data_json or '{}');wo=str(datos.get('wo') or '').strip()
-    if bloqueado(d) or _cot_pestania(d) not in ('sustentar','atendido'):return jsonify(error='Este sustento no permite cambios.'),403
+    op_culm = _operaciones_culminado(d)
+    if not op_culm and (bloqueado(d) or _cot_pestania(d) not in ('sustentar','atendido')):return jsonify(error='Este sustento no permite cambios.'),403
     if wo.casefold() not in [c.casefold() for c in (_split_wos(d.get('NUMERO WO')) or [''])]:return jsonify(error='WO no pertenece a esta cotización.'),400
     origen,registro=_resolver_sustento_cot(cot,wo,d)
     if not origen:return jsonify(error='Primero registra este WO en el FLM correspondiente.'),409
     from services.cotizacion_ficha import usa_ficha
     if not usa_ficha(d,origen.nombre):return jsonify(error='FLM - PEXT conserva el formulario de sustento anterior.'),400
-    if bloqueado_para_cot(json.loads(registro.data_json or '{}'), cot.id) or _evidencia_aprobacion_bloquea(origen.id,registro.key_value,cot.id):return jsonify(error='El sustento está aprobado o bloqueado.'),403
+    if not op_culm and (bloqueado_para_cot(json.loads(registro.data_json or '{}'), cot.id) or _evidencia_aprobacion_bloquea(origen.id,registro.key_value,cot.id)):return jsonify(error='El sustento está aprobado o bloqueado.'),403
     item_key=str(datos.get('item_key') or '').strip()
     url=str(datos.get('url') or '').strip()
     ficha=d.get('_SUSTENTO_FICHAS',{}).get(wo.casefold(),{})
