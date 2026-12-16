@@ -448,6 +448,7 @@
   }
 
   function verDetalle(c) {
+    if (c.estado === 'extorno') { mostrarExtorno(c); return; }
     const cont = el('div', 'op-detalle-limpio');
     const izquierda = el('div', 'cc-validacion-izquierda');
     izquierda.append(fichaDetalleCaso(c));
@@ -703,23 +704,28 @@
     ]]);
   }
 
-  function extornar(c) {
-    const form = el('section', 'cc-ficha cn-aprobacion op-extorno-simple');
-    const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-rotate-left'), el('span', null, 'Devolver')); form.append(h);
-    if (c.foto_pago) {
-      const ver = el('button', 'op-btn-secundario'); ver.type = 'button';
-      ver.append(icono('fa-image'), el('span', null, 'Ver foto del depósito'));
-      ver.addEventListener('click', () => window.open(c.foto_pago, '_blank', 'noopener'));
-      form.append(ver);
-    } else {
-      form.append(el('p', 'op-nota', 'Este caso no tiene foto del depósito registrada.'));
+  function mostrarExtorno(c) {
+    const izquierda = el('div', 'cc-validacion-izquierda');
+    izquierda.append(fichaDetalleCaso(c));
+    const derecha = el('div', 'cc-validacion-derecha');
+    derecha.append(ficha('fa-ban', 'Motivo de anulación', [['Motivo', c.motivo_anulacion || '-']]));
+    const caja = el('section', 'cc-ficha');
+    const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-receipt'), el('span', null, 'Comprobante')); caja.append(h);
+    const pendiente = c.extorno_estado !== 'Extornado';
+    const editable = pendiente && puedeGestionar;
+    const fotoActual = c.extorno_foto || '';
+    if (fotoActual) {
+      const a = el('a', 'op-reporte-fotos'); a.href = fotoActual; a.target = '_blank'; a.rel = 'noopener';
+      const img = el('img'); img.src = fotoActual; img.alt = 'Comprobante de devolución'; a.append(img); caja.append(a);
     }
-    const foto = Object.assign(el('input'), {type: 'file', accept: 'image/png,image/jpeg,image/webp', required: true});
-    const campo = el('label', 'op-campo'); campo.append(el('span', null, 'Voucher del depósito de la devolución'), foto); form.append(campo);
-    const error = errorCaja(); form.append(error);
-    ventana('Devolver · ' + (c.cotizacion || c.key), form, null, [[
-      'Registrar devolución', 'cn-verde', 'fa-rotate-left', conError(error, async () => {
-        if (!foto.files.length) throw Error('Adjunta el voucher del depósito de la devolución.');
+    if (editable) {
+      const foto = Object.assign(el('input'), {type: 'file', accept: 'image/png,image/jpeg,image/webp', required: true});
+      const campo = el('label', 'op-campo'); campo.append(el('span', null, 'Subir comprobante'), foto); caja.append(campo);
+      const error = errorCaja(); caja.append(error);
+      const btn = el('button', 'op-btn-principal'); btn.type = 'button';
+      btn.append(icono('fa-rotate-left'), el('span', null, 'Registrar devolución'));
+      btn.addEventListener('click', conError(error, async () => {
+        if (!foto.files.length) throw Error('Adjunta el comprobante de la devolución.');
         const datos = new FormData();
         datos.append('monto', Number(c.monto || 0).toFixed(2));
         datos.append('foto', foto.files[0]);
@@ -727,9 +733,16 @@
         const j = await leerJson(r);
         if (!r.ok || j.error) throw Error(j.error || 'No se pudo registrar la devolución.');
         dialogo.close(); await recargar(); avisar('Devolución registrada: ' + (c.cotizacion || c.key));
-      })
-    ]]);
+      }));
+      caja.append(btn);
+    } else if (!fotoActual) {
+      caja.append(el('p', 'op-nota', 'Sin comprobante registrado.'));
+    }
+    derecha.append(caja);
+    ventana([c.cotizacion || c.key, clienteTexto(c)].filter(Boolean).join(' · '), izquierda, derecha, []);
   }
+
+  function extornar(c) { mostrarExtorno(c); }
 
   function fichaSustento(c) {
     if (!window.NucleusFichaSustento) { avisar('No se pudo cargar la ficha de sustento.'); return; }
