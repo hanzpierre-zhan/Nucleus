@@ -250,7 +250,16 @@
     return chip;
   }
 
-  function fichaDetalleCaso(c) {
+  function bloqueFotoDeposito(c) {
+    if (!c.foto_pago) return null;
+    const bloque = el('div', 'op-deposito-foto');
+    bloque.append(el('span', 'op-deposito-foto-titulo', 'Foto del dep\u00f3sito'));
+    const a = el('a', 'op-reporte-fotos'); a.href = c.foto_pago; a.target = '_blank'; a.rel = 'noopener';
+    const img = el('img'); img.src = c.foto_pago; img.alt = 'Foto del dep\u00f3sito'; a.append(img); bloque.append(a);
+    return bloque;
+  }
+
+  function fichaDetalleCaso(c, conFoto = false) {
     const color = (texto, clase) => el('span', clase, texto);
     const nombreCliente = CLIENTES[c.cliente];
     const clienteNodo = nombreCliente
@@ -279,6 +288,10 @@
       ['Subtotal factura', c.subtotal_proveedor && color(dinero(c.subtotal_proveedor), 'op-dato-monto')],
     ]);
     caja.classList.add('op-ficha-doble');
+    if (conFoto) {
+      const foto = bloqueFotoDeposito(c);
+      if (foto) caja.append(foto);
+    }
     return caja;
   }
 
@@ -603,9 +616,7 @@
 
   function programar(c) {
     const izquierda = el('div', 'cc-validacion-izquierda');
-    izquierda.append(fichaDetalleCaso(c));
-    const fotoDeposito = fichaFotoDeposito(c);
-    if (fotoDeposito) izquierda.append(fotoDeposito);
+    izquierda.append(fichaDetalleCaso(c, true));
     const form = el('section', 'cc-ficha cn-aprobacion');
     const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-calendar-plus'), el('span', null, 'Programación')); form.append(h);
     form.append(el('p', 'op-nota', 'Al confirmar la programación, el caso pasa a En Ejecución.'));
