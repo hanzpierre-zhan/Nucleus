@@ -9,7 +9,9 @@ def indice_transito():
     destino = Proyecto.query.filter_by(nombre='Rendicion').first()
     resultado = {}
     if destino:
-        for fila in NucleusData.query.filter_by(proyecto_id=destino.id).yield_per(500):
+        filas = (NucleusData.query.filter_by(proyecto_id=destino.id)
+                 .filter(NucleusData.data_json.like('%TRANSITO%')).yield_per(500))
+        for fila in filas:
             try:
                 datos = json.loads(fila.data_json or '{}')
             except (TypeError, ValueError):

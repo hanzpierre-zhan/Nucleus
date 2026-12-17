@@ -1890,7 +1890,7 @@ def _operaciones_culminado(datos):
     if estado_operacion(datos) == 'culminado':
         return True
     from services import regularizacion as reg
-    return reg.regularizable('Operaciones', reg.fecha_operacion(datos))
+    return reg.regularizable_operacion(datos)
 
 
 @bp.route('/api/cotizacion/sustento', methods=['GET'])
@@ -2036,7 +2036,7 @@ def _guardar_sustento(datos, finalizar=False):
         from services.operaciones_modulo import estado_operacion
         if estado_operacion(d) != 'culminado':
             from services import regularizacion as reg
-            if not reg.regularizable('Operaciones', reg.fecha_operacion(d)):
+            if not reg.regularizable_operacion(d):
                 return jsonify({'error':'La ficha de sustento solo se edita en la etapa Culminado.'}),409
         operaciones_culminado = True
     if bloqueado(d) and not operaciones_culminado:

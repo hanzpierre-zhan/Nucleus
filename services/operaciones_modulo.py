@@ -468,7 +468,7 @@ def listar_operaciones():
         if not isinstance(datos, dict) or not aprobada_cliente(datos):
             continue
         fila = fila_operacion(rid, key, datos)
-        fila['regularizable'] = bool(modo_regularizacion and reg.en_rango(reg.fecha_operacion(datos)))
+        fila['regularizable'] = bool(modo_regularizacion and (reg.en_rango(reg.fecha_operacion(datos)) or reg.excepcion_operacion(datos)))
         filas.append(fila)
     return filas
 
@@ -506,7 +506,7 @@ def accion_operacion(key, accion, datos_entrada=None, usuario='Desconocido'):
     estado = estado_operacion(datos)
     momento = ahora()
     from services import regularizacion as reg
-    regular = reg.regularizable('Operaciones', reg.fecha_operacion(datos))
+    regular = reg.regularizable_operacion(datos)
     if accion == 'programar':
         if estado != 'pdt_programar' and not regular:
             raise ValueError('Solo se programa un caso en Pdt. Programar / Sin Ejecución.')
@@ -634,7 +634,7 @@ def guardar_extorno(key, monto, comentario, foto_url, usuario='Desconocido'):
 def guardar_comprobante(key, foto_url, usuario='Desconocido'):
     modulo, fila, datos = _fila(key)
     from services import regularizacion as reg
-    regular = reg.regularizable('Operaciones', reg.fecha_operacion(datos))
+    regular = reg.regularizable_operacion(datos)
     if estado_operacion(datos) not in ('en_ejecucion', 'culminado', 'documentado') and not regular:
         raise ValueError('El comprobante solo se adjunta en casos en ejecución, culminados o documentados.')
     if not str(foto_url or '').strip():
@@ -647,7 +647,7 @@ def guardar_comprobante(key, foto_url, usuario='Desconocido'):
 def guardar_reporte(key, fecha, comentario, fotos_urls, usuario='Desconocido'):
     modulo, fila, datos = _fila(key)
     from services import regularizacion as reg
-    regular = reg.regularizable('Operaciones', reg.fecha_operacion(datos))
+    regular = reg.regularizable_operacion(datos)
     if estado_operacion(datos) != 'culminado' and not regular:
         raise ValueError('El reporte fotográfico solo aplica a un caso en Culminado.')
     if not fotos_urls:

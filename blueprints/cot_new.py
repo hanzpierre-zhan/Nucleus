@@ -242,7 +242,7 @@ def _filas():
                     familia=familia_cotizacion(datos) or str(datos.get('CLIENTE') or '').strip().upper(),
                     transito=transito.get(key),
                     vinculo_cc=datos.get('_CAJA_CHICA_SOLICITUD') if isinstance(datos.get('_CAJA_CHICA_SOLICITUD'), dict) else None,
-                    regularizable=reg.regularizable_cotizacion(datos),
+                    regularizable=reg.regularizable_cotizacion(datos, modo_regularizacion),
                     depositos_cc=depositos.get(str(datos.get('N° COTIZACION') or key or '').strip().upper(), []))
         fila['SUPERVISOR'] = supervisor_homologado(fila['SUPERVISOR'], fila['familia'])
         filas.append(fila)

@@ -2148,16 +2148,21 @@
   });
 
   async function cargar() {
-    const r = await fetch('/api/cot-new/lista'); const j = await r.json().catch(() => ({}));
-    if (!r.ok || !Array.isArray(j.cotizaciones)) {
-      $('cn-lista').replaceChildren(el('p', 'cc-alerta', j.error || 'No se pudieron cargar las cotizaciones.'));
+    try {
+      const r = await fetch('/api/cot-new/lista'); const j = await r.json().catch(() => ({}));
+      if (!r.ok || !Array.isArray(j.cotizaciones)) {
+        $('cn-lista').replaceChildren(el('p', 'cc-alerta', j.error || 'No se pudieron cargar las cotizaciones.'));
+        return false;
+      }
+      cotizaciones = j.cotizaciones; usuarios = j.usuarios || {};
+      modoRegularizacion = !!j.regularizacion;
+      actualizarRegularizacion();
+      pintar();
+      return true;
+    } catch (_) {
+      $('cn-lista').replaceChildren(el('p', 'cc-alerta', 'No se pudo conectar con el servidor. Recarga la página.'));
       return false;
     }
-    cotizaciones = j.cotizaciones; usuarios = j.usuarios || {};
-    modoRegularizacion = !!j.regularizacion;
-    actualizarRegularizacion();
-    pintar();
-    return true;
   }
   pintarEncabezado();
   cargar();

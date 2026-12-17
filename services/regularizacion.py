@@ -65,11 +65,29 @@ def regularizable(nombre, fecha):
     return activo(nombre) and en_rango(fecha)
 
 
-def regularizable_cotizacion(datos):
-    """Cotización regularizable: en el rango de fechas y con aprobación del cliente."""
+CASOS_OPERACIONES_EXTRA = {
+    'HW-2026-0000212', 'HW-2026-0000201', 'HW-2026-0000158', 'HW-2026-0000135',
+    'HW-2026-0000128', 'HW-2026-0000074', 'HW-2026-0000073', 'HW-2026-0000327',
+}
+
+
+def excepcion_operacion(datos):
+    numero = str(datos.get('N° COTIZACION') or '').strip().upper() if isinstance(datos, dict) else ''
+    return numero in CASOS_OPERACIONES_EXTRA
+
+
+def regularizable_operacion(datos):
+    return activo('Operaciones') and (en_rango(fecha_operacion(datos)) or excepcion_operacion(datos))
+
+
+def regularizable_cotizacion(datos, activo_modo=None):
+    """Cotización regularizable: en el rango de fechas y con aprobación del cliente.
+    `activo_modo` permite reutilizar el valor leído una sola vez al listar filas."""
     from services import operaciones_modulo as opmod
     datos = datos if isinstance(datos, dict) else {}
-    return regularizable('Cotizaciones', fecha_cotizacion(datos)) and opmod.aprobada_cliente(datos)
+    if activo_modo is None:
+        activo_modo = activo('Cotizaciones')
+    return bool(activo_modo) and en_rango(fecha_cotizacion(datos)) and opmod.aprobada_cliente(datos)
 
 
 def fecha_cotizacion(datos):
