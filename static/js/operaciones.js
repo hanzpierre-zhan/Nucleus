@@ -433,7 +433,8 @@
   }
 
   function accionesRegular(c, modal) {
-    const lista = [['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]];
+    const lista = [['Descargar cotización (PDF)', 'cn-azul', 'fa-file-pdf', () => descargarCotizacion(c)]];
+    if (tab !== 'pdt_programar') lista.push(['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]);
     if (!puedeGestionar) return lista;
     if (tab === 'pdt_programar') {
       lista.push(['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)]);
@@ -457,7 +458,7 @@
     if (modoRegularizacion && c.regularizable && ETAPAS_ESPEJO.includes(c.estado) && ETAPAS_ESPEJO.includes(tab)) {
       return accionesRegular(c, true);
     }
-    const lista = [];
+    const lista = [['Descargar cotización (PDF)', 'cn-azul', 'fa-file-pdf', () => descargarCotizacion(c)]];
     if (!puedeGestionar) return lista;
     const detalle = ['Ver detalle', 'cn-neutro', 'fa-eye', () => verDetalle(c)];
     if (c.estado === 'pdt_programar') lista.push(['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)]);
@@ -470,7 +471,6 @@
       lista.push(['Reporte fotográfico', 'cn-verde', 'fa-camera', () => documentar(c)]);
     }
     if (c.estado === 'documentado') {
-      lista.push(['Descargar cotización (PDF)', 'cn-azul', 'fa-file-pdf', () => descargarCotizacion(c)]);
       lista.push(['Descargar ficha de sustento', 'cn-verde', 'fa-file-excel', () => descargarFichaSustento(c)]);
     }
     if (c.estado === 'extorno' && c.extorno_estado !== 'Extornado') lista.push(['Devolver', 'cn-verde', 'fa-receipt', () => extornar(c)]);
@@ -824,25 +824,28 @@
     if (modoRegularizacion && c.regularizable && ETAPAS_ESPEJO.includes(c.estado) && ETAPAS_ESPEJO.includes(tab)) {
       return accionesRegular(c, false);
     }
+    const bajar = () => ['Descargar cotización (PDF)', 'cn-azul', 'fa-file-pdf', () => descargarCotizacion(c)];
     if (c.estado === 'pdt_programar') {
-      if (!puedeGestionar) return [];
+      const descarga = bajar();
+      if (!puedeGestionar) return [descarga];
       return [
+        descarga,
         ['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)],
         ['Anular', 'cn-rojo', 'fa-ban', () => anular(c)],
       ];
     }
     if (c.estado === 'en_ejecucion') {
-      const lista = [['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
+      const lista = [bajar(), ['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
       if (puedeGestionar) lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
       return lista;
     }
     if (c.estado === 'culminado') {
-      const lista = [['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]];
+      const lista = [bajar(), ['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]];
       if (puedeGestionar) lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
       return lista;
     }
     if (c.estado === 'extorno') {
-      const lista = [];
+      const lista = [bajar()];
       if (puedeGestionar && c.extorno_estado !== 'Extornado') lista.push(['Devolver', 'cn-verde', 'fa-receipt', () => extornar(c)]);
       if (c.foto_pago) lista.push(['Ver depósito', 'cn-azul', 'fa-image', () => window.open(c.foto_pago, '_blank', 'noopener')]);
       lista.push(['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]);
@@ -850,11 +853,11 @@
     }
     if (c.estado === 'documentado') {
       return [
-        ['Descargar cotización (PDF)', 'cn-azul', 'fa-file-pdf', () => descargarCotizacion(c)],
+        bajar(),
         ['Descargar ficha de sustento', 'cn-verde', 'fa-file-excel', () => descargarFichaSustento(c)],
       ];
     }
-    return [['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
+    return [bajar(), ['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
   }
 
   async function descargarCotizacion(c) {
@@ -925,24 +928,32 @@
     const marcados = new Set(filtros.get(id) || valores);
     const buscar = Object.assign(el('input'), {type: 'search', placeholder: 'Buscar valor', value: ''});
     const lista = el('div', 'cc-filtro-valores');
-    const opciones = valores.map(valor => {
-      const etiqueta = el('label', 'cc-filtro-opcion');
-      const check = Object.assign(el('input'), {type: 'checkbox', checked: marcados.has(valor)});
-      check.value = valor;
-      etiqueta.append(check, ' ', String(valor));
-      lista.append(etiqueta);
-      return {valor, etiqueta, check};
-    });
-    buscar.addEventListener('input', () => {
-      const q = plano(buscar.value.trim());
-      opciones.forEach(o => { o.etiqueta.hidden = !!q && !plano(String(o.valor)).includes(q); });
-    });
+    const usaArbol = !!(window.NucleusFiltroFecha && window.NucleusFiltroFecha.esColumnaFecha(valores));
+    let elegidosDe;
+    if (usaArbol) {
+      const arbol = window.NucleusFiltroFecha.construir({valores, marcados, contenedor: lista, buscar, conTodos: false});
+      elegidosDe = () => arbol.elegidos();
+    } else {
+      const opciones = valores.map(valor => {
+        const etiqueta = el('label', 'cc-filtro-opcion');
+        const check = Object.assign(el('input'), {type: 'checkbox', checked: marcados.has(valor)});
+        check.value = valor;
+        etiqueta.append(check, ' ', String(valor));
+        lista.append(etiqueta);
+        return {valor, etiqueta, check};
+      });
+      buscar.addEventListener('input', () => {
+        const q = plano(buscar.value.trim());
+        opciones.forEach(o => { o.etiqueta.hidden = !!q && !plano(String(o.valor)).includes(q); });
+      });
+      elegidosDe = () => opciones.filter(o => o.check.checked).map(o => o.valor);
+    }
     const pie = el('div', 'cc-filtro-pie');
     const limpiar = el('button', '', 'Limpiar'); limpiar.type = 'button';
     limpiar.addEventListener('click', () => { filtros.delete(id); caja.hidden = true; pintar(); });
     const aplicar = el('button', '', 'Aplicar'); aplicar.type = 'button';
     aplicar.addEventListener('click', () => {
-      const elegidos = opciones.filter(o => o.check.checked).map(o => o.valor);
+      const elegidos = elegidosDe();
       if (!elegidos.length) { filtros.set(id, new Set()); }
       else if (elegidos.length === valores.length) filtros.delete(id);
       else filtros.set(id, new Set(elegidos));

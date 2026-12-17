@@ -326,23 +326,32 @@
     caja.dataset.col = id; caja.replaceChildren();
     const buscar = Object.assign(el('input'), {type: 'search', placeholder: 'Buscar en ' + col.titulo.toLowerCase()});
     const lista = el('div', 'cc-filtro-valores');
-    const todos = el('label', 'cc-todos'), todosCheck = Object.assign(el('input'), {type: 'checkbox'}); todos.append(todosCheck, 'Seleccionar todo');
-    const checks = valores.map(v => { const l = el('label'), c = Object.assign(el('input'), {type: 'checkbox', value: v, checked: marcados.has(v)}); l.append(c, v || '(vacío)'); return l; });
-    const sincronizar = () => { const v = checks.filter(l => !l.hidden); todosCheck.checked = v.length > 0 && v.every(l => l.firstChild.checked); };
-    todosCheck.addEventListener('change', () => checks.filter(l => !l.hidden).forEach(l => { l.firstChild.checked = todosCheck.checked; }));
-    checks.forEach(l => l.firstChild.addEventListener('change', sincronizar));
-    buscar.addEventListener('input', () => { const t = plano(buscar.value.trim()); checks.forEach(l => { l.hidden = t && !plano(l.textContent).includes(t); }); sincronizar(); });
-    lista.append(todos, ...checks);
+    const usaArbol = !!(window.NucleusFiltroFecha && window.NucleusFiltroFecha.esColumnaFecha(valores));
+    let elegidosDe;
+    if (usaArbol) {
+      const arbol = window.NucleusFiltroFecha.construir({valores, marcados, contenedor: lista, buscar, conTodos: true});
+      elegidosDe = () => arbol.elegidos();
+    } else {
+      const todos = el('label', 'cc-todos'), todosCheck = Object.assign(el('input'), {type: 'checkbox'}); todos.append(todosCheck, 'Seleccionar todo');
+      const checks = valores.map(v => { const l = el('label'), c = Object.assign(el('input'), {type: 'checkbox', value: v, checked: marcados.has(v)}); l.append(c, v || '(vacío)'); return l; });
+      const sincronizar = () => { const v = checks.filter(l => !l.hidden); todosCheck.checked = v.length > 0 && v.every(l => l.firstChild.checked); };
+      todosCheck.addEventListener('change', () => checks.filter(l => !l.hidden).forEach(l => { l.firstChild.checked = todosCheck.checked; }));
+      checks.forEach(l => l.firstChild.addEventListener('change', sincronizar));
+      buscar.addEventListener('input', () => { const t = plano(buscar.value.trim()); checks.forEach(l => { l.hidden = t && !plano(l.textContent).includes(t); }); sincronizar(); });
+      lista.append(todos, ...checks);
+      sincronizar();
+      elegidosDe = () => checks.filter(l => l.firstChild.checked).map(l => l.firstChild.value);
+    }
     const limpiar = el('button', 'cc-btn', 'Limpiar'), aplicar = el('button', 'cc-btn cc-ok', 'Aplicar');
     limpiar.type = aplicar.type = 'button';
     limpiar.addEventListener('click', () => { delete filtros[id]; caja.hidden = true; pintar(); });
     aplicar.addEventListener('click', () => {
-      const elegidos = checks.filter(l => l.firstChild.checked).map(l => l.firstChild.value);
+      const elegidos = elegidosDe();
       if (elegidos.length === valores.length) delete filtros[id]; else filtros[id] = elegidos;
       caja.hidden = true; pintar();
     });
     const pie = el('div', 'cc-filtro-pie'); pie.append(limpiar, aplicar);
-    caja.append(buscar, lista, pie); sincronizar(); caja.hidden = false;
+    caja.append(buscar, lista, pie); caja.hidden = false;
     const r = boton.getBoundingClientRect();
     caja.style.top = Math.min(r.bottom + 6, innerHeight - caja.offsetHeight - 8) + 'px';
     caja.style.left = Math.max(8, Math.min(r.left - 8, innerWidth - caja.offsetWidth - 8)) + 'px';
@@ -624,8 +633,10 @@
     // Izquierda: proyecto, nombre de cliente, site (con sus datos) y WO.
     const izq = el('form', 'cc-ficha vn-form cn-registro'); izq.noValidate = true;
     const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-location-dot'), el('span', null, 'Proyecto y site')); izq.append(h);
-    const proyecto = el('select'); proyecto.add(new Option('Selecciona el proyecto', ''));
-    (CN_CFG.proyectos || []).forEach(p => proyecto.add(new Option(p, p)));
+    const proyecto = el('select');
+    const proyectosCfg = CN_CFG.proyectos || [];
+    proyecto.add(new Option(proyectosCfg.length ? 'Selecciona el proyecto' : 'Sin proyectos asignados', ''));
+    proyectosCfg.forEach(p => proyecto.add(new Option(p, p)));
     proyecto.value = JSON.parse(document.getElementById('cn-proyecto-inicial')?.textContent || '""');
     campo(izq, 'Proyecto', proyecto);
     const nombreCliente = el('select');

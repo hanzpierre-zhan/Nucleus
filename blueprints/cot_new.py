@@ -265,15 +265,24 @@ def fechas_ejecucion(datos):
     return tuple(resultado)
 
 
+def _proyectos_flm_permitidos():
+    """Proyectos FLM asignados al usuario (zeno y vistas globales conservan todos)."""
+    from services.alcance_proyectos import contexto
+    alcance = contexto()
+    if alcance is None:
+        return list(PROYECTOS_FLM)
+    familias = alcance.get('familias') or set()
+    return [p for p in PROYECTOS_FLM if p.replace('FLM - ', '') in familias]
+
+
 @bp.get('/cot-new/')
 @login_required
 def pagina():
     modulo = _proyecto()
-    from services.alcance_proyectos import contexto
     from services.cotizacion_solicitantes import solicitantes
     from blueprints.formularios_prueba import BANCOS
     from models import Usuario as UsuarioWeb
-    alcance = contexto()
+    proyectos_flm = _proyectos_flm_permitidos()
     responsables_todos = []
     for uid, nombre, username, rol in (UsuarioWeb.query.with_entities(
             UsuarioWeb.id, UsuarioWeb.nombre, UsuarioWeb.username, UsuarioWeb.rol).all()):
@@ -290,8 +299,8 @@ def pagina():
                            solicitantes=solicitantes(),
                            nombres_cliente=NOMBRES_CLIENTE, supervisores=SUPERVISORES, supervisores_cliente=SUPERVISORES_CLIENTE,
                            bancos=list(BANCOS), responsables=responsables_todos,
-                           proyectos_flm=PROYECTOS_FLM,
-                           proyecto_inicial='FLM - PEXT' if alcance and alcance['familias'] == {'PEXT'} else '',
+                           proyectos_flm=proyectos_flm,
+                           proyecto_inicial='FLM - PEXT' if proyectos_flm == ['FLM - PEXT'] else '',
                            puede_gestionar=rol not in ('demo', 'contrata'),
                            puede_eliminar=rol in ROLES_ELIMINAR, puede_admin_campos=str(rol or '').lower() in ('zeno', 'suport'),
                            puede_reabrir_sustento=str(rol or '').lower() in ('zeno', 'suport', 'admin'),
@@ -780,8 +789,9 @@ def sites():
     """Sites registrados del proyecto, buscando por nombre o código (máximo 30)."""
     _proyecto()
     from services.alcance_proyectos import _valor
+    permitidos = _proyectos_flm_permitidos()
     proyecto = request.args.get('proyecto', '')
-    if proyecto and proyecto not in PROYECTOS_FLM:
+    if proyecto and proyecto not in permitidos:
         return jsonify(error='Elige un proyecto FLM.'), 400
     modulo = Proyecto.query.filter_by(nombre='SITE').first()
     if not modulo:
@@ -793,7 +803,7 @@ def sites():
     if proyecto:
         consulta = consulta.filter(proyecto_site == SITES_DE.get(proyecto, proyecto))
     elif texto:
-        consulta = consulta.filter(proyecto_site.in_(PROYECTOS_FLM))
+        consulta = consulta.filter(proyecto_site.in_(list(dict.fromkeys(SITES_DE.get(p, p) for p in permitidos))))
     else:
         return jsonify(sites=[])
     if texto:
@@ -822,7 +832,7 @@ def wos():
     """WO registrados en el FLM del proyecto para ese site (por código o nombre del site)."""
     _proyecto()
     proyecto = request.args.get('proyecto', '')
-    if proyecto not in PROYECTOS_FLM:
+    if proyecto not in _proyectos_flm_permitidos():
         return jsonify(error='Elige un proyecto FLM.'), 400
     claves = [c for c in (str(request.args.get('codigo') or '').strip(), str(request.args.get('nombre') or '').strip()) if c]
     modulo = Proyecto.query.filter_by(nombre=proyecto).first()
