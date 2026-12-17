@@ -48,6 +48,10 @@ def test_cotizaciones_regularizacion_permite_pago_y_aprobar_caso_antiguo(app, au
             'FECHA': '2026-12-16', 'N° COTIZACION': 'TEST-REG-NEW', 'CLIENTE': 'CLARO',
             'ESTADO COTIZACION': 'Aprobado', 'TIPO GASTO APROBACION': 'Caja Chica',
             'NUMERO WO': 'CM-20261216-00000001', 'NOMBRE SITE': 'SITE NEW', 'SUB TOTAL + FEE': '100.00', 'ITEMS_JSON': '[]'})
+        rid_no = _crear_cotizacion(pid, 'TEST-REG-NOAP', {
+            'FECHA': '2026-11-25', 'N? COTIZACION': 'TEST-REG-NOAP', 'CLIENTE': 'CLARO',
+            'ESTADO COTIZACION': 'En Aprobaci?n', 'TIPO GASTO APROBACION': 'Caja Chica',
+            'NUMERO WO': 'CM-20261125-00000001', 'NOMBRE SITE': 'SITE NOAP', 'SUB TOTAL + FEE': '100.00', 'ITEMS_JSON': '[]'})
         reg.activar('Cotizaciones', True)
         pid_cot = pid
     try:
@@ -76,10 +80,15 @@ def test_cotizaciones_regularizacion_permite_pago_y_aprobar_caso_antiguo(app, au
         por_key = {x['key']: x for x in lista['cotizaciones']}
         assert por_key['TEST-REG-OLD']['regularizable'] is True
         assert por_key['TEST-REG-NEW']['regularizable'] is False
+        # Caso antiguo sin aprobaci?n del cliente no es regularizable ni puede pagarse sin flujo normal
+        assert por_key['TEST-REG-NOAP']['regularizable'] is False
+        r = auth_client.post('/api/cot-new/pagar', headers={'X-Nucleus-Vista': 'cot-new'}, json={
+            'key': 'TEST-REG-NOAP', 'foto': '/api/cotizacion/correo/%d/TEST-REG-NOAP/pago_test.jpg' % pid_cot})
+        assert r.status_code == 409, r.json
     finally:
         with app.app_context():
             reg.activar('Cotizaciones', False)
-            NucleusData.query.filter(NucleusData.id.in_([rid_old, rid_new])).delete(synchronize_session=False)
+            NucleusData.query.filter(NucleusData.id.in_([rid_old, rid_new, rid_no])).delete(synchronize_session=False)
             db.session.commit()
 
 

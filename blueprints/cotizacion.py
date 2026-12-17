@@ -1879,7 +1879,7 @@ def _resolver_sustento_cot(cot,wo,datos):
 
 def _cot_regularizable(datos):
     from services import regularizacion as reg
-    return reg.regularizable('Cotizaciones', reg.fecha_cotizacion(datos))
+    return reg.regularizable_cotizacion(datos)
 
 
 def _operaciones_culminado(datos):

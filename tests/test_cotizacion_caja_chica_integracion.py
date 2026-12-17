@@ -20,6 +20,21 @@ def _datos_cc(supervisor):
             'tipo_billetera': 'No aplica', 'numero_billetera': ''}
 
 
+def _archivar_solicitud(app, auth_client, sid):
+    """Deja la solicitud lista y la archiva por el endpoint de Caja Chica."""
+    with app.app_context():
+        sol = db.session.get(CajaChicaSolicitud, sid)
+        for item in sol.items:
+            item.estado = 'APROBADO'
+            item.monto_gastado = item.monto
+            item.evidencia = 'evidencia.png'
+        sol.estado = 'SUSTENTO'
+        db.session.commit()
+    r = auth_client.post('/api/caja-chica/%d/archivar' % sid)
+    assert r.status_code == 200, r.json
+    return r
+
+
 def test_cotizacion_caja_chica_viaja_a_deposito_y_al_pagar_libera_operaciones(app, auth_client):
     key = 'TEST-CC-INT-A'
     with app.app_context():
@@ -63,10 +78,29 @@ def test_cotizacion_caja_chica_viaja_a_deposito_y_al_pagar_libera_operaciones(ap
             assert d['FECHA PAGO'] and d['FOTO PAGO'].startswith('/api/caja-chica/deposito/%d/' % sid)
             assert d['MONTO PAGADO'] == '2400.00' and d['PAGADO POR'] == 'zeno'
             assert d['OP_ESTADO'] == 'pdt_programar' and estado_operacion(d) == 'pdt_programar'
-            assert d['ESTADO COTIZACION'] == 'Atendido'
+            from blueprints.cot_new import pestana_de
+            assert d['ESTADO COTIZACION'] == 'Aprobado' and pestana_de(d) == 'cajachica'
+            assert d['_CAJA_CHICA_SOLICITUD']['estado'] == 'DEPOSITADO'
             assert any(e.get('accion') == 'depositar caja chica' for e in d.get('_MOVIMIENTOS_PAGO', []))
             foto = auth_client.get(d['FOTO PAGO'])
             assert foto.status_code == 200 and len(foto.data) > 0
+        # Al archivar en Caja Chica, recien pasa a Atendido en Cotizaciones.
+        _archivar_solicitud(app, auth_client, sid)
+        with app.app_context():
+            d = json.loads(db.session.get(NucleusData, fila_id).data_json)
+            from blueprints.cot_new import pestana_de
+            assert d['ESTADO COTIZACION'] == 'Atendido' and pestana_de(d) == 'atendido'
+            assert d['FECHA ATENCION'] and d['ATENDIDO POR']
+            assert d['_CAJA_CHICA_SOLICITUD']['estado'] == 'ARCHIVADO'
+            assert any(e.get('accion') == 'archivar caja chica' for e in d.get('_MOVIMIENTOS_PAGO', []))
+        # Si se rechaza la archivada, vuelve a Caja chica (deja de estar Atendido).
+        r = auth_client.post('/api/caja-chica/%d/rechazar_sustentada' % sid, json={'motivo': 'Revisar boleta'})
+        assert r.status_code == 200, r.json
+        with app.app_context():
+            d = json.loads(db.session.get(NucleusData, fila_id).data_json)
+            from blueprints.cot_new import pestana_de
+            assert d['ESTADO COTIZACION'] == 'Aprobado' and pestana_de(d) == 'cajachica'
+            assert d['_CAJA_CHICA_SOLICITUD']['estado'] == 'DEPOSITADO'
     finally:
         with app.app_context():
             if sid:
@@ -110,7 +144,14 @@ def test_cotizacion_transito_deposita_monto_transito_y_sigue_a_transito(app, aut
             assert d['OP_ESTADO'] == 'pdt_programar' and estado_operacion(d) == 'pdt_programar'
             assert d['ESTADO COTIZACION'] == 'Aprobado'
             from blueprints.cot_new import pestana_de
-            assert pestana_de(d) == 'transito'
+            assert pestana_de(d) == 'cajachica'
+        # Transito completa el flujo de Caja Chica y recien al archivar pasa a Atendido.
+        _archivar_solicitud(app, auth_client, sid)
+        with app.app_context():
+            d = json.loads(db.session.get(NucleusData, fila_id).data_json)
+            from blueprints.cot_new import pestana_de
+            assert d['ESTADO COTIZACION'] == 'Atendido' and pestana_de(d) == 'atendido'
+            assert d['_CAJA_CHICA_SOLICITUD']['estado'] == 'ARCHIVADO'
     finally:
         with app.app_context():
             if sid:

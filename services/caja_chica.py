@@ -436,6 +436,60 @@ def preparar_desde_cotizacion(cot_key, numero, cliente, motivo, site, wo, total,
     return sol
 
 
+def preparar_regularizacion_desde_cotizacion(cot_key, datos, usuario='Regularización'):
+    """Crea una solicitud en Depósito (VALIDADO) para una cotización antigua aprobada
+    como Caja Chica o Tránsito, sin exigir datos bancarios del modal de aprobación."""
+    from services.cotizacion_transito import monto_transito
+    from services.formularios_prueba import importe as importe_solicitud
+    from services.recursos_flm import familia
+    from services.rendicion_presupuesto_cotizacion import monto_cotizacion
+    datos = datos if isinstance(datos, dict) else {}
+    numero = str(datos.get('N° COTIZACION') or cot_key or '').strip()
+    proyecto = familia(datos.get('CLIENTE') or datos.get('PROYECTO FLM') or datos.get('Nombre del proyecto'))
+    _exigir(proyecto in ('ENTEL', 'CLARO', 'INTEGRATEL', 'PEXT'),
+            'El cliente de la cotización no es un proyecto válido para Caja Chica.')
+    tipo = str(datos.get('TIPO GASTO APROBACION') or '').strip().casefold()
+    es_transito = tipo in ('transito', 'tránsito')
+    bruto = monto_transito(datos.get('MONTO TRANSITO')) if (es_transito and str(datos.get('MONTO TRANSITO') or '').strip()) else None
+    if bruto is None:
+        bruto = monto_cotizacion(datos.get('SUB TOTAL + FEE'), datos.get('ITEMS_JSON'))
+    monto = importe_solicitud(bruto)
+    _exigir(monto > 0, 'La cotización no tiene un monto mayor a cero para el depósito de Caja Chica.')
+    supervisor = (str(datos.get('SUPERVISOR') or datos.get('SOLICITADO POR') or '').strip() or 'Sin supervisor')[:150]
+    solicitante = (str(datos.get('SOLICITADO POR') or supervisor).strip() or supervisor)[:150]
+    documento = ('COT-' + str(numero or cot_key or 'COT').strip())[:20]
+    motivo_txt = (str(datos.get('MOTIVO') or datos.get('OBJETIVO') or '').strip()
+                  or ('Depósito de la cotización ' + numero))[:500]
+    site_txt = (str(datos.get('NOMBRE SITE') or '').strip() or SITE_PENDIENTE)[:150]
+    try:
+        wo_txt = normalizar_cm(datos.get('NUMERO WO')) or CM_PENDIENTE
+    except ValueError:
+        wo_txt = str(datos.get('NUMERO WO') or '').strip()[:100] or CM_PENDIENTE
+    tipo_item = (str(datos.get('TIPO DE COTIZACION') or datos.get('TIPO DE CONCEPTO') or 'Cotización').strip()
+                 or 'Cotización')[:80]
+    tipo_presupuesto = str(datos.get('TIPO DE GASTO') or '').strip() or 'Gasto Cobra'
+    tipo_presupuesto = 'Refacturable' if 'refact' in tipo_presupuesto.lower() else 'Gasto Cobra'
+    sol = CajaChicaSolicitud(documento=documento, tecnico=supervisor, proyecto=proyecto,
+                             motivo=motivo_txt, banco='Por definir', cuenta='', estado='PENDIENTE', total=monto)
+    sol.items = [CajaChicaItem(numero=1, tipo_gasto=tipo_item, descripcion=motivo_txt[:300], monto=monto)]
+    conceptos = {'1': {'tipo_presupuesto': tipo_presupuesto, 'correo_validador': '',
+                       'requiere_correo': False, 'requiere_cotizacion': False}}
+    revision = {'cotizacion': numero, 'cotizacion_key': str(cot_key or '').strip(), 'origen': 'cotizacion',
+                'regularizacion': True, 'archivo': '', 'tiempo': ''}
+    formulario = {'site': site_txt, 'wo': wo_txt, 'titular': supervisor, 'supervisor': supervisor,
+                  'solicitante': solicitante, 'tipo_billetera': 'No aplica', 'numero_billetera': '',
+                  'responsable_validacion': usuario or 'Regularización', 'responsable_validacion_id': ''}
+    _historial(sol, 'solicitar', usuario, conceptos=conceptos, revision=revision, formulario=formulario)
+    sol.estado = 'VALIDADO'
+    sol.validado_por = usuario or 'Regularización'
+    sol.validado_en = datetime.utcnow()
+    sol.motivo_rechazo = None
+    sol.codigo = _siguiente_codigo()
+    _historial(sol, 'validar', usuario, revision={**revision, 'autoaprobado': True})
+    db.session.add(sol)
+    return sol
+
+
 def reenviar(sol, tecnico, datos, catalogo, proyectos, bancos, importe, formulario=None):
     """El técnico corrige una solicitud rechazada en validación y la reenvía."""
     _exigir(sol.documento == tecnico['documento'], 'Esta solicitud no es tuya.')
@@ -736,10 +790,8 @@ def eliminar(solicitudes, usuario):
     db.session.commit()
 
 
-def _sincronizar_cotizacion_deposito(sol, usuario, ahora):
-    """Al confirmar el deposito en Caja Chica, actualiza la cotizacion vinculada:
-    registra pago/voucher, libera Operaciones de Pdt. de Presupuesto y sigue el flujo de Cotizaciones."""
-    from services.utilidades import safe_json_dumps
+def _buscar_cotizacion_vinculada(sol):
+    """Devuelve (modulo, fila, datos, vinculo) de la cotización ligada a la solicitud, o None."""
     vinculo = {}
     try:
         for evento in reversed(json.loads(sol.historial or '[]')):
@@ -748,14 +800,14 @@ def _sincronizar_cotizacion_deposito(sol, usuario, ahora):
                 vinculo = revision
                 break
     except (TypeError, ValueError):
-        return
+        return None
     if not vinculo:
-        return
+        return None
     numero = str(vinculo.get('cotizacion') or '').strip().upper()
     clave = str(vinculo.get('cotizacion_key') or '').strip()
     modulo = Proyecto.query.filter_by(nombre='Cotizaciones').first()
     if not modulo:
-        return
+        return None
     fila = NucleusData.query.filter_by(proyecto_id=modulo.id, key_value=clave).first() if clave else None
     if not fila and numero:
         for candidata in NucleusData.query.filter_by(proyecto_id=modulo.id).all():
@@ -767,8 +819,28 @@ def _sincronizar_cotizacion_deposito(sol, usuario, ahora):
                 fila = candidata
                 break
     if not fila:
+        return None
+    try:
+        datos = json.loads(fila.data_json or '{}')
+    except (TypeError, ValueError):
+        datos = {}
+    return modulo, fila, datos, vinculo
+
+
+def _guardar_cotizacion_vinculada(modulo, fila, datos):
+    from services.utilidades import safe_json_dumps
+    db.session.add(NucleusHistory(proyecto_id=modulo.id, key_value=fila.key_value, data_json=fila.data_json))
+    fila.data_json = safe_json_dumps(datos)
+
+
+def _sincronizar_cotizacion_deposito(sol, usuario, ahora):
+    """Al confirmar el deposito en Caja Chica, actualiza la cotizacion vinculada:
+    registra pago/voucher y libera Operaciones de Pdt. de Presupuesto.
+    El pase a Atendido ocurre recien al archivar la solicitud en Caja Chica."""
+    encontrado = _buscar_cotizacion_vinculada(sol)
+    if not encontrado:
         return
-    datos = json.loads(fila.data_json or '{}')
+    modulo, fila, datos, _vinculo = encontrado
     from services import operaciones_modulo as opmod
     estado_op_antes = opmod.estado_operacion(datos)
     fecha_txt = ((sol.depositado_en or ahora) - timedelta(hours=5)).strftime('%Y-%m-%d %H:%M:%S')
@@ -783,18 +855,64 @@ def _sincronizar_cotizacion_deposito(sol, usuario, ahora):
     if str(datos.get('TIPO GASTO APROBACION') or '').strip().casefold() in ('transito', 'tránsito'):
         from services.cotizacion_transito import provision
         datos['PROVISION'] = provision(monto_txt)
-    datos['_CAJA_CHICA_SOLICITUD'] = {'id': sol.id, 'codigo': sol.codigo, 'monto': monto_txt, 'foto': foto_url}
+    datos['_CAJA_CHICA_SOLICITUD'] = {
+        'id': sol.id, 'codigo': sol.codigo, 'monto': monto_txt, 'foto': foto_url, 'estado': sol.estado}
     if estado_op_antes == 'pdt_presupuesto':
         datos['OP_ESTADO'] = 'pdt_programar'
         datos.setdefault('_MOVIMIENTOS_OPERACION', []).append(
             {'accion': 'deposito_caja_chica', 'por': usuario, 'fecha': fecha_txt})
-    opmod.marcar_atendido_si_listo(datos, usuario, fecha_txt)
     datos.setdefault('_MOVIMIENTOS_PAGO', []).append({
         'accion': 'depositar caja chica', 'por': usuario, 'fecha': fecha_txt,
         'detalle': '%s · S/ %s' % (sol.codigo, monto_txt),
     })
-    db.session.add(NucleusHistory(proyecto_id=modulo.id, key_value=fila.key_value, data_json=fila.data_json))
-    fila.data_json = safe_json_dumps(datos)
+    _guardar_cotizacion_vinculada(modulo, fila, datos)
+
+
+def _sincronizar_cotizacion_archivo(sol, usuario, archivado, ahora=None):
+    """Al archivar (o rechazar desde Archivado) actualiza la cotización vinculada:
+    Archivado -> Cotizaciones pasa a Atendido; rechazo -> vuelve a Caja chica pendiente."""
+    encontrado = _buscar_cotizacion_vinculada(sol)
+    if not encontrado:
+        return
+    modulo, fila, datos, _vinculo = encontrado
+    momento = ahora or datetime.utcnow()
+    fecha_txt = (momento - timedelta(hours=5)).strftime('%Y-%m-%d %H:%M:%S')
+    link = datos.get('_CAJA_CHICA_SOLICITUD') if isinstance(datos.get('_CAJA_CHICA_SOLICITUD'), dict) else {}
+    link.update({'id': sol.id, 'codigo': sol.codigo, 'estado': sol.estado})
+    datos['_CAJA_CHICA_SOLICITUD'] = link
+    estado = str(datos.get('ESTADO COTIZACION') or '').strip().casefold()
+    if archivado:
+        if estado not in ('atendido', 'validado', 'cancelado', 'anulado', 'anulada'):
+            datos['ESTADO COTIZACION'] = 'Atendido'
+            datos.setdefault('FECHA ATENCION', fecha_txt)
+            datos['ATENDIDO POR'] = usuario
+            datos.setdefault('_MOVIMIENTOS_PAGO', []).append({
+                'accion': 'archivar caja chica', 'por': usuario, 'fecha': fecha_txt,
+                'detalle': '%s · cotización pasa a Atendido' % sol.codigo,
+            })
+    elif estado in ('atendido', 'validado'):
+        datos['ESTADO COTIZACION'] = 'Aprobado'
+        datos.pop('FECHA ATENCION', None)
+        datos.pop('ATENDIDO POR', None)
+        datos.setdefault('_MOVIMIENTOS_PAGO', []).append({
+            'accion': 'rechazar caja chica archivada', 'por': usuario, 'fecha': fecha_txt,
+            'detalle': '%s · vuelve a Caja chica' % sol.codigo,
+        })
+    _guardar_cotizacion_vinculada(modulo, fila, datos)
+
+
+def es_regularizacion(sol):
+    """True si la solicitud se creó para regularizar una cotización antigua (cierre al depositar)."""
+    try:
+        historial = json.loads(sol.historial or '[]')
+    except (TypeError, ValueError):
+        return False
+    for evento in historial:
+        revision = evento.get('revision') if isinstance(evento, dict) else None
+        if (isinstance(revision, dict) and revision.get('origen') == 'cotizacion'
+                and revision.get('regularizacion')):
+            return True
+    return False
 
 
 def depositar(sol, usuario, monto, foto, importe, comentario=''):
@@ -813,6 +931,15 @@ def depositar(sol, usuario, monto, foto, importe, comentario=''):
         _sincronizar_cotizacion_deposito(sol, usuario, ahora)
     except Exception:
         current_app.logger.exception('No se pudo actualizar la cotizacion vinculada al deposito %s', sol.codigo)
+    if es_regularizacion(sol) and sol.estado == 'DEPOSITADO':
+        sol.estado = 'ARCHIVADO'
+        sol.archivado_en = ahora
+        _historial(sol, 'archivar', usuario, 'Cierre automático por regularización')
+        try:
+            db.session.flush()
+            _sincronizar_cotizacion_archivo(sol, usuario, True, ahora)
+        except Exception:
+            current_app.logger.exception('No se pudo cerrar la cotizacion vinculada al regularizar %s', sol.codigo)
     db.session.commit()
 
 
@@ -1002,6 +1129,11 @@ def archivar(sol, usuario):
         nota = 'Con ítems sin aprobar.'
     sol.estado, sol.archivado_en = 'ARCHIVADO', datetime.utcnow()
     _historial(sol, 'archivar', usuario, nota)
+    try:
+        db.session.flush()
+        _sincronizar_cotizacion_archivo(sol, usuario, True, sol.archivado_en)
+    except Exception:
+        current_app.logger.exception('No se pudo actualizar la cotizacion vinculada al archivar %s', sol.codigo)
     db.session.commit()
 
 
@@ -1019,9 +1151,16 @@ def rechazar_sustentada(sol, usuario, motivo):
     for item in sol.items:
         if item.estado == 'APROBADO':
             item.estado, item.motivo_rechazo, item.revisado_por, item.revisado_en = 'RECHAZADO', motivo, usuario, ahora
+    era_archivada = sol.estado == 'ARCHIVADO'
     desde = {'ARCHIVADO': 'archivada', 'POR_DEVOLVER': 'por devolver', 'DEPOSITADO': 'con ítems aprobados'}.get(sol.estado, 'sustentada')
     sol.estado, sol.archivado_en = 'DEPOSITADO', None
     _historial(sol, 'rechazar %s: vuelve a Por rendir' % desde, usuario, motivo)
+    if era_archivada:
+        try:
+            db.session.flush()
+            _sincronizar_cotizacion_archivo(sol, usuario, False, ahora)
+        except Exception:
+            current_app.logger.exception('No se pudo reabrir la cotizacion vinculada de %s', sol.codigo)
     db.session.commit()
 
 

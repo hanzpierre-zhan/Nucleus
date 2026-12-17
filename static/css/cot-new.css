@@ -346,20 +346,6 @@ body.dark-mode .cn-sla-rojo { color: #fca5a5; } body.dark-mode .cn-sla-ok { colo
 .cn-depositos-tabla td:first-child, .cn-depositos-tabla th:first-child { white-space: nowrap; }
 .cn-depositos-tabla th:last-child, .cn-depositos-foto { text-align: center; width: 56px; }
 
-/* Editar campos (zeno y suport) */
-.cn-admin-filtros { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
-.cn-admin-filtros input[type=search] { flex: 1; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--ios-hairline); background: var(--ios-fill); color: var(--ios-label); }
-.cn-admin-solo { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
-.cn-admin-rejilla { display: flex; flex-direction: column; gap: 4px; max-height: 60dvh; overflow: auto; padding-right: 4px; }
-.cn-admin-fila { display: grid; grid-template-columns: minmax(130px, 38%) minmax(0, 1fr); gap: 10px; align-items: center; padding: 3px 4px; border-radius: 8px; font-size: 12px; }
-.cn-admin-fila[hidden] { display: none; }
-.cn-admin-fila > span { color: var(--ios-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cn-admin-fila input, .cn-admin-fila textarea { width: 100%; box-sizing: border-box; min-height: 30px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--ios-hairline); background: var(--ios-fill); color: var(--ios-label); font: inherit; font-size: 12.5px; }
-.cn-admin-fila.modificado input, .cn-admin-fila.modificado textarea { border-color: #d97706; background: rgba(217, 119, 6, .1); }
-.cn-admin-cambios { display: flex; flex-direction: column; gap: 6px; max-height: 50dvh; overflow: auto; }
-.cn-admin-cambio { display: grid; grid-template-columns: 1fr; gap: 2px; padding: 6px 8px; border: 1px solid var(--ios-hairline); border-radius: 8px; font-size: 12px; }
-.cn-admin-antes { color: var(--ios-secondary); text-decoration: line-through; }
-.cn-admin-nuevo { color: #16a34a; font-weight: 600; }
 
 /* Ítems: % tercerizado y columnas calculadas; condiciones del PDF */
 .cn-items-editar .cn-item-pct { width: 58px; }
@@ -446,3 +432,39 @@ body.dark-mode .cc-tabla .cc-fila-solicitud.vn-fila-cesada:hover {
 .cc-filtro-flecha { background: none; border: 0; color: var(--ios-label, #ddd); width: 20px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
 .cc-filtro-flecha:hover { color: #f59e0b; }
 .cc-filtro-sintitulo { padding: 4px 6px; opacity: .7; font-weight: 600; }
+
+/* Pasar a OC: ventana más ancha, detalle ordenado, ítems en tarjetas y pago resumido */
+#cc-solicitud-dialogo:has(.cc-validacion-columnas.cn-pasar-oc) { width: min(1180px, calc(100% - 32px)); }
+.cc-validacion-columnas.cn-pasar-oc { grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr); gap: 16px; }
+.cn-pasar-oc .cc-ficha { padding: 14px 16px; }
+.cn-pasar-oc .cc-ficha-datos { gap: 7px; }
+.cn-pasar-oc .cc-ficha-fila { grid-template-columns: 126px minmax(0, 1fr); align-items: start; line-height: 1.35; }
+.cn-pasar-oc .cc-ficha-fila dt { padding-top: 1px; }
+.cn-pasar-oc .cn-columna-archivos { gap: 14px; }
+.cn-items-tarjetas .cn-items-lista { display: flex; flex-direction: column; gap: 8px; }
+.cn-item-card { display: grid; gap: 5px; padding: 9px 12px; border: 1px solid var(--ios-hairline); border-radius: 10px; background: transparent; }
+.cn-item-desc { font-size: 13px; line-height: 1.35; font-weight: 600; color: var(--ios-label); overflow-wrap: anywhere; }
+.cn-item-metricas { display: grid; grid-template-columns: 42px 42px repeat(4, minmax(0, 1fr)); gap: 8px; align-items: start; margin: 0; }
+.cn-item-metrica { min-width: 0; }
+.cn-item-metrica dt { margin-bottom: 1px; font-size: 10px; line-height: 1.2; color: var(--ios-secondary); }
+.cn-item-metrica dd { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--ios-label); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cn-item-metrica.total dd { color: var(--ios-blue, #2563eb); }
+.cn-items-tarjetas .cn-total-items { margin-top: 12px; }
+.cn-pago-transito .cc-ficha-titulo { margin-bottom: 8px; }
+.cn-pago-info { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 8px; font-size: 12.5px; color: var(--ios-secondary); }
+.cn-pago-transito .cn-captura { margin: 0 0 10px; }
+.cn-pago-transito .cn-captura > .cc-motivo-etiqueta { margin-bottom: 4px; }
+.cn-pago-transito .cn-captura .cc-nota { margin: 0; }
+.cn-pago-resumen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+.cn-pago-card { display: grid; gap: 3px; min-width: 0; padding: 9px 10px; border-radius: 10px; background: var(--ios-fill); }
+.cn-pago-card small { font-size: 11px; line-height: 1.25; color: var(--ios-secondary); }
+.cn-pago-card strong { font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cn-pago-card.cn-provision { background: color-mix(in srgb, #0891b2 16%, var(--ios-fill)); }
+.cn-pago-card.cn-provision strong { color: #22b8d6; }
+.cn-pago-card.cn-total-final { border: 1px solid rgba(8, 145, 178, .45); }
+.cn-pago-card.cn-total-final strong { font-size: 16px; }
+.cn-pago-nota { margin: 8px 0 0; }
+@media (max-width: 760px) {
+  .cc-validacion-columnas.cn-pasar-oc, .cn-pago-resumen { grid-template-columns: minmax(0, 1fr); }
+  .cn-pasar-oc .cc-ficha-fila { grid-template-columns: 110px minmax(0, 1fr); }
+}
