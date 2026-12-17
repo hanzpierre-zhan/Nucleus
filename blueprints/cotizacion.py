@@ -1045,7 +1045,8 @@ def api_cotizacion_accion():
 
     if accion == 'reabrir_sustento':
         return _reabrir_sustento(proy, fila, row)
-    if bloqueado(row):
+    regular = _cot_regularizable(row)
+    if bloqueado(row) and not regular:
         return jsonify({'error':'El sustento ya fue aprobado y no puede devolverse ni modificarse.'}),403
     pestania = _cot_pestania(row)
     estado_anterior = _cot_estado_guardado(row)
@@ -1062,7 +1063,7 @@ def api_cotizacion_accion():
                             'estado': row.get('ESTADO COTIZACION'),
                             'pestania': 'cliente',
                             'newData': row})
-        if pestania != 'registro':
+        if pestania != 'registro' and not regular:
             return jsonify({'error': 'Solo se puede generar una cotización que esté en "Pdt. Cotización".'}), 409
         row['ESTADO COTIZACION'] = ESTADO_APROBACION
         row['FECHA COTIZADO'] = ahora
@@ -1081,7 +1082,7 @@ def api_cotizacion_accion():
         return jsonify({'error': 'Ya no hay "Enviar": al generar, la cotización viaja directo a Cliente.'}), 409
 
     elif accion == 'conformar_aprobacion':
-        if pestania != 'cliente':
+        if pestania != 'cliente' and not regular:
             return jsonify({'error': 'La aprobación solo aplica a una cotización "En Aprobación" (pestaña Cliente).'}), 409
         tipo_gasto = str(data.get('tipo_gasto_aprobacion', row.get('TIPO GASTO APROBACION')) or '').strip()
         tipo_gasto = {'caja chica': 'Caja Chica', 'proveedor': 'Proveedor', 'transito': 'Tránsito',
@@ -1101,6 +1102,29 @@ def api_cotizacion_accion():
             row['MONTO TRANSITO'] = monto
         else:
             row.pop('MONTO TRANSITO', None)
+        datos_caja = data.get('caja_chica') if isinstance(data.get('caja_chica'), dict) else None
+        if tipo_gasto in ('Caja Chica', 'Tránsito') and datos_caja and not row.get('_CAJA_CHICA_SOLICITUD'):
+            from services.caja_chica import preparar_desde_cotizacion
+            from services.rendicion_presupuesto_cotizacion import monto_cotizacion
+            from services.recursos_flm import familia
+            if tipo_gasto == 'Tránsito':
+                total_caja = row.get('MONTO TRANSITO')
+            else:
+                total_caja = monto_cotizacion(row.get('SUB TOTAL + FEE'), row.get('ITEMS_JSON'))
+            try:
+                solicitud_caja = preparar_desde_cotizacion(
+                    key, row.get('N° COTIZACION') or key,
+                    familia(row.get('CLIENTE') or row.get('Nombre del proyecto') or ''),
+                    row.get('MOTIVO') or row.get('OBJETIVO') or '',
+                    row.get('NOMBRE SITE') or '', row.get('NUMERO WO') or '',
+                    total_caja, row.get('TIPO DE GASTO') or 'Gasto Cobra',
+                    row.get('TIPO DE COTIZACION') or row.get('TIPO DE CONCEPTO') or ('Cotización ' + tipo_gasto),
+                    datos_caja, usuario)
+                db.session.flush()
+            except ValueError as error:
+                db.session.rollback()
+                return jsonify({'error': str(error)}), 400
+            row['_CAJA_CHICA_SOLICITUD'] = {'id': solicitud_caja.id, 'codigo': solicitud_caja.codigo}
         row['FECHA APROBACION'] = str(data.get('fecha_aprobacion') or '').strip() or ahora
         row['APROBADO POR'] = usuario
         row['COMENTARIO APROBACION'] = str(data.get('comentario') or '').strip()
@@ -1140,7 +1164,7 @@ def api_cotizacion_accion():
         registrar_liquidacion = True
 
     elif accion in ('aprobar_sustento','rechazar_sustento'):
-        if pestania != 'atendido':
+        if pestania != 'atendido' and not regular:
             return jsonify({'error':'La revisión del sustento solo aplica en Atendido.'}),409
         if accion == 'aprobar_sustento':
             destinos=[]
@@ -1165,7 +1189,7 @@ def api_cotizacion_accion():
             row.pop('_SUSTENTO_VALIDADO',None)
 
     elif accion == 'pasar_atendido':
-        if pestania != 'sustentar':
+        if pestania != 'sustentar' and not regular:
             return jsonify({'error': 'Solo se puede pasar a Atendido desde la pestaña Sustentar.'}), 409
         row['ESTADO COTIZACION'] = ESTADO_ATENDIDO
         row['FECHA ATENCION'] = ahora
@@ -1175,7 +1199,7 @@ def api_cotizacion_accion():
         # El cliente observa/rechaza y la solicitud regresa a Pdt. Cotización
         # (pestaña 1) para que quien la pidió la corrija y reenvíe. También
         # sirve en Registro: el pedido queda rechazado con su motivo.
-        if pestania not in ('registro', 'cliente'):
+        if pestania not in ('registro', 'cliente') and not regular:
             return jsonify({'error': 'Solo se puede rechazar desde Registro o Cliente.'}), 409
         motivo = str(data.get('motivo') or data.get('motivo_rechazo') or '').strip()
         if not motivo:
@@ -1192,7 +1216,7 @@ def api_cotizacion_accion():
     elif accion == 'cancelar':
         # Cancelado de plano: ya no sigue el flujo, va a la pestaña
         # Anulado (historial).
-        if pestania in ('cancelado', 'atendido'):
+        if pestania == 'cancelado' or (pestania == 'atendido' and not regular):
             return jsonify({'error': 'No se puede cancelar una cotización atendida o ya cancelada.'}), 409
         motivo = str(data.get('motivo') or data.get('motivo_cancel') or '').strip()
         if not motivo:
@@ -1224,7 +1248,7 @@ def api_cotizacion_accion():
         # Mueve la cotización entre Caja chica y Proveedor después de la
         # aprobación. La pestaña Proveedor es una vista derivada de
         # TIPO GASTO APROBACION, así que cambiar el campo "mueve" el caso.
-        if pestania not in ('sustentar', 'atendido'):
+        if pestania not in ('sustentar', 'atendido') and not regular:
             return jsonify({'error': 'El tipo de gasto solo se puede cambiar en cotizaciones aprobadas (Pdt. Sustento o Atendido).'}), 409
         tipo_gasto = str(data.get('tipo_gasto_aprobacion') or '').strip()
         tipo_gasto = {'caja chica': 'Caja Chica', 'proveedor': 'Proveedor'}.get(tipo_gasto.casefold(), tipo_gasto)
@@ -1297,6 +1321,7 @@ def api_cotizacion_accion():
     return jsonify({'success': True,
                     'estado': row.get('ESTADO COTIZACION'),
                     'pestania': _cot_pestania(row),
+                    'caja_chica': row.get('_CAJA_CHICA_SOLICITUD') or None,
                     'newData': row})
 
 
@@ -1314,7 +1339,7 @@ def api_cotizacion_proveedor():
     if not fila:
         return jsonify({'error': 'La cotización no existe.'}), 404
     row = json.loads(fila.data_json or '{}')
-    if not _cot_en_proveedor(row):
+    if not _cot_en_proveedor(row) and not _cot_regularizable(row):
         return jsonify({'error': 'La cotización debe estar aprobada por el cliente.'}), 409
     if 'registros' in data:
         error = _guardar_registros_proveedor(proy, key, row, data.get('registros'), data.get('montos_oc'))
@@ -1852,12 +1877,20 @@ def _resolver_sustento_cot(cot,wo,datos):
     return _cot_proyecto(),SustentoAdicional(cot,wo)
 
 
+def _cot_regularizable(datos):
+    from services import regularizacion as reg
+    return reg.regularizable_cotizacion(datos)
+
+
 def _operaciones_culminado(datos):
-    """Ficha editable desde el módulo Operaciones cuando el caso está en Culminado."""
+    """Ficha editable desde Operaciones en Culminado o en modo regularización de casos antiguos."""
     if request.headers.get('X-Nucleus-Operaciones') != '1':
         return False
     from services.operaciones_modulo import estado_operacion
-    return estado_operacion(datos) == 'culminado'
+    if estado_operacion(datos) == 'culminado':
+        return True
+    from services import regularizacion as reg
+    return reg.regularizable('Operaciones', reg.fecha_operacion(datos))
 
 
 @bp.route('/api/cotizacion/sustento', methods=['GET'])
@@ -1931,6 +1964,64 @@ def api_cotizacion_sustento():
                     'sin_wo': not wos, 'cotizacion_data': d, 'sustento_aprobado': aprobado_resp})
 
 
+def _urls_fotos_evidencia(valor):
+    if isinstance(valor, str):
+        try:
+            valor = json.loads(valor) if valor.strip() else []
+        except (ValueError, TypeError):
+            return []
+    if not isinstance(valor, list):
+        return []
+    return [str(u).strip() for u in valor if isinstance(u, str) and str(u).strip()]
+
+
+def _fotos_totales_sustento(cot, d, nuevo, claves):
+    """Reúne todas las fotos del caso (ficha, evidencias por WO, reporte y comprobantes)
+    para que al documentar nunca se pierda una foto ya guardada."""
+    urls = []
+    reporte = d.get('OP_REPORTE') if isinstance(d.get('OP_REPORTE'), dict) else {}
+    if isinstance(reporte.get('fotos'), list):
+        urls.extend(str(u).strip() for u in reporte['fotos'] if str(u or '').strip())
+    def agregar_fichas(fichas):
+        if not isinstance(fichas, dict):
+            return
+        for ficha_wo in fichas.values():
+            if not isinstance(ficha_wo, dict):
+                continue
+            if ficha_wo.get('location_picture'):
+                urls.append(str(ficha_wo['location_picture']).strip())
+            for grupo in (ficha_wo.get('item_photos') or {}).values():
+                if isinstance(grupo, list):
+                    for foto in grupo:
+                        if isinstance(foto, dict) and foto.get('url'):
+                            urls.append(str(foto['url']).strip())
+    agregar_fichas(d.get('_SUSTENTO_FICHAS'))
+    for extra in (d.get('_SUSTENTOS_ADICIONALES') or {}).values():
+        if isinstance(extra, dict):
+            for campo in ('_EVIDENCIA_INICIO', '_EVIDENCIA_PROCESO', '_EVIDENCIA_CIERRE'):
+                urls.extend(_urls_fotos_evidencia(extra.get(campo)))
+    for campo in ('_EVIDENCIA_INICIO', '_EVIDENCIA_PROCESO', '_EVIDENCIA_CIERRE'):
+        urls.extend(_urls_fotos_evidencia(nuevo.get(campo)))
+        urls.extend(_urls_fotos_evidencia(d.get(campo)))
+    for wo in (claves or ['']):
+        try:
+            resultado = _resolver_sustento_cot(cot, wo, d)
+            if not resultado:
+                continue
+            _, registro = resultado
+            datos_registro = json.loads(registro.data_json or '{}')
+            for campo in ('_EVIDENCIA_INICIO', '_EVIDENCIA_PROCESO', '_EVIDENCIA_CIERRE'):
+                urls.extend(_urls_fotos_evidencia(datos_registro.get(campo)))
+            ficha_registro = datos_registro.get('_SUSTENTO_FICHAS') if isinstance(datos_registro.get('_SUSTENTO_FICHAS'), dict) else {}
+            agregar_fichas(ficha_registro)
+        except Exception:
+            continue
+    for url in (d.get('OP_COMPROBANTE_FOTO'), d.get('FOTO PAGO')):
+        if str(url or '').strip():
+            urls.append(str(url).strip())
+    return list(dict.fromkeys(u for u in urls if u))
+
+
 def _guardar_sustento(datos, finalizar=False):
     if not _puede_cotizaciones():
         return jsonify({'error':'No tienes permisos para guardar el sustento.'}),403
@@ -1944,7 +2035,9 @@ def _guardar_sustento(datos, finalizar=False):
     if operaciones_modo:
         from services.operaciones_modulo import estado_operacion
         if estado_operacion(d) != 'culminado':
-            return jsonify({'error':'La ficha de sustento solo se edita en la etapa Culminado.'}),409
+            from services import regularizacion as reg
+            if not reg.regularizable('Operaciones', reg.fecha_operacion(d)):
+                return jsonify({'error':'La ficha de sustento solo se edita en la etapa Culminado.'}),409
         operaciones_culminado = True
     if bloqueado(d) and not operaciones_culminado:
         return jsonify({'error':'El sustento aprobado no puede modificarse.'}),403
@@ -2036,31 +2129,26 @@ def _guardar_sustento(datos, finalizar=False):
     if finalizar:
         if operaciones_modo:
             from services.operaciones_modulo import ahora as op_ahora
-            fichas = d.get('_SUSTENTO_FICHAS') if isinstance(d.get('_SUSTENTO_FICHAS'), dict) else {}
-            fotos_sustento = []
-            for ficha_wo in fichas.values():
-                if not isinstance(ficha_wo, dict): continue
-                if ficha_wo.get('location_picture'): fotos_sustento.append(str(ficha_wo['location_picture']))
-                for grupo in (ficha_wo.get('item_photos') or {}).values():
-                    if not isinstance(grupo, list): continue
-                    for foto in grupo:
-                        if isinstance(foto, dict) and foto.get('url'): fotos_sustento.append(str(foto['url']))
-            fotos_sustento = list(dict.fromkeys(u for u in fotos_sustento if u))
+            fotos_sustento = _fotos_totales_sustento(cot, d, nuevo, claves)
             if not fotos_sustento:
                 db.session.rollback()
                 return jsonify({'error':'Adjunta al menos una foto en la ficha de sustento antes de documentar.'}),409
             momento_op = op_ahora()
             usuario_op = audit_user() or ''
             reporte_anterior = d.get('OP_REPORTE') if isinstance(d.get('OP_REPORTE'), dict) else {}
+            reporte_nuevo = dict(reporte_anterior)
+            reporte_nuevo.update({
+                'fecha': str(nuevo.get('FIN EJECUCION') or reporte_anterior.get('fecha') or '').strip()[:10] or momento_op[:10],
+                'comentario': str(nuevo.get('_BITACORA_CIERRE') or reporte_anterior.get('comentario') or '').strip()[:1500],
+                'fotos': fotos_sustento, 'registrado_en': momento_op, 'usuario': usuario_op,
+            })
             d['OP_ESTADO']='documentado'
             d['OP_ESTATUS']='Conforme'
             d['OP_DOCUMENTADO_EN']=momento_op
             d['OP_DOCUMENTADO_POR']=usuario_op
             d['OP_ACTUALIZADO']=momento_op
             d['OP_USUARIO']=usuario_op
-            d['OP_REPORTE']={'fecha': str(nuevo.get('FIN EJECUCION') or '').strip()[:10] or momento_op[:10],
-                              'comentario': str(nuevo.get('_BITACORA_CIERRE') or reporte_anterior.get('comentario') or '').strip()[:1500],
-                              'fotos': fotos_sustento, 'registrado_en': momento_op, 'usuario': usuario_op}
+            d['OP_REPORTE']=reporte_nuevo
             d.setdefault('_MOVIMIENTOS_OPERACION', []).append({'accion': 'documentar', 'por': usuario_op, 'fecha': momento_op})
             d['DOCUMENTADOR RESPONSABLE']=usuario_op
         else:
@@ -2179,6 +2267,7 @@ def sustento_foto_eliminar():
     if not op_culm and (bloqueado_para_cot(json.loads(registro.data_json or '{}'), cot.id) or _evidencia_aprobacion_bloquea(origen.id,registro.key_value,cot.id)):return jsonify(error='El sustento está aprobado o bloqueado.'),403
     item_key=str(datos.get('item_key') or '').strip()
     url=str(datos.get('url') or '').strip()
+    db.session.add(NucleusHistory(proyecto_id=p.id,key_value=cot.key_value,data_json=cot.data_json))
     ficha=d.get('_SUSTENTO_FICHAS',{}).get(wo.casefold(),{})
     if item_key:
         from services.cotizacion_ficha import items_cotizacion
@@ -2195,17 +2284,7 @@ def sustento_foto_eliminar():
     prefijo='/api/cotizacion/sustento/%s/%s/'%('foto' if item_key else 'ubicacion',cot.id)
     if not url.startswith(prefijo) or not nombre or secure_filename(nombre)!=nombre:
         return jsonify(error='La foto no corresponde a esta cotización.'),400
-    referencias=[f.get('location_picture') for f in d.get('_SUSTENTO_FICHAS',{}).values()]
-    referencias.extend(foto.get('url') for f in d.get('_SUSTENTO_FICHAS',{}).values() for grupo in f.get('item_photos',{}).values() for foto in grupo if isinstance(foto,dict))
-    if url not in referencias:
-        try:
-            if evidencia_usa_b2():
-                b2_cliente().delete_object(Bucket=current_app.config['B2_BUCKET'],Key=f'cot_ubicacion/{cot.id}/{nombre}')
-            else:
-                ruta=os.path.join(_ubicacion_folder(cot.id),nombre)
-                if os.path.isfile(ruta):os.remove(ruta)
-        except Exception:
-            current_app.logger.exception('sustento_foto_eliminar: no se pudo borrar el archivo')
+    # El archivo se conserva para poder recuperarlo; solo se quita de la ficha.
     cot.data_json=safe_json_dumps(d);db.session.commit()
     return jsonify(success=True,photos=ficha.get('item_photos',{}).get(item_key,[]) if item_key else [])
 

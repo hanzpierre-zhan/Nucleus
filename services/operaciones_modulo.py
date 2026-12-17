@@ -166,8 +166,15 @@ def aprobada_cliente(datos):
         'aprobado', 'sustentar', 'atendido', 'validado')
 
 
+def _vinculo_caja_chica(datos):
+    vinculo = datos.get('_CAJA_CHICA_SOLICITUD')
+    return vinculo if isinstance(vinculo, dict) and vinculo.get('id') else {}
+
+
 def servicio_completo(datos):
-    """True cuando Cotizaciones ya terminó el depósito/OC y debe pasar a Atendido."""
+    """True cuando Cotizaciones ya terminó el depósito/OC y debe pasar a Atendido.
+    Caja Chica y Tránsito con solicitud vinculada pasan a Atendido recién cuando
+    Caja Chica la archiva."""
     if not aprobada_cliente(datos):
         return False
     estado = str(datos.get('ESTADO COTIZACION') or '').strip().casefold()
@@ -175,11 +182,16 @@ def servicio_completo(datos):
         return True
     tipo = tipo_atencion(datos)
     pago = bool(str(datos.get('FECHA PAGO') or '').strip())
+    vinculo = _vinculo_caja_chica(datos)
     if tipo == 'Caja Chica':
+        if vinculo:
+            return str(vinculo.get('estado') or '').strip().upper() == 'ARCHIVADO'
         return pago
     if tipo == 'Proveedor':
         return pago and documentos_proveedor(datos)
     if tipo == 'Tránsito':
+        if vinculo and not datos.get('_TRANSITO_A_PROVEEDOR'):
+            return str(vinculo.get('estado') or '').strip().upper() == 'ARCHIVADO'
         if not pago:
             return False
         return bool(datos.get('_TRANSITO_A_PROVEEDOR')) and documentos_proveedor(datos)
@@ -255,6 +267,14 @@ def estatus_operacion(datos):
         return ('Devolución' if str(datos.get('OP_EXTORNO_ESTADO') or '').strip().lower() == 'extornado'
                 else 'Pendiente de devolución')
     return ''
+
+
+def foto_deposito(datos):
+    url = str(datos.get('FOTO PAGO') or '').strip()
+    if url:
+        return url
+    vinculo = datos.get('_CAJA_CHICA_SOLICITUD') if isinstance(datos.get('_CAJA_CHICA_SOLICITUD'), dict) else {}
+    return str(vinculo.get('foto') or '').strip()
 
 
 def _monto(datos):
@@ -336,9 +356,48 @@ def bitacora_operacion(datos):
     return eventos
 
 
+def _urls_evidencia(valor):
+    if isinstance(valor, str):
+        try:
+            valor = json.loads(valor) if valor.strip() else []
+        except (TypeError, ValueError):
+            return []
+    if not isinstance(valor, list):
+        return []
+    return [str(u).strip() for u in valor if isinstance(u, str) and str(u).strip()]
+
+
+def fotos_ficha_sustento(datos):
+    """Todas las fotos guardadas del sustento: ficha por WO, adicionales y evidencias antiguas."""
+    urls = []
+    fichas = datos.get('_SUSTENTO_FICHAS') if isinstance(datos.get('_SUSTENTO_FICHAS'), dict) else {}
+    for ficha_wo in fichas.values():
+        if not isinstance(ficha_wo, dict):
+            continue
+        if ficha_wo.get('location_picture'):
+            urls.append(str(ficha_wo['location_picture']).strip())
+        for grupo in (ficha_wo.get('item_photos') or {}).values():
+            if isinstance(grupo, list):
+                for foto in grupo:
+                    if isinstance(foto, dict) and foto.get('url'):
+                        urls.append(str(foto['url']).strip())
+    for extra in (datos.get('_SUSTENTOS_ADICIONALES') or {}).values():
+        if isinstance(extra, dict):
+            for campo in ('_EVIDENCIA_INICIO', '_EVIDENCIA_PROCESO', '_EVIDENCIA_CIERRE'):
+                urls.extend(_urls_evidencia(extra.get(campo)))
+    for campo in ('_EVIDENCIA_INICIO', '_EVIDENCIA_PROCESO', '_EVIDENCIA_CIERRE'):
+        urls.extend(_urls_evidencia(datos.get(campo)))
+    return list(dict.fromkeys(u for u in urls if u))
+
+
 def fila_operacion(rid, key, datos):
     estado = estado_operacion(datos)
     reporte = datos.get('OP_REPORTE') if isinstance(datos.get('OP_REPORTE'), dict) else {}
+    if estado == 'documentado':
+        fotos_previas = [str(u).strip() for u in (reporte.get('fotos') or []) if str(u or '').strip()] if isinstance(reporte.get('fotos'), list) else []
+        fotos_todas = list(dict.fromkeys([*fotos_previas, *fotos_ficha_sustento(datos)]))
+        if fotos_todas or reporte:
+            reporte = {**reporte, 'fotos': fotos_todas}
     return {
         'id': rid, 'key': key,
         'cotizacion': str(datos.get('N° COTIZACION') or key or '').strip(),
@@ -356,7 +415,7 @@ def fila_operacion(rid, key, datos):
         'monto': str(_monto(datos) or '0.00'),
         'fecha_aprobacion': str(datos.get('FECHA APROBACION') or '').strip(),
         'fecha_pago': str(datos.get('FECHA PAGO') or '').strip(),
-        'foto_pago': str(datos.get('FOTO PAGO') or '').strip(),
+        'foto_pago': foto_deposito(datos),
         'monto_pagado': str(datos.get('MONTO PAGADO') or '').strip(),
         'proveedor': str(datos.get('NOMBRE DE PROVEEDOR') or '').strip(),
         'factura': str(datos.get('NUMERO FACTURA PROVEEDOR') or '').strip(),
@@ -364,6 +423,7 @@ def fila_operacion(rid, key, datos):
         'subtotal_proveedor': str(datos.get('SUBTOTAL FACTURA PROVEEDOR') or '').strip(),
         'estado': estado,
         'estado_texto': estado_texto(datos),
+        'regularizable': False,
         'estatus': estatus_operacion(datos),
         'subestado': subestado_operacion(datos, estado),
         'pestanas': [estado],
@@ -395,6 +455,8 @@ def listar_operaciones():
     modulo = proyecto_cotizaciones()
     if not modulo:
         return []
+    from services import regularizacion as reg
+    modo_regularizacion = reg.activo('Operaciones')
     filas = []
     for rid, key, crudo in (NucleusData.query.filter_by(proyecto_id=modulo.id)
                             .with_entities(NucleusData.id, NucleusData.key_value, NucleusData.data_json)
@@ -405,7 +467,9 @@ def listar_operaciones():
             continue
         if not isinstance(datos, dict) or not aprobada_cliente(datos):
             continue
-        filas.append(fila_operacion(rid, key, datos))
+        fila = fila_operacion(rid, key, datos)
+        fila['regularizable'] = bool(modo_regularizacion and reg.en_rango(reg.fecha_operacion(datos)))
+        filas.append(fila)
     return filas
 
 
@@ -441,8 +505,10 @@ def accion_operacion(key, accion, datos_entrada=None, usuario='Desconocido'):
     modulo, fila, datos = _fila(key)
     estado = estado_operacion(datos)
     momento = ahora()
+    from services import regularizacion as reg
+    regular = reg.regularizable('Operaciones', reg.fecha_operacion(datos))
     if accion == 'programar':
-        if estado != 'pdt_programar':
+        if estado != 'pdt_programar' and not regular:
             raise ValueError('Solo se programa un caso en Pdt. Programar / Sin Ejecución.')
         fecha_inicio = str(entrada.get('fecha_inicio') or entrada.get('fecha_programada') or '').strip()
         try:
@@ -465,7 +531,7 @@ def accion_operacion(key, accion, datos_entrada=None, usuario='Desconocido'):
             'OP_OBSERVACION': str(comentario).strip()[:1000],
         })
     elif accion == 'reprogramar':
-        if estado != 'en_ejecucion':
+        if estado != 'en_ejecucion' and not regular:
             raise ValueError('Solo se reprograma un caso en En Ejecución.')
         fecha_inicio = str(entrada.get('fecha_inicio') or entrada.get('fecha_programada') or '').strip()
         try:
@@ -486,7 +552,7 @@ def accion_operacion(key, accion, datos_entrada=None, usuario='Desconocido'):
         datos.update({'OP_FECHA_PROGRAMADA': fecha_inicio, 'OP_CASUISTICA': casuistica,
                       'OP_ESTATUS': casuistica, 'OP_OBSERVACION': comentario})
     elif accion == 'culminar':
-        if estado != 'en_ejecucion':
+        if estado != 'en_ejecucion' and not regular:
             raise ValueError('Solo se culmina un caso en ejecución.')
         fecha_fin = str(entrada.get('fecha_fin') or '').strip()
         try:
@@ -500,7 +566,7 @@ def accion_operacion(key, accion, datos_entrada=None, usuario='Desconocido'):
                       'OP_ESTATUS': 'Pendiente de evidencia',
                       'OP_CULMINADO_EN': momento, 'OP_CULMINADO_POR': usuario})
     elif accion == 'actualizar_estatus':
-        if estado not in ('en_ejecucion', 'culminado'):
+        if estado not in ('en_ejecucion', 'culminado') and not regular:
             raise ValueError('Solo se puede registrar bitácora en En Ejecución o Culminado.')
         estatus = str(entrada.get('estatus') or '').strip()[:120]
         if not estatus:
@@ -517,7 +583,7 @@ def accion_operacion(key, accion, datos_entrada=None, usuario='Desconocido'):
         if comentario:
             datos['OP_OBSERVACION'] = comentario
     elif accion == 'anular':
-        if estado not in ('pdt_programar', 'en_ejecucion', 'culminado'):
+        if estado not in ('pdt_programar', 'en_ejecucion', 'culminado') and not regular:
             raise ValueError('No se puede anular un caso en esta etapa.')
         motivo = str(entrada.get('motivo') or entrada.get('comentario') or '').strip()[:1000]
         if not motivo:
@@ -567,7 +633,9 @@ def guardar_extorno(key, monto, comentario, foto_url, usuario='Desconocido'):
 
 def guardar_comprobante(key, foto_url, usuario='Desconocido'):
     modulo, fila, datos = _fila(key)
-    if estado_operacion(datos) not in ('en_ejecucion', 'culminado', 'documentado'):
+    from services import regularizacion as reg
+    regular = reg.regularizable('Operaciones', reg.fecha_operacion(datos))
+    if estado_operacion(datos) not in ('en_ejecucion', 'culminado', 'documentado') and not regular:
         raise ValueError('El comprobante solo se adjunta en casos en ejecución, culminados o documentados.')
     if not str(foto_url or '').strip():
         raise ValueError('Adjunta la foto del comprobante.')
@@ -578,7 +646,9 @@ def guardar_comprobante(key, foto_url, usuario='Desconocido'):
 
 def guardar_reporte(key, fecha, comentario, fotos_urls, usuario='Desconocido'):
     modulo, fila, datos = _fila(key)
-    if estado_operacion(datos) != 'culminado':
+    from services import regularizacion as reg
+    regular = reg.regularizable('Operaciones', reg.fecha_operacion(datos))
+    if estado_operacion(datos) != 'culminado' and not regular:
         raise ValueError('El reporte fotográfico solo aplica a un caso en Culminado.')
     if not fotos_urls:
         raise ValueError('Adjunta al menos una foto del reporte.')
@@ -588,13 +658,19 @@ def guardar_reporte(key, fecha, comentario, fotos_urls, usuario='Desconocido'):
     except ValueError:
         raise ValueError('Escribe una fecha válida para el reporte.')
     momento = ahora()
-    reporte = {
+    anterior = datos.get('OP_REPORTE') if isinstance(datos.get('OP_REPORTE'), dict) else {}
+    fotos_previas = anterior.get('fotos') if isinstance(anterior.get('fotos'), list) else []
+    fotos = list(dict.fromkeys(
+        [str(u).strip() for u in (*fotos_previas, *fotos_urls) if str(u or '').strip()]
+    ))
+    reporte = dict(anterior)
+    reporte.update({
         'fecha': fecha,
         'comentario': str(comentario or '').strip()[:1500],
-        'fotos': list(fotos_urls),
+        'fotos': fotos,
         'registrado_en': momento,
         'usuario': usuario,
-    }
+    })
     datos.update({'OP_ESTADO': 'documentado', 'OP_ESTATUS': 'Conforme', 'OP_REPORTE': reporte})
     _guardar(fila, datos, usuario, 'documentar')
     return fila_operacion(fila.id, fila.key_value, datos)

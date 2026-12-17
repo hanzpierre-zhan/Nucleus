@@ -16,6 +16,13 @@
   try { verExtorno = localStorage.getItem('op-ver-extorno') !== '0'; } catch (_) {}
   const NOMBRE_TAB = {pdt_presupuesto: 'Pdt. de Presupuesto', pdt_programar: 'Pdt. Programar', en_ejecucion: 'En Ejecución', culminado: 'Culminado', documentado: 'Documentado', extorno: 'Extorno'};
   let casos = [], supervisores = {}, estatusCatalogo = [], tab = TABS[0] || 'pdt_presupuesto', busqueda = '', cliente = '';
+  let modoRegularizacion = false;
+  const ETAPAS_ESPEJO = ['pdt_programar', 'en_ejecucion', 'culminado'];
+  const enPestana = (c, pestana) => {
+    const espejo = modoRegularizacion && c.regularizable && ETAPAS_ESPEJO.includes(c.estado);
+    if (espejo) return ETAPAS_ESPEJO.includes(pestana);
+    return c.estado === pestana;
+  };
   let orden = null, filtros = new Map(), busquedas = {};
   const seleccionadas = new Set();
   try { const guardado = localStorage.getItem('op-tab'); if (TABS.includes(guardado) && (guardado !== 'extorno' || verExtorno)) tab = guardado; } catch (_) {}
@@ -243,7 +250,16 @@
     return chip;
   }
 
-  function fichaDetalleCaso(c) {
+  function bloqueFotoDeposito(c) {
+    if (!c.foto_pago) return null;
+    const bloque = el('div', 'op-deposito-foto');
+    bloque.append(el('span', 'op-deposito-foto-titulo', 'Foto del dep\u00f3sito'));
+    const a = el('a', 'op-reporte-fotos'); a.href = c.foto_pago; a.target = '_blank'; a.rel = 'noopener';
+    const img = el('img'); img.src = c.foto_pago; img.alt = 'Foto del dep\u00f3sito'; a.append(img); bloque.append(a);
+    return bloque;
+  }
+
+  function fichaDetalleCaso(c, conFoto = false) {
     const color = (texto, clase) => el('span', clase, texto);
     const nombreCliente = CLIENTES[c.cliente];
     const clienteNodo = nombreCliente
@@ -272,6 +288,10 @@
       ['Subtotal factura', c.subtotal_proveedor && color(dinero(c.subtotal_proveedor), 'op-dato-monto')],
     ]);
     caja.classList.add('op-ficha-doble');
+    if (conFoto) {
+      const foto = bloqueFotoDeposito(c);
+      if (foto) caja.append(foto);
+    }
     return caja;
   }
 
@@ -335,14 +355,18 @@
     return barra;
   }
 
+  function fichaFotoDeposito(c) {
+    if (!c.foto_pago) return null;
+    const caja = ficha('fa-receipt', 'Depósito / Pago', [['Fecha', c.fecha_pago && fechaTexto(c.fecha_pago)], ['Monto', c.monto_pagado && dinero(c.monto_pagado)]]);
+    const a = el('a', 'op-reporte-fotos'); a.href = c.foto_pago; a.target = '_blank'; a.rel = 'noopener';
+    const img = el('img'); img.src = c.foto_pago; img.alt = 'Comprobante de depósito'; a.append(img); caja.append(a);
+    return caja;
+  }
+
   function fichasExtra(c) {
     const derecha = el('div', 'cc-validacion-derecha');
-    if (c.foto_pago) {
-      const caja = ficha('fa-receipt', 'Depósito / Pago', [['Fecha', c.fecha_pago && fechaTexto(c.fecha_pago)], ['Monto', c.monto_pagado && dinero(c.monto_pagado)]]);
-      const a = el('a', 'op-reporte-fotos'); a.href = c.foto_pago; a.target = '_blank'; a.rel = 'noopener';
-      const img = el('img'); img.src = c.foto_pago; img.alt = 'Comprobante de depósito'; a.append(img); caja.append(a);
-      derecha.append(caja);
-    }
+    const fotoDeposito = fichaFotoDeposito(c);
+    if (fotoDeposito) derecha.append(fotoDeposito);
     const r = c.reporte || {};
     if (r.fecha || r.comentario || (Array.isArray(r.fotos) && r.fotos.length)) {
       const caja = ficha('fa-file-image', 'Reporte fotográfico', [['Fecha', r.fecha && fechaTexto(r.fecha)], ['Comentario', r.comentario]]);
@@ -425,8 +449,33 @@
     return caja;
   }
 
+  function accionesRegular(c, modal) {
+    const lista = [['Descargar cotización (PDF)', 'cn-azul', 'fa-file-pdf', () => descargarCotizacion(c)]];
+    if (tab === 'culminado') lista.push(['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]);
+    if (!puedeGestionar) return lista;
+    if (tab === 'pdt_programar') {
+      lista.push(['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)]);
+      lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
+    } else if (tab === 'en_ejecucion') {
+      if (modal) {
+        lista.push(['Reprogramar fecha', 'cn-azul', 'fa-calendar-days', () => reprogramar(c)]);
+        lista.push(['Culminar', 'cn-morado', 'fa-flag-checkered', () => culminar(c)]);
+      } else {
+        lista.push(['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]);
+      }
+      lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
+    } else if (tab === 'culminado') {
+      if (modal) lista.push(['Reporte fotográfico', 'cn-verde', 'fa-camera', () => documentar(c)]);
+      lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
+    }
+    return lista;
+  }
+
   function accionesModal(c) {
-    const lista = [];
+    if (modoRegularizacion && c.regularizable && ETAPAS_ESPEJO.includes(c.estado) && ETAPAS_ESPEJO.includes(tab)) {
+      return accionesRegular(c, true);
+    }
+    const lista = [['Descargar cotización (PDF)', 'cn-azul', 'fa-file-pdf', () => descargarCotizacion(c)]];
     if (!puedeGestionar) return lista;
     const detalle = ['Ver detalle', 'cn-neutro', 'fa-eye', () => verDetalle(c)];
     if (c.estado === 'pdt_programar') lista.push(['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)]);
@@ -439,7 +488,6 @@
       lista.push(['Reporte fotográfico', 'cn-verde', 'fa-camera', () => documentar(c)]);
     }
     if (c.estado === 'documentado') {
-      lista.push(['Descargar cotización (PDF)', 'cn-azul', 'fa-file-pdf', () => descargarCotizacion(c)]);
       lista.push(['Descargar ficha de sustento', 'cn-verde', 'fa-file-excel', () => descargarFichaSustento(c)]);
     }
     if (c.estado === 'extorno' && c.extorno_estado !== 'Extornado') lista.push(['Devolver', 'cn-verde', 'fa-receipt', () => extornar(c)]);
@@ -465,7 +513,7 @@
       izquierda.classList.add('op-una-columna');
       cont.append(izquierda);
     }
-    if (c.estado !== 'pdt_programar') cont.append(fichaBitacora(c));
+    if (c.estado !== 'pdt_programar' || (modoRegularizacion && c.regularizable && tab !== 'pdt_programar')) cont.append(fichaBitacora(c));
     ventana([c.cotizacion || c.key, clienteTexto(c)].filter(Boolean).join(' · '), cont, null, accionesModal(c));
   }
 
@@ -530,6 +578,13 @@
     ventana('Estatus y criterios', cont, null, []);
   }
 
+  function actualizarRegularizacion() {
+    const txt = $('op-regularizacion-txt');
+    if (txt) txt.textContent = modoRegularizacion ? 'Desactivar modo regularización' : 'Activar regularización (01 nov–15 dic)';
+    const opcion = document.querySelector('#op-ajustes-menu [data-accion="regularizacion"]');
+    if (opcion) opcion.classList.toggle('activo', modoRegularizacion);
+  }
+
   async function recargar() {
     const r = await fetch('/api/operaciones/lista');
     const j = await leerJson(r);
@@ -537,6 +592,8 @@
     casos = j.casos;
     supervisores = j.supervisores || supervisores || {};
     estatusCatalogo = Array.isArray(j.estatus) ? j.estatus : estatusCatalogo;
+    modoRegularizacion = !!j.regularizacion;
+    actualizarRegularizacion();
     for (const k of [...seleccionadas]) if (!casos.some(c => c.key === k)) seleccionadas.delete(k);
     pintar();
   }
@@ -559,7 +616,7 @@
 
   function programar(c) {
     const izquierda = el('div', 'cc-validacion-izquierda');
-    izquierda.append(fichaDetalleCaso(c));
+    izquierda.append(fichaDetalleCaso(c, true));
     const form = el('section', 'cc-ficha cn-aprobacion');
     const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-calendar-plus'), el('span', null, 'Programación')); form.append(h);
     form.append(el('p', 'op-nota', 'Al confirmar la programación, el caso pasa a En Ejecución.'));
@@ -621,7 +678,7 @@
   }
 
   function formBitacora(c) {
-    if (!puedeGestionar || !['en_ejecucion', 'culminado'].includes(c.estado)) return null;
+    if (!puedeGestionar || (!['en_ejecucion', 'culminado'].includes(c.estado) && !(modoRegularizacion && c.regularizable && ETAPAS_ESPEJO.includes(tab)))) return null;
     const caja = el('section', 'cc-ficha cn-aprobacion op-bitacora-form');
     const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-pen-to-square'), el('span', null, 'Estatus y bitácora')); caja.append(h);
     caja.append(el('p', 'op-nota', 'Selecciona el estatus y escribe la bitácora o comentario del avance del caso.'));
@@ -781,25 +838,31 @@
   }
 
   function accionesDe(c) {
+    if (modoRegularizacion && c.regularizable && ETAPAS_ESPEJO.includes(c.estado) && ETAPAS_ESPEJO.includes(tab)) {
+      return accionesRegular(c, false);
+    }
+    const bajar = () => ['Descargar cotización (PDF)', 'cn-azul', 'fa-file-pdf', () => descargarCotizacion(c)];
     if (c.estado === 'pdt_programar') {
-      if (!puedeGestionar) return [];
+      const descarga = bajar();
+      if (!puedeGestionar) return [descarga];
       return [
+        descarga,
         ['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)],
         ['Anular', 'cn-rojo', 'fa-ban', () => anular(c)],
       ];
     }
     if (c.estado === 'en_ejecucion') {
-      const lista = [['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
+      const lista = [bajar(), ['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
       if (puedeGestionar) lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
       return lista;
     }
     if (c.estado === 'culminado') {
-      const lista = [['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]];
+      const lista = [bajar(), ['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]];
       if (puedeGestionar) lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
       return lista;
     }
     if (c.estado === 'extorno') {
-      const lista = [];
+      const lista = [bajar()];
       if (puedeGestionar && c.extorno_estado !== 'Extornado') lista.push(['Devolver', 'cn-verde', 'fa-receipt', () => extornar(c)]);
       if (c.foto_pago) lista.push(['Ver depósito', 'cn-azul', 'fa-image', () => window.open(c.foto_pago, '_blank', 'noopener')]);
       lista.push(['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]);
@@ -807,11 +870,11 @@
     }
     if (c.estado === 'documentado') {
       return [
-        ['Descargar cotización (PDF)', 'cn-azul', 'fa-file-pdf', () => descargarCotizacion(c)],
+        bajar(),
         ['Descargar ficha de sustento', 'cn-verde', 'fa-file-excel', () => descargarFichaSustento(c)],
       ];
     }
-    return [['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
+    return [bajar(), ['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
   }
 
   async function descargarCotizacion(c) {
@@ -845,7 +908,7 @@
     const q = plano(busqueda.trim());
     const cols = columnasVisibles();
     return delCliente().filter(c => {
-      if (c.estado !== tab) return false;
+      if (!enPestana(c, tab)) return false;
       if (q) {
         const texto = [c.cotizacion, c.key, c.cliente, c.cliente_nombre, c.site, c.wo, c.motivo, c.supervisor,
           c.tipo_gasto, c.responsable, c.estado_texto, textoExtra(c)].join(' ');
@@ -882,24 +945,32 @@
     const marcados = new Set(filtros.get(id) || valores);
     const buscar = Object.assign(el('input'), {type: 'search', placeholder: 'Buscar valor', value: ''});
     const lista = el('div', 'cc-filtro-valores');
-    const opciones = valores.map(valor => {
-      const etiqueta = el('label', 'cc-filtro-opcion');
-      const check = Object.assign(el('input'), {type: 'checkbox', checked: marcados.has(valor)});
-      check.value = valor;
-      etiqueta.append(check, ' ', String(valor));
-      lista.append(etiqueta);
-      return {valor, etiqueta, check};
-    });
-    buscar.addEventListener('input', () => {
-      const q = plano(buscar.value.trim());
-      opciones.forEach(o => { o.etiqueta.hidden = !!q && !plano(String(o.valor)).includes(q); });
-    });
+    const usaArbol = !!(window.NucleusFiltroFecha && window.NucleusFiltroFecha.esColumnaFecha(valores));
+    let elegidosDe;
+    if (usaArbol) {
+      const arbol = window.NucleusFiltroFecha.construir({valores, marcados, contenedor: lista, buscar, conTodos: false});
+      elegidosDe = () => arbol.elegidos();
+    } else {
+      const opciones = valores.map(valor => {
+        const etiqueta = el('label', 'cc-filtro-opcion');
+        const check = Object.assign(el('input'), {type: 'checkbox', checked: marcados.has(valor)});
+        check.value = valor;
+        etiqueta.append(check, ' ', String(valor));
+        lista.append(etiqueta);
+        return {valor, etiqueta, check};
+      });
+      buscar.addEventListener('input', () => {
+        const q = plano(buscar.value.trim());
+        opciones.forEach(o => { o.etiqueta.hidden = !!q && !plano(String(o.valor)).includes(q); });
+      });
+      elegidosDe = () => opciones.filter(o => o.check.checked).map(o => o.valor);
+    }
     const pie = el('div', 'cc-filtro-pie');
     const limpiar = el('button', '', 'Limpiar'); limpiar.type = 'button';
     limpiar.addEventListener('click', () => { filtros.delete(id); caja.hidden = true; pintar(); });
     const aplicar = el('button', '', 'Aplicar'); aplicar.type = 'button';
     aplicar.addEventListener('click', () => {
-      const elegidos = opciones.filter(o => o.check.checked).map(o => o.valor);
+      const elegidos = elegidosDe();
       if (!elegidos.length) { filtros.set(id, new Set()); }
       else if (elegidos.length === valores.length) filtros.delete(id);
       else filtros.set(id, new Set(elegidos));
@@ -983,9 +1054,9 @@
       b.classList.toggle('activa', activo); b.setAttribute('aria-selected', String(activo));
     });
     const delFiltro = delCliente();
-    document.querySelectorAll('[data-cuenta]').forEach(n => { n.textContent = delFiltro.filter(c => c.estado === n.dataset.cuenta).length; });
+    document.querySelectorAll('[data-cuenta]').forEach(n => { n.textContent = delFiltro.filter(c => enPestana(c, n.dataset.cuenta)).length; });
     document.querySelectorAll('[data-plata]').forEach(p => {
-      const suma = delFiltro.filter(c => c.estado === p.dataset.plata).reduce((t, c) => t + Number(c.monto || 0), 0);
+      const suma = delFiltro.filter(c => enPestana(c, p.dataset.plata)).reduce((t, c) => t + Number(c.monto || 0), 0);
       p.textContent = resumenPlata(suma); p.title = 'Total: ' + dinero(suma);
     });
     $('op-excel').disabled = !casos.length;
@@ -1079,6 +1150,18 @@
     e.stopPropagation(); cerrarAjustes();
     const accion = opcion.dataset.accion;
     if (accion === 'estatus') { abrirEstatus(); return; }
+    if (accion === 'regularizacion') {
+      try {
+        const r = await fetch('/api/regularizacion/Operaciones', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({activo: !modoRegularizacion})});
+        const j = await leerJson(r);
+        if (!r.ok || j.error) throw Error(j.error || 'No se pudo cambiar el modo regularización.');
+        modoRegularizacion = !!j.activo;
+        actualizarRegularizacion();
+        await recargar();
+        avisar(modoRegularizacion ? 'Modo regularización ACTIVADO para casos del 01/11/2026 al 15/12/2026. Casos pasados a Pdt. Programar: ' + (j.liberados || 0) + '.' : 'Modo regularización desactivado.');
+      } catch (err) { avisar(err.message); }
+      return;
+    }
     if (accion === 'extorno') {
       verExtorno = !verExtorno;
       try { localStorage.setItem('op-ver-extorno', verExtorno ? '1' : '0'); } catch (_) {}

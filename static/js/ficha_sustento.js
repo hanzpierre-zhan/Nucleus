@@ -149,7 +149,8 @@
     const entry = lista[i], datos = entry.wo_data || {}, manual = datos._SUSTENTO_MANUAL || {};
     const soloLectura = !!opciones.soloLectura;
     const enDocumento = c.estado === 'documentado';
-    const enOperacionesCulminado = opciones.contexto === 'operaciones' && c.estado === 'culminado'
+    const enOperacionesCulminado = opciones.contexto === 'operaciones'
+      && (c.estado === 'culminado' || !!c.regularizable)
       && opciones.editable !== false && !soloLectura;
     const editable = enOperacionesCulminado
       || (!soloLectura && opciones.editable !== false && !enDocumento && !j.sustento_aprobado && !entry.bloqueado);
@@ -308,6 +309,31 @@
       seccion.append(el('h4', null, 'Evidencias de ítems modificados o retirados'), anteriores);
       evid.append(seccion);
     }
+    const previas = (() => {
+      const fotos = entry && entry.fotos_urls && typeof entry.fotos_urls === 'object' ? entry.fotos_urls : {};
+      const ya = new Set();
+      if (manual.location_picture) ya.add(String(manual.location_picture).trim());
+      Object.values(manual.item_photos || {}).forEach(lista => Array.isArray(lista) && lista.forEach(f => { if (f && f.url) ya.add(String(f.url).trim()); }));
+      const fases = [['inicio', 'Inicio'], ['proceso', 'Proceso'], ['cierre', 'Cierre']];
+      const grupos = fases.map(([clave, titulo]) => ({
+        titulo, urls: Array.isArray(fotos[clave]) ? fotos[clave].filter(u => typeof u === 'string' && u.trim() && !ya.has(u.trim())) : [],
+      })).filter(x => x.urls.length);
+      if (!grupos.length) return null;
+      const caja = el('section', 'cc-ficha');
+      const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-images'), el('span', null, 'Evidencias anteriores')); caja.append(h);
+      grupos.forEach(({titulo, urls}) => {
+        const grupo = el('div', 'cn-op-fase'); grupo.append(el('strong', 'cn-op-fase-titulo', titulo));
+        const tira = el('div', 'cn-op-tira');
+        urls.forEach(url => {
+          const fig = el('figure'), a = el('a'), img = el('img');
+          a.href = url; a.target = '_blank'; a.rel = 'noopener';
+          img.src = url; img.loading = 'lazy'; img.alt = 'Evidencia ' + titulo;
+          a.append(img); fig.append(a); tira.append(fig);
+        });
+        grupo.append(tira); caja.append(grupo);
+      });
+      return caja;
+    })();
     const pago = ficha('fa-money-bill-wave', 'Pago', [
       ['Interacción', c.interaccion || ''],
       ['Pagado', cotData['FECHA PAGO'] && (cotData['FECHA PAGO'] + ' · ' + (cotData['PAGADO POR'] || ''))],
@@ -358,7 +384,9 @@
     comprobante.append(zonaComp);
 
     const columna = el('div', 'cn-op-columna');
-    columna.append(datosForm, ubic, desc, fichaItems(cotData, c.monto), evid, pago, comprobante);
+    columna.append(datosForm, ubic, desc, fichaItems(cotData, c.monto), evid);
+    if (previas) columna.append(previas);
+    columna.append(pago, comprobante);
     if (cotData['OBSERVACION SUSTENTO']) columna.append(ficha('fa-triangle-exclamation', 'Observación anterior', [['Motivo', cotData['OBSERVACION SUSTENTO']]]));
     columna.append(estado);
 
