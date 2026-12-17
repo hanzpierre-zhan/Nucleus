@@ -293,19 +293,21 @@ body .cn-factura-quitar { width: 28px !important; height: 28px !important; min-h
 .cn-acciones-ficha button.cn-naranja { background: #a14a08 !important; }
 .cn-acciones-ficha button.cn-morado { background: #6d28d9 !important; }
 .cn-acciones-ficha button.cn-rojo { background: #b91c1c !important; }
-/* Ventana emergente de Datos para Caja Chica al aprobar una cotización */
-dialog.cc-datos-cc { width: min(760px, calc(100% - 32px)); border-top-color: #2563eb; }
-dialog.cc-datos-cc .cc-motivo-icono { background: rgba(37, 99, 235, .15); color: #2563eb; }
-dialog.cc-datos-cc .cc-motivo-ok { background: #1d4ed8; }
-dialog.cc-datos-cc .cc-motivo-ok:hover:not(:disabled) { background: #1e40af; }
-dialog.cc-datos-cc .cc-motivo-form { max-height: min(86vh, 760px); overflow: auto; }
-dialog.cc-datos-cc .cn-op-rejilla { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 2px; }
-.cc-datos-cc-resumen { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--ios-hairline); border-radius: 10px; background: var(--ios-fill); font-size: 12px; color: var(--ios-label); }
-.cc-datos-cc-resumen span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.cc-datos-cc-resumen button { min-height: 0 !important; padding: 5px 12px !important; font-size: 12px; }
 .cc-ajustes-menu button.activo { color: #f59e0b; font-weight: 700; }
-@media (max-width: 700px) { dialog.cc-datos-cc .cn-op-rejilla { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 460px) { dialog.cc-datos-cc .cn-op-rejilla { grid-template-columns: minmax(0, 1fr); } }
+/* Editar campos (zeno y suport) */
+.cn-admin-filtros { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.cn-admin-filtros input[type=search] { flex: 1; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--ios-hairline); background: var(--ios-fill); color: var(--ios-label); }
+.cn-admin-solo { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+.cn-admin-rejilla { display: flex; flex-direction: column; gap: 4px; max-height: 60dvh; overflow: auto; padding-right: 4px; }
+.cn-admin-fila { display: grid; grid-template-columns: minmax(130px, 38%) minmax(0, 1fr); gap: 10px; align-items: center; padding: 3px 4px; border-radius: 8px; font-size: 12px; }
+.cn-admin-fila[hidden] { display: none; }
+.cn-admin-fila > span { color: var(--ios-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cn-admin-fila input, .cn-admin-fila textarea { width: 100%; box-sizing: border-box; min-height: 30px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--ios-hairline); background: var(--ios-fill); color: var(--ios-label); font: inherit; font-size: 12.5px; }
+.cn-admin-fila.modificado input, .cn-admin-fila.modificado textarea { border-color: #d97706; background: rgba(217, 119, 6, .1); }
+.cn-admin-cambios { display: flex; flex-direction: column; gap: 6px; max-height: 50dvh; overflow: auto; }
+.cn-admin-cambio { display: grid; grid-template-columns: 1fr; gap: 2px; padding: 6px 8px; border: 1px solid var(--ios-hairline); border-radius: 8px; font-size: 12px; }
+.cn-admin-antes { color: var(--ios-secondary); text-decoration: line-through; }
+.cn-admin-nuevo { color: #16a34a; font-weight: 600; }
 .cn-op-columna .cc-ficha, .cn-op-rejilla > *, .cn-op-fase { min-width: 0; }
 .cn-op-rejilla .cc-pendiente-campo { grid-template-columns: minmax(0, 1fr); }
 .cn-op-rejilla :is(input, select, textarea) { min-width: 0; }

@@ -18,6 +18,8 @@
   const puedeGestionar = seccion.dataset.gestionar === 'si';
   // Casillas para marcar una o varias cotizaciones y eliminarlas (solo administradores y supervisores).
   const puedeEliminar = seccion.dataset.eliminar === 'si';
+  // zeno y suport: pueden corregir cualquier campo de una cotización (botón "Editar campos" en el detalle).
+  const puedeAdminCampos = seccion.dataset.adminCampos === 'si';
   // zeno, suport y admin: pueden devolver un sustento aprobado a Sustentar.
   const puedeReabrirSustento = seccion.dataset.adminSustento === 'si';
   const seleccionadas = new Set();
@@ -1086,6 +1088,64 @@
     $('cc-solicitud-contenido').replaceChildren(cols);
     if (!dialogo.open) dialogo.showModal();
   }
+  // ── Editar campos (solo zeno y suport): todos los campos del registro; muestra los cambios antes de guardar ──
+  async function editarCampos(c) {
+    const r = await fetch('/api/cot-new/admin-campos?key=' + encodeURIComponent(c.key));
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { avisar(j.error || 'No se pudieron cargar los campos.'); return; }
+    const originales = Object.fromEntries(j.campos.map(x => [x.campo, x.valor]));
+    const izquierda = el('section', 'cc-ficha cn-admin-campos');
+    const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-pen-to-square'), el('span', null, 'Campos (' + j.campos.length + ')')); izquierda.append(h);
+    const filtros = el('div', 'cn-admin-filtros');
+    const buscar = Object.assign(el('input'), {type: 'search', id: 'cn-admin-buscar', placeholder: 'Buscar campo…'});
+    buscar.setAttribute('aria-label', 'Buscar campo');
+    const soloMod = el('label', 'cn-admin-solo'); const chSolo = Object.assign(el('input'), {type: 'checkbox', id: 'cn-admin-solo'}); soloMod.append(chSolo, ' Solo modificados');
+    filtros.append(buscar, soloMod); izquierda.append(filtros);
+    const rejilla = el('div', 'cn-admin-rejilla');
+    const derecha = el('section', 'cc-ficha cn-admin-resumen');
+    const hr = el('h4', 'cc-ficha-titulo'), lista = el('div', 'cn-admin-cambios');
+    derecha.append(hr, lista, el('p', 'cc-nota', 'El N.º de cotización (llave) y los datos internos (fotos, sustento, enlaces) no se editan aquí. Cada cambio queda en el historial con tu usuario y se guarda una copia del registro anterior.'));
+    const entradas = j.campos.map(x => {
+      const largo = x.valor.length > 60 || x.valor.includes('\n');
+      const control = Object.assign(el(largo ? 'textarea' : 'input'), {value: x.valor}); if (largo) control.rows = 3;
+      control.dataset.campo = x.campo; control.setAttribute('aria-label', x.campo);
+      const fila = el('label', 'cn-admin-fila'); fila.append(el('span', null, x.campo), control);
+      control.addEventListener('input', pintarCambios);
+      rejilla.append(fila); return {fila, control, campo: x.campo};
+    });
+    izquierda.append(rejilla);
+    const cambios = () => Object.fromEntries(entradas.filter(e => e.control.value !== originales[e.campo]).map(e => [e.campo, e.control.value]));
+    function pintarCambios() {
+      const ch = cambios();
+      hr.replaceChildren(icono('fa-list-check'), el('span', null, 'Cambios a guardar (' + Object.keys(ch).length + ')'));
+      lista.replaceChildren(...(Object.keys(ch).length ? Object.entries(ch).map(([k, v]) => {
+        const li = el('div', 'cn-admin-cambio'); li.append(el('strong', null, k), el('span', 'cn-admin-antes', originales[k] || '(vacío)'), el('span', null, '→'), el('span', 'cn-admin-nuevo', v || '(vacío)'));
+        return li;
+      }) : [el('p', 'cc-nota', 'Todavía no cambiaste ningún campo.')]));
+      entradas.forEach(e => e.fila.classList.toggle('modificado', e.control.value !== originales[e.campo]));
+      filtrar();
+    }
+    function filtrar() {
+      const q = plano(buscar.value.trim()), solo = chSolo.checked;
+      entradas.forEach(e => { e.fila.hidden = (q && !plano(e.campo + ' ' + e.control.value).includes(q)) || (solo && e.control.value === originales[e.campo]); });
+    }
+    buscar.addEventListener('input', filtrar); chSolo.addEventListener('change', filtrar);
+    pintarCambios();
+    const error = errorCaja(); derecha.append(error);
+    ventana('Editar campos · ' + (c['N° COTIZACION'] || c.key), izquierda, derecha, [
+      ['Guardar cambios', 'cn-verde', 'fa-floppy-disk', conErrorEn(error, async () => {
+        const ch = cambios();
+        if (!Object.keys(ch).length) throw Error('No hay cambios para guardar.');
+        const ok = await (window.nucleusConfirm ? window.nucleusConfirm('Se guardarán ' + Object.keys(ch).length + ' cambio(s) en ' + (c['N° COTIZACION'] || c.key) + '. Quedarán en el historial.', 'Guardar cambios', {okText: 'Guardar', circular: true}) : confirm('¿Guardar los cambios?'));
+        if (!ok) return;
+        const x = await fetch('/api/cot-new/admin-editar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key, cambios: ch})});
+        const y = await x.json().catch(() => ({}));
+        if (!x.ok || !y.success) throw Error(y.error || 'No se pudieron guardar los cambios.');
+        dialogo.close(); await cargar(); avisar(y.cambiados + ' campo(s) actualizados en ' + (c['N° COTIZACION'] || c.key) + '.');
+      })]]);
+    $('cc-solicitud-contenido').firstChild.classList.add('cn-admin');
+    buscar.focus();
+  }
   const resumenCot = c => ficha('fa-file-lines', 'Cotización', [['N.º', c['N° COTIZACION'] || c.key], ['Cliente', CLIENTES[c.familia] || c.CLIENTE],
     ['Site', c['NOMBRE SITE']], ['N.º WO', c['NUMERO WO']], ['Motivo', c.MOTIVO], ['Enviada', c['FECHA ENVIO CLIENTE']],
     ['Aprobada', c['FECHA APROBACION']], ['Interacción', c['TIPO GASTO APROBACION']], ['Sub total + FEE', dinero(c.monto)]]);
@@ -1160,70 +1220,7 @@
   const errorCaja = () => { const e = el('p', 'cc-alerta'); e.hidden = true; return e; };
   const conErrorEn = (caja, fn) => async () => { caja.hidden = true; try { await fn(); } catch (e) { caja.textContent = e.message; caja.hidden = false; } };
 
-  // Aprobar: conformidad del cliente (correo), fecha y si se atiende con Caja chica o Proveedor.
-  function pedirDatosCajaChica(c, iniciales) {
-    return new Promise(resolve => {
-      const base = iniciales && typeof iniciales === 'object' ? iniciales : {};
-      const d = el('dialog', 'cc-motivo cc-datos-cc');
-      const form = el('form', 'cc-motivo-form'); form.noValidate = true;
-      const cabeza = el('header', 'cc-motivo-cabeza'), marca = el('span', 'cc-motivo-icono'); marca.append(icono('fa-wallet'));
-      const textos = el('div');
-      textos.append(el('h3', null, 'Datos para Caja Chica'),
-        el('p', null, [c['N° COTIZACION'] || c.key, CLIENTES[c.familia] || c.CLIENTE || ''].filter(Boolean).join(' · ')));
-      cabeza.append(marca, textos);
-      const rejilla = el('div', 'cn-op-rejilla cn-op-3');
-      const campoDialogo = (etiqueta, control) => {
-        const l = el('label', 'cc-pendiente-campo');
-        l.append(el('span', null, etiqueta), control); rejilla.append(l); return control;
-      };
-      const solicitante = campoDialogo('Solicitante', Object.assign(el('input'), {maxLength: 150, value: base.solicitante ?? nombreDe(c['SOLICITADO POR'] || c.GESTOR || '')}));
-      const supervisor = campoDialogo('Supervisor a quien se deposita', Object.assign(el('input'), {maxLength: 150, value: base.supervisor ?? c.SUPERVISOR ?? ''}));
-      const documento = campoDialogo('DNI del beneficiario (opcional)', Object.assign(el('input'), {maxLength: 20, inputMode: 'numeric', placeholder: 'Opcional', value: base.documento || ''}));
-      const responsable = el('select'); responsable.append(new Option('El usuario que aprueba', ''));
-      (CN_CFG.responsables || []).forEach(opcion => {
-        const id = Array.isArray(opcion) ? opcion[0] : opcion.id;
-        const nombre = Array.isArray(opcion) ? opcion[1] : opcion.nombre;
-        if (id !== undefined && nombre) responsable.add(new Option(nombre, id));
-      });
-      responsable.value = base.responsable_validacion_id || '';
-      campoDialogo('Responsable de validación', responsable);
-      const banco = el('select'); banco.append(new Option('Selecciona un banco', ''));
-      (CN_CFG.bancos || []).forEach(b => banco.add(new Option(b, b))); banco.value = base.banco || '';
-      campoDialogo('Banco', banco);
-      const cuenta = campoDialogo('CCI / N.° de cuenta', Object.assign(el('input'), {maxLength: 20, inputMode: 'numeric', placeholder: '20 dígitos (Interbank: 13)', value: base.cuenta || ''}));
-      const titular = campoDialogo('Titular de la cuenta', Object.assign(el('input'), {maxLength: 150, placeholder: 'Igual al supervisor si lo dejas vacío', value: base.titular || ''}));
-      const billetera = el('select'); ['No aplica', 'Yape', 'Plin'].forEach(x => billetera.add(new Option(x, x))); billetera.value = base.tipo_billetera || 'No aplica';
-      campoDialogo('Billetera digital', billetera);
-      const numBilletera = campoDialogo('N.° Yape / Plin', Object.assign(el('input'), {maxLength: 9, inputMode: 'numeric', placeholder: '9 dígitos', disabled: billetera.value === 'No aplica', value: base.numero_billetera || ''}));
-      billetera.addEventListener('change', () => { numBilletera.disabled = billetera.value === 'No aplica'; if (numBilletera.disabled) numBilletera.value = ''; });
-      const error = el('p', 'cc-alerta'); error.hidden = true;
-      const pie = el('nav', 'cc-motivo-pie');
-      const cancelar = el('button', 'cc-motivo-cancelar', 'Cancelar'); cancelar.type = 'button';
-      const ok = el('button', 'cc-motivo-ok'); ok.type = 'submit'; ok.append(icono('fa-check'), el('span', null, 'Guardar datos'));
-      pie.append(cancelar, ok);
-      form.append(cabeza, rejilla, error, pie); d.append(form);
-      let resultado = null;
-      const fallo = texto => { error.textContent = texto; error.hidden = false; };
-      cancelar.addEventListener('click', () => d.close(''));
-      form.addEventListener('submit', e => {
-        e.preventDefault(); error.hidden = true;
-        if (!supervisor.value.trim()) { fallo('Escribe el supervisor a quien se le depositará en Caja Chica.'); supervisor.focus(); return; }
-        if (!banco.value) { fallo('Selecciona el banco para el depósito de Caja Chica.'); banco.focus(); return; }
-        const cta = cuenta.value.replace(/\s/g, '');
-        if (banco.value === 'Interbank' ? !/^\d{13}$/.test(cta) : !/^\d{20}$/.test(cta)) { fallo(banco.value === 'Interbank' ? 'Ingresa el número de cuenta Interbank de 13 dígitos.' : 'Ingresa el CCI de 20 dígitos.'); cuenta.focus(); return; }
-        if (billetera.value !== 'No aplica' && !/^\d{9}$/.test(numBilletera.value.trim())) { fallo('Ingresa los 9 dígitos de Yape o Plin.'); numBilletera.focus(); return; }
-        resultado = {
-          solicitante: solicitante.value.trim(), supervisor: supervisor.value.trim(), documento: documento.value.trim(),
-          responsable_validacion_id: responsable.value, banco: banco.value, cuenta: cta,
-          titular: titular.value.trim(), tipo_billetera: billetera.value, numero_billetera: numBilletera.value.trim(),
-        };
-        d.close();
-      });
-      d.addEventListener('close', () => { resolve(resultado); d.remove(); });
-      document.body.append(d); d.showModal(); supervisor.focus();
-    });
-  }
-
+  // Aprobar: conformidad del cliente (correo), fecha y si se atiende con Caja chica, Proveedor o Tránsito.
   function aprobar(c) {
     const izquierda = fichasDetalle(c);
     const form = el('form', 'cc-ficha cn-aprobacion'); form.noValidate = true;
@@ -1232,17 +1229,6 @@
     form.append(correo);
     // La fecha de aprobación no se escribe: se registra sola con la hora de Perú al aprobar.
     const tipo = Object.assign(el('input'), {type: 'hidden', value: ''});
-    let datosCC = null;
-    const resumenCC = el('div', 'cc-datos-cc-resumen'); resumenCC.hidden = true;
-    const textoCC = el('span');
-    const editarCC = el('button', 'cc-motivo-cancelar', 'Editar datos'); editarCC.type = 'button';
-    editarCC.addEventListener('click', async () => { const nuevos = await pedirDatosCajaChica(c, datosCC); if (nuevos) { datosCC = nuevos; pintarResumenCC(); } });
-    resumenCC.append(icono('fa-wallet'), textoCC, editarCC);
-    function pintarResumenCC() {
-      const visible = !!datosCC && ['Caja Chica', 'Tránsito'].includes(tipo.value);
-      resumenCC.hidden = !visible;
-      if (visible) textoCC.textContent = 'Caja Chica: ' + datosCC.supervisor + ' · ' + datosCC.banco + ' · ' + datosCC.cuenta;
-    }
     const segmento = el('div', 'cn-segmento');
     const marcarTipo = v => {
       tipo.value = v; segmento.querySelectorAll('button').forEach(x => x.classList.toggle('activo', x.dataset.valor === v));
@@ -1250,13 +1236,7 @@
     };
     [['Caja Chica', 'Caja chica'], ['Proveedor', 'Proveedor'], ['Tránsito', 'Tránsito']].forEach(([v, t]) => {
       const b = el('button', '', t); b.type = 'button'; b.dataset.valor = v;
-      b.addEventListener('click', async () => {
-        if (['Caja Chica', 'Tránsito'].includes(v)) {
-          const nuevos = await pedirDatosCajaChica(c, datosCC);
-          if (!nuevos) return;
-          datosCC = nuevos; marcarTipo(v); pintarResumenCC();
-        } else { marcarTipo(v); pintarResumenCC(); }
-      });
+      b.addEventListener('click', () => marcarTipo(v));
       segmento.append(b);
     });
     segmento.append(tipo);
@@ -1266,8 +1246,7 @@
     const lMonto = el('label', 'cc-pendiente-campo'); lMonto.append(el('span', null, 'Monto a depositar para Tránsito (S/)'), montoTransito,
       el('small', 'cc-nota', 'La provisión del 20 % se verá como sugerencia al pasar a Proveedor.'));
     lTipo.after(lMonto);
-    lMonto.after(resumenCC);
-    const verMonto = () => { lMonto.hidden = tipo.value !== 'Tránsito'; pintarResumenCC(); };
+    const verMonto = () => { lMonto.hidden = tipo.value !== 'Tránsito'; };
     tipo.addEventListener('change', verMonto); verMonto();
     const comentario = campo(form, 'Comentario', Object.assign(el('input'), {maxLength: 500}));
     const derecha = el('div', 'cc-validacion-derecha cn-columna-archivos');
@@ -1278,19 +1257,12 @@
       if (!tipo.value) throw Error('Selecciona Caja Chica, Proveedor o Tránsito para aprobar.');
       if (!correo.input.files.length) throw Error('Adjunta el correo de aprobación del cliente.');
       if (tipo.value === 'Tránsito' && !(num(montoTransito.value) > 0)) throw Error('Escribe el monto a depositar para Tránsito.');
-      if (['Caja Chica', 'Tránsito'].includes(tipo.value) && !datosCC) {
-        const nuevos = await pedirDatosCajaChica(c, null);
-        if (!nuevos) throw Error('Completa los datos de Caja Chica.');
-        datosCC = nuevos; pintarResumenCC();
-      }
       const subido = await subir('/api/cotizacion/subir_correo', c.key, correo.input.files[0]);
       const hoy = new Date(); hoy.setMinutes(hoy.getMinutes() - hoy.getTimezoneOffset());
       const extra = {tipo_gasto_aprobacion: tipo.value, fecha_aprobacion: hoy.toISOString().slice(0, 19).replace('T', ' '), comentario: comentario.value.trim(),
                      adjunto_correo: subido.url, nombre_correo: subido.nombre, recibo_correo: subido.recibo, monto_transito: tipo.value === 'Tránsito' ? montoTransito.value : ''};
-      if (['Caja Chica', 'Tránsito'].includes(tipo.value) && datosCC) extra.caja_chica = {...datosCC};
-      const respuesta = await accion(c, 'conformar_aprobacion', extra);
+      await accion(c, 'conformar_aprobacion', extra);
       dialogo.close();
-      if (respuesta && respuesta.caja_chica && respuesta.caja_chica.codigo) avisar('Cotización aprobada. Solicitud ' + respuesta.caja_chica.codigo + ' enviada a Depósito en Caja Chica.');
     })]]);
   }
 
@@ -1934,7 +1906,9 @@
     $('cc-solicitud-titulo').textContent = [c['N° COTIZACION'] || c.key, CLIENTES[c.familia] || c.CLIENTE].filter(Boolean).join(' · ');
     const acciones = $('cn-dialogo-acciones');
     acciones.querySelectorAll('.cn-redondo').forEach(b => b.remove());
-    acciones.prepend(...accionesDe(c).map(a => botonRedondo(a, 'cn-grande')));
+    const botonesDetalle = accionesDe(c);
+    if (puedeAdminCampos) botonesDetalle.push(['Editar campos', 'cn-neutro', 'fa-user-pen', () => editarCampos(c)]);
+    acciones.prepend(...botonesDetalle.map(a => botonRedondo(a, 'cn-grande')));
     const izquierda = fichasDetalle(c), derecha = el('div', 'cc-validacion-derecha'); derecha.append(fichaItems(c));
     if (c.pestanas?.includes('transito')) {
       const comprobante = ficha('fa-receipt', 'Comprobante de depósito', [
