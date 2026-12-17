@@ -17,6 +17,12 @@
   const NOMBRE_TAB = {pdt_presupuesto: 'Pdt. de Presupuesto', pdt_programar: 'Pdt. Programar', en_ejecucion: 'En Ejecución', culminado: 'Culminado', documentado: 'Documentado', extorno: 'Extorno'};
   let casos = [], supervisores = {}, estatusCatalogo = [], tab = TABS[0] || 'pdt_presupuesto', busqueda = '', cliente = '';
   let modoRegularizacion = false;
+  const ETAPAS_ESPEJO = ['pdt_programar', 'en_ejecucion', 'culminado'];
+  const enPestana = (c, pestana) => {
+    const espejo = modoRegularizacion && c.regularizable && ETAPAS_ESPEJO.includes(c.estado);
+    if (espejo) return ETAPAS_ESPEJO.includes(pestana);
+    return c.estado === pestana;
+  };
   let orden = null, filtros = new Map(), busquedas = {};
   const seleccionadas = new Set();
   try { const guardado = localStorage.getItem('op-tab'); if (TABS.includes(guardado) && (guardado !== 'extorno' || verExtorno)) tab = guardado; } catch (_) {}
@@ -426,16 +432,30 @@
     return caja;
   }
 
-  function accionesModal(c) {
-    if (modoRegularizacion && c.regularizable) {
-      const lista = [['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]];
-      if (!puedeGestionar) return lista;
+  function accionesRegular(c, modal) {
+    const lista = [['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]];
+    if (!puedeGestionar) return lista;
+    if (tab === 'pdt_programar') {
       lista.push(['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)]);
-      lista.push(['Reprogramar fecha', 'cn-azul', 'fa-calendar-days', () => reprogramar(c)]);
-      lista.push(['Culminar', 'cn-morado', 'fa-flag-checkered', () => culminar(c)]);
-      if (c.estado === 'extorno' && c.extorno_estado !== 'Extornado') lista.push(['Devolver', 'cn-verde', 'fa-receipt', () => extornar(c)]);
       lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
-      return lista;
+    } else if (tab === 'en_ejecucion') {
+      if (modal) {
+        lista.push(['Reprogramar fecha', 'cn-azul', 'fa-calendar-days', () => reprogramar(c)]);
+        lista.push(['Culminar', 'cn-morado', 'fa-flag-checkered', () => culminar(c)]);
+      } else {
+        lista.push(['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]);
+      }
+      lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
+    } else if (tab === 'culminado') {
+      if (modal) lista.push(['Reporte fotográfico', 'cn-verde', 'fa-camera', () => documentar(c)]);
+      lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
+    }
+    return lista;
+  }
+
+  function accionesModal(c) {
+    if (modoRegularizacion && c.regularizable && ETAPAS_ESPEJO.includes(c.estado) && ETAPAS_ESPEJO.includes(tab)) {
+      return accionesRegular(c, true);
     }
     const lista = [];
     if (!puedeGestionar) return lista;
@@ -476,7 +496,7 @@
       izquierda.classList.add('op-una-columna');
       cont.append(izquierda);
     }
-    if (c.estado !== 'pdt_programar') cont.append(fichaBitacora(c));
+    if (c.estado !== 'pdt_programar' || (modoRegularizacion && c.regularizable && tab !== 'pdt_programar')) cont.append(fichaBitacora(c));
     ventana([c.cotizacion || c.key, clienteTexto(c)].filter(Boolean).join(' · '), cont, null, accionesModal(c));
   }
 
@@ -641,7 +661,7 @@
   }
 
   function formBitacora(c) {
-    if (!puedeGestionar || !['en_ejecucion', 'culminado'].includes(c.estado)) return null;
+    if (!puedeGestionar || (!['en_ejecucion', 'culminado'].includes(c.estado) && !(modoRegularizacion && c.regularizable && ETAPAS_ESPEJO.includes(tab)))) return null;
     const caja = el('section', 'cc-ficha cn-aprobacion op-bitacora-form');
     const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-pen-to-square'), el('span', null, 'Estatus y bitácora')); caja.append(h);
     caja.append(el('p', 'op-nota', 'Selecciona el estatus y escribe la bitácora o comentario del avance del caso.'));
@@ -801,14 +821,8 @@
   }
 
   function accionesDe(c) {
-    if (modoRegularizacion && c.regularizable) {
-      const lista = [['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]];
-      if (!puedeGestionar) return lista;
-      if (c.estado === 'pdt_programar') lista.push(['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)]);
-      else if (c.estado === 'en_ejecucion' || c.estado === 'documentado') lista.push(['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]);
-      if (c.estado === 'extorno' && c.extorno_estado !== 'Extornado') lista.push(['Devolver', 'cn-verde', 'fa-receipt', () => extornar(c)]);
-      if (['pdt_programar', 'en_ejecucion', 'culminado'].includes(c.estado)) lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
-      return lista;
+    if (modoRegularizacion && c.regularizable && ETAPAS_ESPEJO.includes(c.estado) && ETAPAS_ESPEJO.includes(tab)) {
+      return accionesRegular(c, false);
     }
     if (c.estado === 'pdt_programar') {
       if (!puedeGestionar) return [];
@@ -874,7 +888,7 @@
     const q = plano(busqueda.trim());
     const cols = columnasVisibles();
     return delCliente().filter(c => {
-      if (c.estado !== tab) return false;
+      if (!enPestana(c, tab)) return false;
       if (q) {
         const texto = [c.cotizacion, c.key, c.cliente, c.cliente_nombre, c.site, c.wo, c.motivo, c.supervisor,
           c.tipo_gasto, c.responsable, c.estado_texto, textoExtra(c)].join(' ');
@@ -1012,9 +1026,9 @@
       b.classList.toggle('activa', activo); b.setAttribute('aria-selected', String(activo));
     });
     const delFiltro = delCliente();
-    document.querySelectorAll('[data-cuenta]').forEach(n => { n.textContent = delFiltro.filter(c => c.estado === n.dataset.cuenta).length; });
+    document.querySelectorAll('[data-cuenta]').forEach(n => { n.textContent = delFiltro.filter(c => enPestana(c, n.dataset.cuenta)).length; });
     document.querySelectorAll('[data-plata]').forEach(p => {
-      const suma = delFiltro.filter(c => c.estado === p.dataset.plata).reduce((t, c) => t + Number(c.monto || 0), 0);
+      const suma = delFiltro.filter(c => enPestana(c, p.dataset.plata)).reduce((t, c) => t + Number(c.monto || 0), 0);
       p.textContent = resumenPlata(suma); p.title = 'Total: ' + dinero(suma);
     });
     $('op-excel').disabled = !casos.length;
