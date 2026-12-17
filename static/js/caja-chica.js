@@ -617,7 +617,9 @@
   function resumenSolicitud(sol) {
     const f = sol.formulario || {};
     const detalle = [
-      ['Técnico', [sol.tecnico, sol.documento].filter(Boolean).join(' · ')], ['Supervisor', f.supervisor],
+      ['Técnico', [sol.tecnico, sol.documento].filter(Boolean).join(' · ')],
+      ...(f.solicitante ? [['Solicitante', f.solicitante]] : []),
+      ['Supervisor', f.supervisor],
       ['Site', f.site], ['CM / PM / PLM', f.wo], ['Responsable', f.responsable_validacion || sol.validado_por]];
     if (sol.validado_en) detalle.push(['Fecha de validación', fechaCorta(sol.validado_en)]);
     detalle.push(['Año fiscal', sol.anio_fiscal],

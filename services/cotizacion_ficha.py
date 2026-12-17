@@ -85,6 +85,22 @@ def solo_cambios(datos, wo, manual, base):
     return out
 
 def guardar(datos, wo, claves, manual):
+    anterior = ficha(datos, wo)
+    manual = dict(manual)
+    # Nunca perder fotos ni datos guardados que el formulario no vuelve a enviar.
+    if isinstance(anterior, dict):
+        if not manual.get('location_picture') and anterior.get('location_picture'):
+            manual['location_picture'] = anterior['location_picture']
+        prev_photos = anterior.get('item_photos') if isinstance(anterior.get('item_photos'), dict) else {}
+        if prev_photos:
+            photos = dict(manual.get('item_photos')) if isinstance(manual.get('item_photos'), dict) else {}
+            for item_key, lista in prev_photos.items():
+                if not photos.get(item_key) and lista:
+                    photos[item_key] = lista
+            manual['item_photos'] = photos
+        for k, v in anterior.items():
+            if k not in manual and k not in ('wo', 'item_details', 'location_picture', 'item_photos'):
+                manual[k] = v
     nuevo = manual['wo']
     previo = fuente(datos, wo)
     datos.setdefault('_SUSTENTO_FICHAS', {}).pop(wo.casefold(), None)

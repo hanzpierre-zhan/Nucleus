@@ -3,7 +3,7 @@
 {% block content %}
 {# Mismo diseño que Cotizaciones y Caja Chica: clases cc-*/cn-*. #}
 <link rel="stylesheet" href="/static/css/caja-chica.css?v=116">
-<link rel="stylesheet" href="/static/css/cot-new.css?v=54">
+<link rel="stylesheet" href="/static/css/cot-new.css?v=55">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/operaciones.css', v=14) }}">
 <section class="cc-gestion cn-gestion op-gestion" aria-label="Operaciones" data-gestionar="{{ 'si' if puede_gestionar else 'no' }}">
   <div class="cc-barra">
@@ -50,6 +50,9 @@
       </button>
       <div id="op-ajustes-menu" class="cc-ajustes-menu" role="menu" hidden>
         <button type="button" role="menuitem" data-accion="extorno"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> <span id="op-ver-extorno-txt">Ver extorno (cerrados)</span></button>
+        {% if session.get('rol', '') in ('zeno', 'suport', 'admin') %}
+        <button type="button" role="menuitem" data-accion="regularizacion"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> <span id="op-regularizacion-txt">Activar regularización (01 nov–15 dic)</span></button>
+        {% endif %}
         <button type="button" role="menuitem" data-accion="estatus"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Estatus y criterios</button>
         <button type="button" role="menuitem" data-accion="copiar"><i class="fa-solid fa-copy" aria-hidden="true"></i> Copiar tabla</button>
         <button type="button" role="menuitem" data-accion="limpiar"><i class="fa-solid fa-filter-circle-xmark" aria-hidden="true"></i> Limpiar filtros y búsqueda</button>
@@ -73,6 +76,6 @@
     <div id="cc-solicitud-contenido"></div>
   </dialog>
 </section>
-<script src="{{ url_for('static', filename='js/ficha_sustento.js', v=4) }}" defer></script>
-<script src="{{ url_for('static', filename='js/operaciones.js', v=30) }}" defer></script>
+<script src="{{ url_for('static', filename='js/ficha_sustento.js', v=6) }}" defer></script>
+<script src="{{ url_for('static', filename='js/operaciones.js', v=31) }}" defer></script>
 {% endblock %}

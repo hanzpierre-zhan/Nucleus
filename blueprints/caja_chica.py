@@ -353,6 +353,29 @@ def portal_devolucion(sid):
     return jsonify(success=True, solicitud=cc.a_dict(sol))
 
 
+@bp.get('/api/caja-chica/deposito/<int:sid>/<nombre>')
+@login_required
+def foto_deposito_cotizacion(sid, nombre):
+    """Muestra el voucher de depósito de una solicitud vinculada a Cotizaciones u Operaciones."""
+    from services.utilidades import puede_cotizaciones
+    sol = db.session.get(CajaChicaSolicitud, sid)
+    if not sol or sol.estado == 'ELIMINADO' or sol.deposito_foto != nombre:
+        abort(404)
+    menu = get_menu_proyectos(session.get('user_id'), session.get('rol'))
+    permitido = (puede_cotizaciones(session.get('user_id'), session.get('rol'), session.get('current_proyecto_nombre'))
+                 or any(p.nombre == cc.MODULO for p in menu))
+    if not permitido:
+        abort(403)
+    try:
+        contenido = cc.leer_foto(sol, nombre)
+    except Exception:
+        current_app.logger.exception('Caja Chica: no se pudo leer la foto %s de la solicitud %s', nombre, sid)
+        abort(404)
+    respuesta = Response(contenido, mimetype=mimetypes.guess_type(nombre)[0] or 'image/jpeg')
+    respuesta.headers['Cache-Control'] = 'private, max-age=3600'
+    return respuesta
+
+
 @bp.get('/mobile/caja-chica/foto/<int:sid>/<nombre>')
 def foto(sid, nombre):
     """El técnico ve sus fotos; la gestión, las de su alcance."""

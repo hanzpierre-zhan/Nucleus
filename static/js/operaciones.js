@@ -16,6 +16,7 @@
   try { verExtorno = localStorage.getItem('op-ver-extorno') !== '0'; } catch (_) {}
   const NOMBRE_TAB = {pdt_presupuesto: 'Pdt. de Presupuesto', pdt_programar: 'Pdt. Programar', en_ejecucion: 'En Ejecución', culminado: 'Culminado', documentado: 'Documentado', extorno: 'Extorno'};
   let casos = [], supervisores = {}, estatusCatalogo = [], tab = TABS[0] || 'pdt_presupuesto', busqueda = '', cliente = '';
+  let modoRegularizacion = false;
   let orden = null, filtros = new Map(), busquedas = {};
   const seleccionadas = new Set();
   try { const guardado = localStorage.getItem('op-tab'); if (TABS.includes(guardado) && (guardado !== 'extorno' || verExtorno)) tab = guardado; } catch (_) {}
@@ -426,6 +427,16 @@
   }
 
   function accionesModal(c) {
+    if (modoRegularizacion && c.regularizable) {
+      const lista = [['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]];
+      if (!puedeGestionar) return lista;
+      lista.push(['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)]);
+      lista.push(['Reprogramar fecha', 'cn-azul', 'fa-calendar-days', () => reprogramar(c)]);
+      lista.push(['Culminar', 'cn-morado', 'fa-flag-checkered', () => culminar(c)]);
+      if (c.estado === 'extorno' && c.extorno_estado !== 'Extornado') lista.push(['Devolver', 'cn-verde', 'fa-receipt', () => extornar(c)]);
+      lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
+      return lista;
+    }
     const lista = [];
     if (!puedeGestionar) return lista;
     const detalle = ['Ver detalle', 'cn-neutro', 'fa-eye', () => verDetalle(c)];
@@ -530,6 +541,13 @@
     ventana('Estatus y criterios', cont, null, []);
   }
 
+  function actualizarRegularizacion() {
+    const txt = $('op-regularizacion-txt');
+    if (txt) txt.textContent = modoRegularizacion ? 'Desactivar modo regularización' : 'Activar regularización (01 nov–15 dic)';
+    const opcion = document.querySelector('#op-ajustes-menu [data-accion="regularizacion"]');
+    if (opcion) opcion.classList.toggle('activo', modoRegularizacion);
+  }
+
   async function recargar() {
     const r = await fetch('/api/operaciones/lista');
     const j = await leerJson(r);
@@ -537,6 +555,8 @@
     casos = j.casos;
     supervisores = j.supervisores || supervisores || {};
     estatusCatalogo = Array.isArray(j.estatus) ? j.estatus : estatusCatalogo;
+    modoRegularizacion = !!j.regularizacion;
+    actualizarRegularizacion();
     for (const k of [...seleccionadas]) if (!casos.some(c => c.key === k)) seleccionadas.delete(k);
     pintar();
   }
@@ -781,6 +801,15 @@
   }
 
   function accionesDe(c) {
+    if (modoRegularizacion && c.regularizable) {
+      const lista = [['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]];
+      if (!puedeGestionar) return lista;
+      if (c.estado === 'pdt_programar') lista.push(['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)]);
+      else if (c.estado === 'en_ejecucion' || c.estado === 'documentado') lista.push(['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]);
+      if (c.estado === 'extorno' && c.extorno_estado !== 'Extornado') lista.push(['Devolver', 'cn-verde', 'fa-receipt', () => extornar(c)]);
+      if (['pdt_programar', 'en_ejecucion', 'culminado'].includes(c.estado)) lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
+      return lista;
+    }
     if (c.estado === 'pdt_programar') {
       if (!puedeGestionar) return [];
       return [
@@ -1079,6 +1108,18 @@
     e.stopPropagation(); cerrarAjustes();
     const accion = opcion.dataset.accion;
     if (accion === 'estatus') { abrirEstatus(); return; }
+    if (accion === 'regularizacion') {
+      try {
+        const r = await fetch('/api/regularizacion/Operaciones', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({activo: !modoRegularizacion})});
+        const j = await leerJson(r);
+        if (!r.ok || j.error) throw Error(j.error || 'No se pudo cambiar el modo regularización.');
+        modoRegularizacion = !!j.activo;
+        actualizarRegularizacion();
+        await recargar();
+        avisar(modoRegularizacion ? 'Modo regularización ACTIVADO para casos del 01/11/2026 al 15/12/2026. Casos pasados a Pdt. Programar: ' + (j.liberados || 0) + '.' : 'Modo regularización desactivado.');
+      } catch (err) { avisar(err.message); }
+      return;
+    }
     if (accion === 'extorno') {
       verExtorno = !verExtorno;
       try { localStorage.setItem('op-ver-extorno', verExtorno ? '1' : '0'); } catch (_) {}

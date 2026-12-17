@@ -208,6 +208,8 @@ def _depositos_caja_chica():
 
 def _filas():
     modulo = _proyecto()
+    from services import regularizacion as reg
+    modo_regularizacion = reg.activo('Cotizaciones')
     depositos = _depositos_caja_chica()
     from services.cotizacion_transito import indice_transito
     from services.rendicion_presupuesto_cotizacion import proyecto as familia_cotizacion
@@ -235,6 +237,8 @@ def _filas():
                     inicio_ejecucion=inicio, fin_ejecucion=fin,
                     familia=familia_cotizacion(datos) or str(datos.get('CLIENTE') or '').strip().upper(),
                     transito=transito.get(key),
+                    vinculo_cc=datos.get('_CAJA_CHICA_SOLICITUD') if isinstance(datos.get('_CAJA_CHICA_SOLICITUD'), dict) else None,
+                    regularizable=bool(modo_regularizacion and reg.en_rango(reg.fecha_cotizacion(datos))),
                     depositos_cc=depositos.get(str(datos.get('N° COTIZACION') or key or '').strip().upper(), []))
         fila['SUPERVISOR'] = supervisor_homologado(fila['SUPERVISOR'], fila['familia'])
         filas.append(fila)
@@ -267,13 +271,25 @@ def pagina():
     modulo = _proyecto()
     from services.alcance_proyectos import contexto
     from services.cotizacion_solicitantes import solicitantes
+    from blueprints.formularios_prueba import BANCOS
+    from models import Usuario as UsuarioWeb
     alcance = contexto()
+    responsables_todos = []
+    for uid, nombre, username, rol in (UsuarioWeb.query.with_entities(
+            UsuarioWeb.id, UsuarioWeb.nombre, UsuarioWeb.username, UsuarioWeb.rol).all()):
+        if str(rol or '').strip().lower() == 'eliminado':
+            continue
+        etiqueta = (str(nombre or '').strip() or str(username or '').strip())
+        if etiqueta:
+            responsables_todos.append([uid, etiqueta])
+    responsables_todos.sort(key=lambda x: x[1].casefold())
     rol = str(session.get('rol') or '').strip().lower()
     pestanas_vista = (('cotizaciones', 'Cotizaciones', 'fa-file-invoice', '#2563eb'), *PESTANAS[2:])
     return render_template('cot_new.html', pestanas=pestanas_vista, proyecto_id=modulo.id, tipos_concepto=list(CATALOGO),
                            subtipos_concepto=CATALOGO,
                            solicitantes=solicitantes(),
                            nombres_cliente=NOMBRES_CLIENTE, supervisores=SUPERVISORES, supervisores_cliente=SUPERVISORES_CLIENTE,
+                           bancos=list(BANCOS), responsables=responsables_todos,
                            proyectos_flm=PROYECTOS_FLM,
                            proyecto_inicial='FLM - PEXT' if alcance and alcance['familias'] == {'PEXT'} else '',
                            puede_gestionar=rol not in ('demo', 'contrata'),
@@ -286,7 +302,8 @@ def pagina():
 @login_required
 def lista():
     _, filas = _filas()
-    return jsonify(cotizaciones=filas, usuarios=_nombres_usuarios())
+    from services import regularizacion as reg
+    return jsonify(cotizaciones=filas, usuarios=_nombres_usuarios(), regularizacion=reg.activo('Cotizaciones'))
 
 
 def _nombres_usuarios():
@@ -609,9 +626,11 @@ def pagar():
         return jsonify(error='No tienes permisos para registrar pagos.'), 403
     entrada = request.get_json(silent=True) or {}
     modulo, fila, datos = _fila_cotizacion(entrada.get('key'))
-    if not aprobada(datos) or tipo_atencion(datos) not in ('Caja Chica', 'Proveedor', 'Tránsito'):
+    from services import regularizacion as reg
+    regular = reg.regularizable('Cotizaciones', reg.fecha_cotizacion(datos))
+    if tipo_atencion(datos) not in ('Caja Chica', 'Proveedor', 'Tránsito') or (not regular and not aprobada(datos)):
         return jsonify(error='Esta cotización no está pendiente de pago.'), 409
-    if str(datos.get('FECHA PAGO') or '').strip():
+    if not regular and str(datos.get('FECHA PAGO') or '').strip():
         return jsonify(error='El depósito/pago de esta cotización ya está registrado.'), 409
     from werkzeug.utils import secure_filename
     foto = str(entrada.get('foto') or '').strip()
@@ -625,6 +644,10 @@ def pagar():
         # Se paga lo definido para Tránsito; la provisión (20 % de ese monto) pasa luego a proveedor.
         from services.cotizacion_transito import monto_transito, provision
         monto = monto_transito(datos.get('MONTO TRANSITO'))
+        if monto is None and regular:
+            monto = monto_transito(_monto(datos))
+            if monto is not None:
+                datos['MONTO TRANSITO'] = monto
         if monto is None:
             return jsonify(error='Falta el monto a depositar para Tránsito.'), 409
         datos.update({'MONTO PAGADO': monto, 'PROVISION': provision(monto)})
@@ -645,8 +668,10 @@ def mover():
         return jsonify(error='No tienes permisos para mover cotizaciones.'), 403
     entrada = request.get_json(silent=True) or {}
     _, fila, datos = _fila_cotizacion(entrada.get('key'))
+    from services import regularizacion as reg
+    regular = reg.regularizable('Cotizaciones', reg.fecha_cotizacion(datos))
     desde, hacia = str(entrada.get('desde') or ''), str(entrada.get('hacia') or '')
-    if (desde, hacia) not in MOVIMIENTOS or desde not in pestanas_de(datos):
+    if (desde, hacia) not in MOVIMIENTOS or (not regular and desde not in pestanas_de(datos)):
         return jsonify(error='Ese cambio no aplica a esta cotización.'), 409
     if desde == 'transito':
         datos['_TRANSITO_A_PROVEEDOR'] = '1'

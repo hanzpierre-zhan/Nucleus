@@ -51,10 +51,16 @@
   let soloPendientes = false;
   let soloCargadas = false;
   let cotizaciones = [], tab = TAB_COTIZACIONES, cliente = '', orden = null, filtros = {}, busquedas = {};
+  let modoRegularizacion = false;
   try { tab = localStorage.getItem('cn-tab') || tab; } catch (_) {}
   if (!Object.hasOwn(NOMBRE_TAB, tab)) tab = TAB_COTIZACIONES;
-  const enPestana = (c, pestana) => pestana === TAB_COTIZACIONES
-    ? etapasCotizacion.includes(c.pestanas[0]) : c.pestanas.includes(pestana);
+  const enPestana = (c, pestana) => {
+    if (modoRegularizacion && c.regularizable && !c.pestanas.includes('cancelado')) {
+      return pestana === 'cancelado' ? false : true;
+    }
+    return pestana === TAB_COTIZACIONES
+      ? etapasCotizacion.includes(c.pestanas[0]) : c.pestanas.includes(pestana);
+  };
 
   // Fecha guardada como '2026-11-07 15:57' o '07/11/2026': se ordena por su valor real.
   function fechaValor(t) {
@@ -383,6 +389,7 @@
     const actualizado = await cargar().catch(() => false);
     if (!actualizado) avisar(aprobacion ? 'La aprobación se guardó. Actualiza la lista para ver el estado.'
       : 'El cambio se guardó. Actualiza la lista para verlo.');
+    return j;
   }
   function pedirMotivo(titulo, subtitulo, okText, iconoNombre) {
     return new Promise(resolve => {
@@ -936,7 +943,7 @@
     const caja = el('section', 'cc-ficha cn-aprobacion');
     const esProveedor = atencion(c) === 'Proveedor';
     const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-money-bill-wave'), el('span', null, esProveedor ? 'Voucher de depósito' : 'Pago')); caja.append(h);
-    const esTransito = atencion(c) === 'Tránsito', aPagar = esTransito ? num(c['MONTO TRANSITO']) : num(c.monto);
+    const esTransito = atencion(c) === 'Tránsito', aPagar = esTransito ? (num(c['MONTO TRANSITO']) || num(c.monto)) : num(c.monto);
     const monto = el('div', 'cn-total'); monto.append(el('span', null, 'Monto a pagar · ' + (atencion(c) || '')), el('strong', null, dinero(aPagar)));
     // Solo la captura (imagen) del depósito; no se acepta PDF.
     const foto = zonaArchivo(esProveedor ? 'Voucher de depósito' : 'Captura del depósito', 'Toca para elegirla, arrástrala aquí o pégala con Ctrl+V', 'image/png,image/jpeg,image/webp', true);
@@ -1185,6 +1192,69 @@
   const conErrorEn = (caja, fn) => async () => { caja.hidden = true; try { await fn(); } catch (e) { caja.textContent = e.message; caja.hidden = false; } };
 
   // Aprobar: conformidad del cliente (correo), fecha y si se atiende con Caja chica o Proveedor.
+  function pedirDatosCajaChica(c, iniciales) {
+    return new Promise(resolve => {
+      const base = iniciales && typeof iniciales === 'object' ? iniciales : {};
+      const d = el('dialog', 'cc-motivo cc-datos-cc');
+      const form = el('form', 'cc-motivo-form'); form.noValidate = true;
+      const cabeza = el('header', 'cc-motivo-cabeza'), marca = el('span', 'cc-motivo-icono'); marca.append(icono('fa-wallet'));
+      const textos = el('div');
+      textos.append(el('h3', null, 'Datos para Caja Chica'),
+        el('p', null, [c['N° COTIZACION'] || c.key, CLIENTES[c.familia] || c.CLIENTE || ''].filter(Boolean).join(' · ')));
+      cabeza.append(marca, textos);
+      const rejilla = el('div', 'cn-op-rejilla cn-op-3');
+      const campoDialogo = (etiqueta, control) => {
+        const l = el('label', 'cc-pendiente-campo');
+        l.append(el('span', null, etiqueta), control); rejilla.append(l); return control;
+      };
+      const solicitante = campoDialogo('Solicitante', Object.assign(el('input'), {maxLength: 150, value: base.solicitante ?? nombreDe(c['SOLICITADO POR'] || c.GESTOR || '')}));
+      const supervisor = campoDialogo('Supervisor a quien se deposita', Object.assign(el('input'), {maxLength: 150, value: base.supervisor ?? c.SUPERVISOR ?? ''}));
+      const documento = campoDialogo('DNI del beneficiario (opcional)', Object.assign(el('input'), {maxLength: 20, inputMode: 'numeric', placeholder: 'Opcional', value: base.documento || ''}));
+      const responsable = el('select'); responsable.append(new Option('El usuario que aprueba', ''));
+      (CN_CFG.responsables || []).forEach(opcion => {
+        const id = Array.isArray(opcion) ? opcion[0] : opcion.id;
+        const nombre = Array.isArray(opcion) ? opcion[1] : opcion.nombre;
+        if (id !== undefined && nombre) responsable.add(new Option(nombre, id));
+      });
+      responsable.value = base.responsable_validacion_id || '';
+      campoDialogo('Responsable de validación', responsable);
+      const banco = el('select'); banco.append(new Option('Selecciona un banco', ''));
+      (CN_CFG.bancos || []).forEach(b => banco.add(new Option(b, b))); banco.value = base.banco || '';
+      campoDialogo('Banco', banco);
+      const cuenta = campoDialogo('CCI / N.° de cuenta', Object.assign(el('input'), {maxLength: 20, inputMode: 'numeric', placeholder: '20 dígitos (Interbank: 13)', value: base.cuenta || ''}));
+      const titular = campoDialogo('Titular de la cuenta', Object.assign(el('input'), {maxLength: 150, placeholder: 'Igual al supervisor si lo dejas vacío', value: base.titular || ''}));
+      const billetera = el('select'); ['No aplica', 'Yape', 'Plin'].forEach(x => billetera.add(new Option(x, x))); billetera.value = base.tipo_billetera || 'No aplica';
+      campoDialogo('Billetera digital', billetera);
+      const numBilletera = campoDialogo('N.° Yape / Plin', Object.assign(el('input'), {maxLength: 9, inputMode: 'numeric', placeholder: '9 dígitos', disabled: billetera.value === 'No aplica', value: base.numero_billetera || ''}));
+      billetera.addEventListener('change', () => { numBilletera.disabled = billetera.value === 'No aplica'; if (numBilletera.disabled) numBilletera.value = ''; });
+      const error = el('p', 'cc-alerta'); error.hidden = true;
+      const pie = el('nav', 'cc-motivo-pie');
+      const cancelar = el('button', 'cc-motivo-cancelar', 'Cancelar'); cancelar.type = 'button';
+      const ok = el('button', 'cc-motivo-ok'); ok.type = 'submit'; ok.append(icono('fa-check'), el('span', null, 'Guardar datos'));
+      pie.append(cancelar, ok);
+      form.append(cabeza, rejilla, error, pie); d.append(form);
+      let resultado = null;
+      const fallo = texto => { error.textContent = texto; error.hidden = false; };
+      cancelar.addEventListener('click', () => d.close(''));
+      form.addEventListener('submit', e => {
+        e.preventDefault(); error.hidden = true;
+        if (!supervisor.value.trim()) { fallo('Escribe el supervisor a quien se le depositará en Caja Chica.'); supervisor.focus(); return; }
+        if (!banco.value) { fallo('Selecciona el banco para el depósito de Caja Chica.'); banco.focus(); return; }
+        const cta = cuenta.value.replace(/\s/g, '');
+        if (banco.value === 'Interbank' ? !/^\d{13}$/.test(cta) : !/^\d{20}$/.test(cta)) { fallo(banco.value === 'Interbank' ? 'Ingresa el número de cuenta Interbank de 13 dígitos.' : 'Ingresa el CCI de 20 dígitos.'); cuenta.focus(); return; }
+        if (billetera.value !== 'No aplica' && !/^\d{9}$/.test(numBilletera.value.trim())) { fallo('Ingresa los 9 dígitos de Yape o Plin.'); numBilletera.focus(); return; }
+        resultado = {
+          solicitante: solicitante.value.trim(), supervisor: supervisor.value.trim(), documento: documento.value.trim(),
+          responsable_validacion_id: responsable.value, banco: banco.value, cuenta: cta,
+          titular: titular.value.trim(), tipo_billetera: billetera.value, numero_billetera: numBilletera.value.trim(),
+        };
+        d.close();
+      });
+      d.addEventListener('close', () => { resolve(resultado); d.remove(); });
+      document.body.append(d); d.showModal(); supervisor.focus();
+    });
+  }
+
   function aprobar(c) {
     const izquierda = fichasDetalle(c);
     const form = el('form', 'cc-ficha cn-aprobacion'); form.noValidate = true;
@@ -1193,10 +1263,31 @@
     form.append(correo);
     // La fecha de aprobación no se escribe: se registra sola con la hora de Perú al aprobar.
     const tipo = Object.assign(el('input'), {type: 'hidden', value: ''});
+    let datosCC = null;
+    const resumenCC = el('div', 'cc-datos-cc-resumen'); resumenCC.hidden = true;
+    const textoCC = el('span');
+    const editarCC = el('button', 'cc-motivo-cancelar', 'Editar datos'); editarCC.type = 'button';
+    editarCC.addEventListener('click', async () => { const nuevos = await pedirDatosCajaChica(c, datosCC); if (nuevos) { datosCC = nuevos; pintarResumenCC(); } });
+    resumenCC.append(icono('fa-wallet'), textoCC, editarCC);
+    function pintarResumenCC() {
+      const visible = !!datosCC && ['Caja Chica', 'Tránsito'].includes(tipo.value);
+      resumenCC.hidden = !visible;
+      if (visible) textoCC.textContent = 'Caja Chica: ' + datosCC.supervisor + ' · ' + datosCC.banco + ' · ' + datosCC.cuenta;
+    }
     const segmento = el('div', 'cn-segmento');
+    const marcarTipo = v => {
+      tipo.value = v; segmento.querySelectorAll('button').forEach(x => x.classList.toggle('activo', x.dataset.valor === v));
+      tipo.dispatchEvent(new Event('change'));
+    };
     [['Caja Chica', 'Caja chica'], ['Proveedor', 'Proveedor'], ['Tránsito', 'Tránsito']].forEach(([v, t]) => {
-      const b = el('button', v === tipo.value ? 'activo' : '', t); b.type = 'button';
-      b.addEventListener('click', () => { tipo.value = v; segmento.querySelectorAll('button').forEach(x => x.classList.toggle('activo', x === b)); tipo.dispatchEvent(new Event('change')); });
+      const b = el('button', '', t); b.type = 'button'; b.dataset.valor = v;
+      b.addEventListener('click', async () => {
+        if (['Caja Chica', 'Tránsito'].includes(v)) {
+          const nuevos = await pedirDatosCajaChica(c, datosCC);
+          if (!nuevos) return;
+          datosCC = nuevos; marcarTipo(v); pintarResumenCC();
+        } else { marcarTipo(v); pintarResumenCC(); }
+      });
       segmento.append(b);
     });
     segmento.append(tipo);
@@ -1206,7 +1297,8 @@
     const lMonto = el('label', 'cc-pendiente-campo'); lMonto.append(el('span', null, 'Monto a depositar para Tránsito (S/)'), montoTransito,
       el('small', 'cc-nota', 'La provisión del 20 % se verá como sugerencia al pasar a Proveedor.'));
     lTipo.after(lMonto);
-    const verMonto = () => { lMonto.hidden = tipo.value !== 'Tránsito'; };
+    lMonto.after(resumenCC);
+    const verMonto = () => { lMonto.hidden = tipo.value !== 'Tránsito'; pintarResumenCC(); };
     tipo.addEventListener('change', verMonto); verMonto();
     const comentario = campo(form, 'Comentario', Object.assign(el('input'), {maxLength: 500}));
     const derecha = el('div', 'cc-validacion-derecha cn-columna-archivos');
@@ -1217,12 +1309,19 @@
       if (!tipo.value) throw Error('Selecciona Caja Chica, Proveedor o Tránsito para aprobar.');
       if (!correo.input.files.length) throw Error('Adjunta el correo de aprobación del cliente.');
       if (tipo.value === 'Tránsito' && !(num(montoTransito.value) > 0)) throw Error('Escribe el monto a depositar para Tránsito.');
+      if (['Caja Chica', 'Tránsito'].includes(tipo.value) && !datosCC) {
+        const nuevos = await pedirDatosCajaChica(c, null);
+        if (!nuevos) throw Error('Completa los datos de Caja Chica.');
+        datosCC = nuevos; pintarResumenCC();
+      }
       const subido = await subir('/api/cotizacion/subir_correo', c.key, correo.input.files[0]);
       const hoy = new Date(); hoy.setMinutes(hoy.getMinutes() - hoy.getTimezoneOffset());
       const extra = {tipo_gasto_aprobacion: tipo.value, fecha_aprobacion: hoy.toISOString().slice(0, 19).replace('T', ' '), comentario: comentario.value.trim(),
                      adjunto_correo: subido.url, nombre_correo: subido.nombre, recibo_correo: subido.recibo, monto_transito: tipo.value === 'Tránsito' ? montoTransito.value : ''};
-      await accion(c, 'conformar_aprobacion', extra);
+      if (['Caja Chica', 'Tránsito'].includes(tipo.value) && datosCC) extra.caja_chica = {...datosCC};
+      const respuesta = await accion(c, 'conformar_aprobacion', extra);
       dialogo.close();
+      if (respuesta && respuesta.caja_chica && respuesta.caja_chica.codigo) avisar('Cotización aprobada. Solicitud ' + respuesta.caja_chica.codigo + ' enviada a Depósito en Caja Chica.');
     })]]);
   }
 
@@ -1568,11 +1667,38 @@
       seccion.append(el('h4', null, 'Evidencias de ítems modificados o retirados'), anteriores);
       evid.append(seccion);
     }
+    const previas = (() => {
+      const fotos = entry && entry.fotos_urls && typeof entry.fotos_urls === 'object' ? entry.fotos_urls : {};
+      const ya = new Set();
+      if (manual.location_picture) ya.add(String(manual.location_picture).trim());
+      Object.values(manual.item_photos || {}).forEach(lista => Array.isArray(lista) && lista.forEach(f => { if (f && f.url) ya.add(String(f.url).trim()); }));
+      const fases = [['inicio', 'Inicio'], ['proceso', 'Proceso'], ['cierre', 'Cierre']];
+      const grupos = fases.map(([clave, titulo]) => ({
+        titulo, urls: Array.isArray(fotos[clave]) ? fotos[clave].filter(u => typeof u === 'string' && u.trim() && !ya.has(u.trim())) : [],
+      })).filter(x => x.urls.length);
+      if (!grupos.length) return null;
+      const caja = el('section', 'cc-ficha');
+      const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-images'), el('span', null, 'Evidencias anteriores')); caja.append(h);
+      grupos.forEach(({titulo, urls}) => {
+        const grupo = el('div', 'cn-op-fase'); grupo.append(el('strong', 'cn-op-fase-titulo', titulo));
+        const tira = el('div', 'cn-op-tira');
+        urls.forEach(url => {
+          const fig = el('figure'), a = el('a'), img = el('img');
+          a.href = url; a.target = '_blank'; a.rel = 'noopener';
+          img.src = url; img.loading = 'lazy'; img.alt = 'Evidencia ' + titulo;
+          a.append(img); fig.append(a); tira.append(fig);
+        });
+        grupo.append(tira); caja.append(grupo);
+      });
+      return caja;
+    })();
     const pago = ficha('fa-money-bill-wave', 'Pago', [['Interacción', atencion(c)], ['Pagado', c['FECHA PAGO'] && (c['FECHA PAGO'] + ' · ' + nombreDe(c['PAGADO POR']))]]);
     if (c['FOTO PAGO']) { const a = el('a', 'cc-codigo-link', 'Ver foto del pago'); a.href = c['FOTO PAGO']; a.target = '_blank'; a.rel = 'noopener'; pago.append(a); }
     // Una sola columna, en el orden de la ficha clásica: datos, ubicación, descripción, evidencia.
     const columna = el('div', 'cn-op-columna');
-    columna.append(datosForm, ubic, desc, fichaItems(c), evid, pago);
+    columna.append(datosForm, ubic, desc, fichaItems(c), evid);
+    if (previas) columna.append(previas);
+    columna.append(pago);
     if (c['OBSERVACION SUSTENTO']) columna.append(ficha('fa-triangle-exclamation', 'Observación anterior', [['Motivo', c['OBSERVACION SUSTENTO']]]));
     columna.append(estado);
 
@@ -1662,7 +1788,8 @@
     }
   }
   function accionesDe(c) {
-    const p = tab === TAB_COTIZACIONES ? c.pestanas[0] : tab;
+    const regular = modoRegularizacion && !!c.regularizable;
+    const p = tab === TAB_COTIZACIONES ? (regular ? 'regular_cot' : c.pestanas[0]) : tab;
     const lista = [['Descargar cotización (PDF)', 'cn-azul', 'fa-file-arrow-down', async () => {
       try {
         const r = await fetch('/api/cot-new/pdf', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key})});
@@ -1675,17 +1802,30 @@
       if (fotos.length) lista.push(['Ver foto del depósito', 'cn-cian', 'fa-camera', () => window.open(fotos[0].url, '_blank', 'noopener')]);
     };
     if (!puedeGestionar) { agregarFoto(); return lista; }
+    const verCaja = () => { if (c.vinculo_cc && c.vinculo_cc.id) lista.push(['Ver solicitud de Caja Chica', 'cn-azul', 'fa-wallet', () => window.open('/caja-chica/#solicitud-' + c.vinculo_cc.id, '_blank', 'noopener')]); };
     // Lápiz: se edita hasta que el cliente la aprueba (Registro y Cliente).
-    if (p === 'registro') lista.push(['Editar cotización', 'cn-neutro', 'fa-pen', () => editorCotizacion(c)],
+    if (p === 'regular_cot') lista.push(
+      ['Editar cotización', 'cn-neutro', 'fa-pen', () => editorCotizacion(c)],
+      ['Generar cotización', 'cn-verde', 'fa-file-invoice-dollar', () => editorCotizacion(c)],
+      ['Registrar aprobación del cliente', 'cn-verde', 'fa-check', () => aprobar(c)],
+      ['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
+    else if (p === 'registro') lista.push(['Editar cotización', 'cn-neutro', 'fa-pen', () => editorCotizacion(c)],
       ['Generar cotización', 'cn-verde', 'fa-file-invoice-dollar', () => editorCotizacion(c)],
       ['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     else if (p === 'cliente') lista.push(['Editar cotización (antes de la aprobación del cliente)', 'cn-neutro', 'fa-pen', () => editorCotizacion(c)],
       ['Registrar aprobación del cliente', 'cn-verde', 'fa-check', () => aprobar(c)],
       ['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     else if (p === 'cajachica') {
-      lista.push(['Registrar pago', 'cn-verde', 'fa-money-bill-wave', () => pagar(c)]);
+      if (regular) {
+        lista.push(['Registrar pago', 'cn-verde', 'fa-money-bill-wave', () => pagar(c)]);
+        verCaja();
+      } else if (c.vinculo_cc && c.vinculo_cc.id) {
+        verCaja();
+      } else {
+        lista.push(['Registrar pago', 'cn-verde', 'fa-money-bill-wave', () => pagar(c)]);
+      }
     } else if (p === 'proveedor') {
-      if (!c['FECHA PAGO']) lista.push(['Cargar voucher de depósito', 'cn-verde', 'fa-receipt', () => pagar(c)]);
+      if (regular || !c['FECHA PAGO']) lista.push(['Cargar voucher de depósito', 'cn-verde', 'fa-receipt', () => pagar(c)]);
       lista.push(['Derivar a Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'proveedor', 'cajachica', 'Caja chica')]);
     } else if (p === 'oc') {
       lista.push(['Factura y OC del proveedor', 'cn-morado', 'fa-file-arrow-up', () => proveedor(c)]);
@@ -1935,6 +2075,12 @@
   }
 
   // ── Tuerca ──
+  function actualizarRegularizacion() {
+    const txt = $('cn-regularizacion-txt');
+    if (txt) txt.textContent = modoRegularizacion ? 'Desactivar modo regularización' : 'Activar regularización (01 nov–15 dic)';
+    const opcion = document.querySelector('#cn-ajustes-menu [data-accion="regularizacion"]');
+    if (opcion) opcion.classList.toggle('activo', modoRegularizacion);
+  }
   const ajustes = $('cn-ajustes-btn'), menu = $('cn-ajustes-menu');
   const cerrarMenu = () => { menu.hidden = true; ajustes.setAttribute('aria-expanded', 'false'); };
   ajustes.addEventListener('click', e => { e.stopPropagation(); const abrir = menu.hidden; menu.hidden = !abrir; ajustes.setAttribute('aria-expanded', String(abrir)); });
@@ -1943,6 +2089,18 @@
     const opcion = e.target.closest('[data-accion]'); if (!opcion) return;
     e.stopPropagation(); cerrarMenu();
     const a = opcion.dataset.accion;
+    if (a === 'regularizacion') {
+      try {
+        const r = await fetch('/api/regularizacion/Cotizaciones', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({activo: !modoRegularizacion})});
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw Error(j.error || 'No se pudo cambiar el modo regularización.');
+        modoRegularizacion = !!j.activo;
+        actualizarRegularizacion();
+        await cargar();
+        avisar(modoRegularizacion ? 'Modo regularización ACTIVADO para casos del 01/11/2026 al 15/12/2026.' : 'Modo regularización desactivado.');
+      } catch (err) { avisar(err.message); }
+      return;
+    }
     if (a === 'pdfs') return $('cn-pdfs').showModal();
     if (a === 'copiar') {
       const filas = base(), cols = columnasTab(), texto = [cols.map(c => COLUMNAS[c].titulo).join('\t'),
@@ -2006,7 +2164,10 @@
       $('cn-lista').replaceChildren(el('p', 'cc-alerta', j.error || 'No se pudieron cargar las cotizaciones.'));
       return false;
     }
-    cotizaciones = j.cotizaciones; usuarios = j.usuarios || {}; pintar();
+    cotizaciones = j.cotizaciones; usuarios = j.usuarios || {};
+    modoRegularizacion = !!j.regularizacion;
+    actualizarRegularizacion();
+    pintar();
     return true;
   }
   pintarEncabezado();

@@ -68,8 +68,9 @@ def _supervisores_por_proyecto():
 @login_required
 def lista():
     _acceso()
+    from services import regularizacion as reg
     return jsonify(casos=op.listar_operaciones(), supervisores=_supervisores_por_proyecto(),
-                   estatus=op.estatus_catalogo())
+                   estatus=op.estatus_catalogo(), regularizacion=reg.activo('Operaciones'))
 
 
 @bp.get('/api/operaciones/estatus')
