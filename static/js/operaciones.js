@@ -342,14 +342,18 @@
     return barra;
   }
 
+  function fichaFotoDeposito(c) {
+    if (!c.foto_pago) return null;
+    const caja = ficha('fa-receipt', 'Depósito / Pago', [['Fecha', c.fecha_pago && fechaTexto(c.fecha_pago)], ['Monto', c.monto_pagado && dinero(c.monto_pagado)]]);
+    const a = el('a', 'op-reporte-fotos'); a.href = c.foto_pago; a.target = '_blank'; a.rel = 'noopener';
+    const img = el('img'); img.src = c.foto_pago; img.alt = 'Comprobante de depósito'; a.append(img); caja.append(a);
+    return caja;
+  }
+
   function fichasExtra(c) {
     const derecha = el('div', 'cc-validacion-derecha');
-    if (c.foto_pago) {
-      const caja = ficha('fa-receipt', 'Depósito / Pago', [['Fecha', c.fecha_pago && fechaTexto(c.fecha_pago)], ['Monto', c.monto_pagado && dinero(c.monto_pagado)]]);
-      const a = el('a', 'op-reporte-fotos'); a.href = c.foto_pago; a.target = '_blank'; a.rel = 'noopener';
-      const img = el('img'); img.src = c.foto_pago; img.alt = 'Comprobante de depósito'; a.append(img); caja.append(a);
-      derecha.append(caja);
-    }
+    const fotoDeposito = fichaFotoDeposito(c);
+    if (fotoDeposito) derecha.append(fotoDeposito);
     const r = c.reporte || {};
     if (r.fecha || r.comentario || (Array.isArray(r.fotos) && r.fotos.length)) {
       const caja = ficha('fa-file-image', 'Reporte fotográfico', [['Fecha', r.fecha && fechaTexto(r.fecha)], ['Comentario', r.comentario]]);
@@ -434,7 +438,7 @@
 
   function accionesRegular(c, modal) {
     const lista = [['Descargar cotización (PDF)', 'cn-azul', 'fa-file-pdf', () => descargarCotizacion(c)]];
-    if (tab !== 'pdt_programar') lista.push(['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]);
+    if (tab === 'culminado') lista.push(['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]);
     if (!puedeGestionar) return lista;
     if (tab === 'pdt_programar') {
       lista.push(['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)]);
@@ -600,6 +604,8 @@
   function programar(c) {
     const izquierda = el('div', 'cc-validacion-izquierda');
     izquierda.append(fichaDetalleCaso(c));
+    const fotoDeposito = fichaFotoDeposito(c);
+    if (fotoDeposito) izquierda.append(fotoDeposito);
     const form = el('section', 'cc-ficha cn-aprobacion');
     const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-calendar-plus'), el('span', null, 'Programación')); form.append(h);
     form.append(el('p', 'op-nota', 'Al confirmar la programación, el caso pasa a En Ejecución.'));

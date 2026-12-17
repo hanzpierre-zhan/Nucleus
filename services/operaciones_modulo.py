@@ -257,6 +257,14 @@ def estatus_operacion(datos):
     return ''
 
 
+def foto_deposito(datos):
+    url = str(datos.get('FOTO PAGO') or '').strip()
+    if url:
+        return url
+    vinculo = datos.get('_CAJA_CHICA_SOLICITUD') if isinstance(datos.get('_CAJA_CHICA_SOLICITUD'), dict) else {}
+    return str(vinculo.get('foto') or '').strip()
+
+
 def _monto(datos):
     from services.rendicion_presupuesto_cotizacion import monto_cotizacion
     return monto_cotizacion(datos.get('SUB TOTAL + FEE'), datos.get('ITEMS_JSON'))
@@ -395,7 +403,7 @@ def fila_operacion(rid, key, datos):
         'monto': str(_monto(datos) or '0.00'),
         'fecha_aprobacion': str(datos.get('FECHA APROBACION') or '').strip(),
         'fecha_pago': str(datos.get('FECHA PAGO') or '').strip(),
-        'foto_pago': str(datos.get('FOTO PAGO') or '').strip(),
+        'foto_pago': foto_deposito(datos),
         'monto_pagado': str(datos.get('MONTO PAGADO') or '').strip(),
         'proveedor': str(datos.get('NOMBRE DE PROVEEDOR') or '').strip(),
         'factura': str(datos.get('NUMERO FACTURA PROVEEDOR') or '').strip(),
