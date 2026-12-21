@@ -1109,11 +1109,22 @@
     const hr = el('h4', 'cc-ficha-titulo'), lista = el('div', 'cn-admin-cambios');
     derecha.append(hr, lista, el('p', 'cc-nota', 'El N.º de cotización (llave) y los datos internos (fotos, sustento, enlaces) no se editan aquí. Cada cambio queda en el historial con tu usuario y se guarda una copia del registro anterior.'));
     const entradas = j.campos.map(x => {
-      const largo = x.valor.length > 60 || x.valor.includes('\n');
-      const control = Object.assign(el(largo ? 'textarea' : 'input'), {value: x.valor}); if (largo) control.rows = 3;
+      const opciones = Array.isArray(x.opciones) && x.opciones.length ? x.opciones : null;
+      let control;
+      if (opciones) {
+        // Campos con lista configurada (p. ej. ESTADO COTIZACION): desplegable en vez de texto libre.
+        control = el('select');
+        if (!opciones.includes(x.valor)) control.append(new Option(x.valor || '(Sin estado)', x.valor));
+        opciones.forEach(v => control.append(new Option(v, v)));
+        control.value = x.valor;
+      } else {
+        const largo = x.valor.length > 60 || x.valor.includes('\n');
+        control = Object.assign(el(largo ? 'textarea' : 'input'), {value: x.valor}); if (largo) control.rows = 3;
+      }
       control.dataset.campo = x.campo; control.setAttribute('aria-label', x.campo);
       const fila = el('label', 'cn-admin-fila'); fila.append(el('span', null, x.campo), control);
       control.addEventListener('input', pintarCambios);
+      if (control.tagName === 'SELECT') control.addEventListener('change', pintarCambios);
       rejilla.append(fila); return {fila, control, campo: x.campo};
     });
     izquierda.append(rejilla);

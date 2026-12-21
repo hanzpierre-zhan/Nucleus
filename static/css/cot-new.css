@@ -302,8 +302,9 @@ body .cn-factura-quitar { width: 28px !important; height: 28px !important; min-h
 .cn-admin-fila { display: grid; grid-template-columns: minmax(130px, 38%) minmax(0, 1fr); gap: 10px; align-items: center; padding: 3px 4px; border-radius: 8px; font-size: 12px; }
 .cn-admin-fila[hidden] { display: none; }
 .cn-admin-fila > span { color: var(--ios-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cn-admin-fila input, .cn-admin-fila textarea { width: 100%; box-sizing: border-box; min-height: 30px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--ios-hairline); background: var(--ios-fill); color: var(--ios-label); font: inherit; font-size: 12.5px; }
-.cn-admin-fila.modificado input, .cn-admin-fila.modificado textarea { border-color: #d97706; background: rgba(217, 119, 6, .1); }
+.cn-admin-fila input, .cn-admin-fila textarea, .cn-admin-fila select { width: 100%; box-sizing: border-box; min-height: 30px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--ios-hairline); background: var(--ios-fill); color: var(--ios-label); font: inherit; font-size: 12.5px; }
+.cn-admin-fila select { cursor: pointer; }
+.cn-admin-fila.modificado input, .cn-admin-fila.modificado textarea, .cn-admin-fila.modificado select { border-color: #d97706; background: rgba(217, 119, 6, .1); }
 .cn-admin-cambios { display: flex; flex-direction: column; gap: 6px; max-height: 50dvh; overflow: auto; }
 .cn-admin-cambio { display: grid; grid-template-columns: 1fr; gap: 2px; padding: 6px 8px; border: 1px solid var(--ios-hairline); border-radius: 8px; font-size: 12px; }
 .cn-admin-antes { color: var(--ios-secondary); text-decoration: line-through; }

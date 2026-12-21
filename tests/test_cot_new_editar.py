@@ -24,3 +24,40 @@ def test_editar_en_cliente_antes_de_aprobar(app, auth_client):
     finally:
         with app.app_context():
             db.session.delete(db.session.get(NucleusData, rid)); db.session.commit()
+
+
+def test_admin_campos_ofrece_opciones_para_el_estado(app, auth_client):
+    """El campo ESTADO COTIZACION viaja con las opciones configuradas para el desplegable."""
+    from models import AppConfig
+    pid, rid, key = _cot(app, 'Atendido')
+    opciones = ['Pdt. Cotización', 'En Aprobación', 'Atendido']
+    try:
+        with app.app_context():
+            config = AppConfig.query.filter_by(proyecto_id=pid, clave='manual_columns').first()
+            previo = config.valor if config else None
+            columnas = json.loads(previo or '[]')
+            columnas = [c for c in columnas if str(c.get('nombre', '')).strip().upper() != 'ESTADO COTIZACION']
+            columnas.append({'nombre': 'ESTADO COTIZACION', 'tipo': 'lista', 'opciones': opciones})
+            if config is None:
+                config = AppConfig(proyecto_id=pid, clave='manual_columns')
+                db.session.add(config)
+            config.valor = json.dumps(columnas)
+            db.session.commit()
+        r = auth_client.get('/api/cot-new/admin-campos?key=' + key)
+        assert r.status_code == 200, r.get_data(as_text=True)
+        campos = {c['campo']: c for c in r.json['campos']}
+        assert campos['ESTADO COTIZACION']['valor'] == 'Atendido'
+        assert campos['ESTADO COTIZACION']['opciones'] == opciones
+        assert 'opciones' not in campos['MOTIVO']
+    finally:
+        with app.app_context():
+            config = AppConfig.query.filter_by(proyecto_id=pid, clave='manual_columns').first()
+            if config is not None:
+                if previo is None:
+                    db.session.delete(config)
+                else:
+                    config.valor = previo
+            fila = db.session.get(NucleusData, rid)
+            if fila is not None:
+                db.session.delete(fila)
+            db.session.commit()

@@ -341,6 +341,23 @@ def _campo_editable(campo, valor):
             and not isinstance(valor, (dict, list)) and str(campo).strip() != '')
 
 
+def _opciones_estado_cotizacion(modulo):
+    """Opciones configuradas para el desplegable ESTADO COTIZACION (columnas manuales)."""
+    from models import AppConfig
+    config = AppConfig.query.filter_by(proyecto_id=modulo.id, clave='manual_columns').first()
+    try:
+        columnas = json.loads(config.valor or '[]') if config else []
+    except (TypeError, ValueError):
+        return []
+    for columna in columnas if isinstance(columnas, list) else []:
+        if (isinstance(columna, dict)
+                and str(columna.get('nombre') or '').strip().upper() == 'ESTADO COTIZACION'
+                and str(columna.get('tipo') or '').strip().lower() == 'lista'):
+            return [str(opcion).strip() for opcion in (columna.get('opciones') or [])
+                    if str(opcion).strip()]
+    return []
+
+
 @bp.get('/api/cot-new/admin-campos')
 @login_required
 def admin_campos():
@@ -353,6 +370,11 @@ def admin_campos():
         return jsonify(error='Cotización no encontrada.'), 404
     datos = json.loads(fila.data_json or '{}')
     campos = [{'campo': k, 'valor': '' if v is None else str(v)} for k, v in datos.items() if _campo_editable(k, v)]
+    opciones_estado = _opciones_estado_cotizacion(modulo)
+    if opciones_estado:
+        for campo in campos:
+            if campo['campo'] == 'ESTADO COTIZACION':
+                campo['opciones'] = opciones_estado
     return jsonify(key=fila.key_value, campos=sorted(campos, key=lambda x: x['campo'].casefold()))
 
 
