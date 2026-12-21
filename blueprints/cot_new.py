@@ -746,7 +746,7 @@ def pagar():
     if str(entrada.get('monto') or '').strip():
         monto_depositado = _monto_entrada(entrada.get('monto'))
         if monto_depositado is None or monto_depositado <= 0:
-            return jsonify(error='Escribe el monto a depositar (mayor a 0).'), 400
+            return jsonify(error='Escribe el monto pagado (mayor a 0).'), 400
     datos.update({'FOTO PAGO': foto, 'PAGADO POR': usuario, 'MONTO PAGADO': _monto(datos) or ''})
     if monto_depositado is not None:
         datos['MONTO PAGADO'] = _importe(monto_depositado)
