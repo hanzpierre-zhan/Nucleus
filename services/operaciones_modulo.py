@@ -552,6 +552,19 @@ def accion_operacion(key, accion, datos_entrada=None, usuario='Desconocido'):
         datos.pop('OP_FECHA_FIN_PROGRAMADA', None)
         datos.update({'OP_FECHA_PROGRAMADA': fecha_inicio, 'OP_CASUISTICA': casuistica,
                       'OP_ESTATUS': casuistica, 'OP_OBSERVACION': comentario})
+    elif accion == 'editar_wo_site':
+        if estado not in ('pdt_programar', 'en_ejecucion') and not regular:
+            raise ValueError('Solo se edita el WO y el site en Pdt. Programar o En Ejecución.')
+        wo = str(entrada.get('wo') or '').strip()[:100]
+        site = str(entrada.get('site') or '').strip()[:150]
+        anterior = 'WO: %s · Site: %s' % (str(datos.get('NUMERO WO') or '-').strip() or '-',
+                                          str(datos.get('NOMBRE SITE') or '-').strip() or '-')
+        datos['NUMERO WO'] = wo
+        datos['NOMBRE SITE'] = site
+        datos.setdefault('OP_BITACORA_MANUAL', []).append({
+            'fecha': momento, 'accion': 'WO / site editado', 'usuario': usuario,
+            'detalle': anterior + ' → WO: %s · Site: %s' % (wo or '-', site or '-'),
+        })
     elif accion == 'culminar':
         if estado != 'en_ejecucion' and not regular:
             raise ValueError('Solo se culmina un caso en ejecución.')

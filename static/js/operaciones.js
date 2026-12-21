@@ -615,6 +615,26 @@
     catch (e) { avisar(e.message); }
   }
 
+  function editarWoSite(c) {
+    const izquierda = fichasCaso(c);
+    const form = el('section', 'cc-ficha cn-aprobacion');
+    const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-pen'), el('span', null, 'N.º WO y site')); form.append(h);
+    form.append(el('p', 'op-nota', 'Puedes agregar, cambiar o quitar el número y el site. El cambio queda en la bitácora.'));
+    const wo = Object.assign(el('input'), {type: 'text', value: c.wo || '', maxLength: 100, placeholder: 'Número de WO / ticket'});
+    const site = Object.assign(el('input'), {type: 'text', value: c.site || '', maxLength: 150, placeholder: 'Nombre del site'});
+    for (const [texto, control] of [['N.º WO (ticket)', wo], ['Site', site]]) {
+      const campo = el('label', 'op-campo'); campo.append(el('span', null, texto), control); form.append(campo);
+    }
+    const error = errorCaja(); form.append(error);
+    const derecha = el('div', 'cc-validacion-derecha'); derecha.append(form);
+    ventana('N.º WO y site · ' + (c.cotizacion || c.key), izquierda, derecha, [[
+      'Guardar WO y site', 'cn-verde', 'fa-floppy-disk', conError(error, async () => {
+        await ejecutarAccion(c, 'editar_wo_site', {wo: wo.value.trim(), site: site.value.trim()});
+        dialogo.close(); avisar('WO y site guardados: ' + (c.cotizacion || c.key));
+      })
+    ]]);
+  }
+
   function programar(c) {
     const izquierda = el('div', 'cc-validacion-izquierda');
     izquierda.append(fichaDetalleCaso(c, true));
@@ -855,12 +875,13 @@
       if (!puedeGestionar) return [descarga];
       return [
         descarga,
+        ['N.º WO y site', 'cn-azul', 'fa-pen', () => editarWoSite(c)],
         ['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)],
         ['Anular', 'cn-rojo', 'fa-ban', () => anular(c)],
       ];
     }
     if (c.estado === 'en_ejecucion') {
-      const lista = [bajar(), ['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
+      const lista = [bajar(), ['N.º WO y site', 'cn-azul', 'fa-pen', () => editarWoSite(c)], ['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
       if (puedeGestionar) lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
       return lista;
     }
