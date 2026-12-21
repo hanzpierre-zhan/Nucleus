@@ -2,10 +2,15 @@
 {% block title %}Liquidaciones · Nucleus{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/analytics-comun.css', v=10) }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard-liquidaciones.css', v=2) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard-liquidaciones.css', v=3) }}">
 {% from '_dashboard_header.html' import dashboard_header with context %}
 {% set d = dashboard %}
+{% set r = d.resumen %}
+{% set tot = r.total %}
+{% set ns = namespace(mes_label=d.mes) %}
+{% for valor, rotulo in d.meses %}{% if valor == d.mes %}{% set ns.mes_label = rotulo %}{% endif %}{% endfor %}
 {% macro soles(monto) -%}S/ {{ '{:,.2f}'.format(monto or 0) }}{%- endmacro %}
+{% macro pct(parte, base) -%}{{ ((parte / base * 100) if base else 0)|round(1) }} %{%- endmacro %}
 <section class="di-page dl-page" aria-label="Liquidaciones">
   {% call dashboard_header('Liquidaciones', '', '', 5) %}
     <form class="di-filters dl-filtros" method="get">
@@ -52,6 +57,22 @@
     </form>
   {% endcall %}
 
+  <p class="dl-historia" id="dl-historia">
+    {% if tot.n %}
+    En <strong>{{ ns.mes_label }}</strong> hay <strong>{{ tot.n }} {{ 'caso' if tot.n == 1 else 'casos' }}</strong> de liquidación por <strong>{{ soles(tot.monto) }}</strong>.
+    {% set tramite = r.por_etapa['tramite'] %}{% set listo = r.por_etapa['listo'] %}{% set pendiente = r.por_etapa['pendiente'] %}
+    {{ soles(pendiente.monto) }} ({{ pct(pendiente.monto, tot.monto) }}) falta preparar,
+    {{ soles(tramite.monto) }} ({{ pct(tramite.monto, tot.monto) }}) está en trámite de cobro y
+    {{ soles(listo.monto) }} ({{ pct(listo.monto, tot.monto) }}) ya está listo para presentar.
+    {% if r.top_cliente %}El cliente que más pesa es <strong>{{ r.top_cliente.nombre }}</strong> con {{ soles(r.top_cliente.monto) }} ({{ pct(r.top_cliente.monto, tot.monto) }}).{% endif %}
+    {% if r.top_casuistica %}La casuística principal es <strong>{{ r.top_casuistica.nombre }}</strong> con {{ soles(r.top_casuistica.monto) }}.{% endif %}
+    {% if r.top_dia %}El día con mayor movimiento fue el <strong>{{ r.top_dia.fecha[8:10] }}/{{ r.top_dia.fecha[5:7] }}</strong> con {{ soles(r.top_dia.monto) }} en {{ r.top_dia.n }} {{ 'caso' if r.top_dia.n == 1 else 'casos' }}.{% endif %}
+    {% if r.promedio_dia %}El promedio por día con movimiento es {{ soles(r.promedio_dia) }}.{% endif %}
+    {% else %}
+    En <strong>{{ ns.mes_label }}</strong> no hay liquidaciones para esta selección.
+    {% endif %}
+  </p>
+
   <div class="dl-indicadores">
     {% for clave, etiqueta in d.etapas.items() %}
     {% set valor = d.totales[clave] %}
@@ -60,7 +81,7 @@
        {% if d.etapa == clave %}aria-current="true"{% endif %}>
       <span class="dl-etiqueta">{{ etiqueta }}</span>
       <strong class="dl-numero">{{ soles(valor.monto) }}</strong>
-      <small class="dl-pie">{{ valor.n }} {{ 'caso' if valor.n == 1 else 'casos' }}</small>
+      <small class="dl-pie">{{ valor.n }} {{ 'caso' if valor.n == 1 else 'casos' }} · {{ pct(valor.monto, d.total.monto) }} del total</small>
     </a>
     {% endfor %}
   </div>
@@ -69,6 +90,51 @@
     · <a href="{{ url_for('pages.analytics_liquidaciones', mes=d.mes, proyecto=d.proyecto, casuistica=d.casuistica, subtipo=d.subtipo, estado=d.estado) }}#dl-diario">Ver todo</a>
   </p>
   {% endif %}
+
+  <div class="dl-seccion-titulo">
+    <span class="dl-paso-num">1</span>
+    <div><h2>¿Cuánto y cuándo se está liquidando?</h2><p>Cada punto es el monto del día; la línea punteada muestra cómo se acumula el mes.</p></div>
+  </div>
+  <div class="dl-graficos">
+    <article class="dl-grafico dl-grafico-ancho">
+      <header><h3>Monto liquidado por día</h3><p>Evolución diaria y acumulada del período seleccionado.</p></header>
+      <div class="dl-canvas dl-canvas-alto"><canvas id="dl-chart-dias" role="img" aria-label="Monto liquidado por día y acumulado del mes"></canvas></div>
+    </article>
+  </div>
+
+  <div class="dl-seccion-titulo">
+    <span class="dl-paso-num">2</span>
+    <div><h2>¿De dónde viene y en qué etapa está?</h2><p>Monto por cliente, etapa de cobro, casuística y estado de liquidación.</p></div>
+  </div>
+  <div class="dl-graficos">
+    <article class="dl-grafico">
+      <header><h3>Monto por cliente y etapa</h3><p>En trámite, listo para presentar y falta preparar.</p></header>
+      <div class="dl-canvas"><canvas id="dl-chart-clientes" role="img" aria-label="Monto por cliente y etapa"></canvas></div>
+    </article>
+    <article class="dl-grafico">
+      <header><h3>Distribución por etapa</h3><p>Parte del monto total que ya se puede cobrar y la que falta preparar.</p></header>
+      <div class="dl-canvas"><canvas id="dl-chart-etapas" role="img" aria-label="Distribución del monto por etapa"></canvas></div>
+    </article>
+    <article class="dl-grafico">
+      <header><h3>Monto por casuística</h3><p>Tipo de servicio o gasto que concentra el monto liquidado.</p></header>
+      <div class="dl-canvas"><canvas id="dl-chart-casuistica" role="img" aria-label="Monto por casuística"></canvas></div>
+    </article>
+    <article class="dl-grafico">
+      <header><h3>Estado de liquidación</h3><p>Cómo está registrado el expediente en Liquidaciones.</p></header>
+      <div class="dl-canvas"><canvas id="dl-chart-estados" role="img" aria-label="Monto por estado de liquidación"></canvas></div>
+    </article>
+  </div>
+
+  <div class="dl-seccion-titulo">
+    <span class="dl-paso-num">3</span>
+    <div><h2>¿Qué falta? y detalle diario</h2><p>Motivos que frenan el cobro por expediente y desglose de cantidades y montos por día y cliente.</p></div>
+  </div>
+  <div class="dl-graficos">
+    <article class="dl-grafico dl-grafico-ancho">
+      <header><h3>Motivos pendientes</h3><p>Casos en “Falta preparar” según lo que falta completar.</p></header>
+      <div class="dl-canvas dl-canvas-bajo"><canvas id="dl-chart-faltantes" role="img" aria-label="Casos pendientes por motivo"></canvas></div>
+    </article>
+  </div>
 
   <section id="dl-diario" class="dl-panel" aria-labelledby="dl-diario-titulo">
     <header class="dl-detalle-barra">
@@ -117,4 +183,6 @@
     {% endif %}
   </section>
 </section>
+<script id="dl-datos" type="application/json">{{ d.graficos|tojson }}</script>
+<script src="{{ url_for('static', filename='js/dashboard-liquidaciones.js', v=1) }}"></script>
 {% endblock %}

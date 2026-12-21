@@ -39,6 +39,26 @@ def test_liquidaciones_agrupa_por_estado_y_periodo_de_produccion():
     assert pendientes['cantidad'] == 2 and pendientes['totales'] == d['totales']
 
 
+def test_dashboard_liquidaciones_prepara_graficos_y_resumen():
+    filas = [
+        caso('A', monto_cobra='300.00', fecha_fin='2026-12-02', fecha_inicio='2026-12-02',
+             tipo='ACARREO', subtipo='COMBUSTIBLE'),
+        caso('B', monto_cobra='100.00', nombre_proyecto='ENTEL', fecha_fin='2026-12-05',
+             fecha_inicio='2026-12-05', tipo='ALQUILER'),
+    ]
+    d = dashboard_liquidaciones.indicadores(filas, hoy=date(2026, 12, 6))
+    g = d['graficos']
+    assert g['mes'] == '2026-12'
+    assert g['diario']['total'] == {'n': 2, 'monto': 400.0}
+    assert [c['nombre'] for c in g['por_cliente']] == ['CLARO', 'ENTEL']
+    assert g['por_cliente'][0]['etapas']['listo']['monto'] == 300.0
+    assert g['por_casuistica'][0]['nombre'] == 'ACARREO'
+    assert g['etapas'][2]['clave'] == 'pendiente'
+    assert d['resumen']['top_cliente']['nombre'] == 'CLARO'
+    assert d['resumen']['top_dia']['fecha'] == '2026-12-02'
+    assert d['resumen']['total'] == {'n': 2, 'monto': 400.0}
+
+
 def test_mes_cierre_manda_sobre_fechas_de_ejecucion():
     filas = [
         caso('CIERRE-OCT', mes_cierre='2026-10', periodo_ejecucion='', fecha_fin='2026-09-30'),

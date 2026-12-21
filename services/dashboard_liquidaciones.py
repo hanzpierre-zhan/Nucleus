@@ -197,6 +197,81 @@ def indicadores(registros, mes=None, proyecto='', etapa='', pagina=1, hoy=None,
     paginas = max(1, (len(detalle) + por_pagina - 1) // por_pagina)
     pagina = max(1, min(pagina, paginas))
     inicio = (pagina - 1) * por_pagina
+    diario = _desglose_diario(filtrados, mes)
+
+    def monto_de(caso):
+        return float(caso['monto']) if caso['monto'] is not None else 0.0
+
+    def agrupar(clave_de):
+        grupos = {}
+        for caso, _fecha in filtrados:
+            nombre = clave_de(caso) or 'Sin dato'
+            grupo = grupos.setdefault(nombre, {'nombre': nombre, 'n': 0, 'monto': 0.0})
+            grupo['n'] += 1
+            grupo['monto'] += monto_de(caso)
+        return sorted(grupos.values(), key=lambda x: (-x['monto'], -x['n'], x['nombre']))
+
+    clientes_det = {}
+    for caso, _fecha in filtrados:
+        nombre = caso['proyecto']
+        grupo = clientes_det.setdefault(nombre, {
+            'nombre': nombre, 'n': 0, 'monto': 0.0,
+            'etapas': {clave: {'n': 0, 'monto': 0.0} for clave in ETAPAS},
+        })
+        grupo['n'] += 1
+        grupo['monto'] += monto_de(caso)
+        sub = grupo['etapas'][caso['etapa']]
+        sub['n'] += 1
+        sub['monto'] += monto_de(caso)
+    por_cliente = sorted(clientes_det.values(),
+                         key=lambda x: (-x['monto'], -x['n'], x['nombre']))
+    por_casuistica = agrupar(lambda c: c['tipo'])
+    por_subtipo = agrupar(lambda c: c['subtipo'])
+    por_estado = agrupar(lambda c: c['estado'])
+    faltantes = Counter()
+    for caso, _fecha in filtrados:
+        if caso['etapa'] == 'pendiente':
+            faltantes.update(caso['faltantes'])
+    diario_json = {
+        'clientes': diario['clientes'],
+        'filas': [{
+            'dia': f['dia'], 'fecha': f['fecha'], 'etiqueta': f['etiqueta'],
+            'n': f['n'], 'monto': float(f['monto']),
+            'por_cliente': {c: {'n': v['n'], 'monto': float(v['monto'])}
+                            for c, v in f['por_cliente'].items()},
+        } for f in diario['filas']],
+        'por_cliente': {c: {'n': v['n'], 'monto': float(v['monto'])}
+                        for c, v in diario['por_cliente'].items()},
+        'total': {'n': diario['total']['n'], 'monto': float(diario['total']['monto'])},
+    }
+    dias_con_dato = [f for f in diario_json['filas'] if f['dia'] != 'sin-fecha']
+    top_dia = max(dias_con_dato, key=lambda f: (f['monto'], f['n'])) if dias_con_dato else None
+    total_grafico = {'n': sum(v['n'] for v in totales.values()),
+                     'monto': float(sum((v['monto'] for v in totales.values()), Decimal('0')))}
+    resumen = {
+        'total': total_grafico,
+        'por_etapa': {clave: {'nombre': ETAPAS[clave], 'n': totales[clave]['n'],
+                              'monto': float(totales[clave]['monto'])} for clave in ETAPAS},
+        'top_cliente': por_cliente[0] if por_cliente else None,
+        'top_casuistica': por_casuistica[0] if por_casuistica else None,
+        'top_dia': top_dia,
+        'promedio_dia': (sum(f['monto'] for f in dias_con_dato) / len(dias_con_dato)
+                         if dias_con_dato else 0.0),
+    }
+    graficos = {
+        'mes': mes,
+        'hoy': (hoy or ahora_peru().date()).isoformat(),
+        'etapa': etapa,
+        'diario': diario_json,
+        'etapas': [{'clave': clave, 'nombre': ETAPAS[clave],
+                    'n': totales[clave]['n'], 'monto': float(totales[clave]['monto'])}
+                   for clave in ETAPAS],
+        'por_cliente': por_cliente,
+        'por_casuistica': por_casuistica,
+        'por_subtipo': por_subtipo,
+        'por_estado': por_estado,
+        'motivos': [{'nombre': nombre, 'n': n} for nombre, n in faltantes.most_common()],
+    }
     return {
         'mes': mes, 'mes_actual': actual, 'meses': opciones, 'proyecto': proyecto,
         'proyectos': proyectos, 'etapa': etapa, 'etapas': ETAPAS, 'totales': totales,
@@ -209,5 +284,7 @@ def indicadores(registros, mes=None, proyecto='', etapa='', pagina=1, hoy=None,
         'estado': estado_filtro, 'estados': estados,
         'total': {'n': sum(v['n'] for v in totales.values()),
                   'monto': sum((v['monto'] for v in totales.values()), Decimal('0'))},
-        'diario': _desglose_diario(filtrados, mes),
+        'diario': diario,
+        'resumen': resumen,
+        'graficos': graficos,
     }

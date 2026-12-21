@@ -57,7 +57,37 @@
 .dl-estado { display: inline-block; white-space: nowrap; border-radius: 6px; padding: 3px 6px; background: var(--dl-fondo); color: var(--dl-acento); font-weight: 650; }
 .dl-paginacion { display: flex; justify-content: flex-end; gap: 12px; margin-top: 10px; }
 .dl-vacio { margin-bottom: 0; }
+.dl-historia {
+  margin: 12px 0 14px; padding: 12px 14px; border: 1px solid var(--dl-linea);
+  border-radius: 10px; background: var(--dl-panel); font-size: .9rem; line-height: 1.65;
+}
+.dl-historia strong { font-weight: 750; }
+.dl-seccion-titulo { display: flex; align-items: flex-start; gap: 10px; margin: 18px 0 10px; }
+.dl-seccion-titulo h2 { margin: 0; font-size: 1.02rem; }
+.dl-seccion-titulo p { margin: 3px 0 0; font-size: .78rem; color: var(--ios-secondary, #435570); }
+.dl-paso-num {
+  display: grid; place-items: center; width: 26px; height: 26px; flex: 0 0 26px;
+  border-radius: 50%; background: #174ea6; color: #fff; font-size: .8rem; font-weight: 750;
+}
+.dl-graficos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.dl-grafico {
+  display: flex; flex-direction: column; min-width: 0; padding: 14px;
+  border: 1px solid var(--dl-linea); border-radius: 10px; background: var(--dl-panel);
+}
+.dl-grafico-ancho { grid-column: 1 / -1; }
+.dl-grafico header { margin-bottom: 8px; }
+.dl-grafico h3 { margin: 0; font-size: .94rem; }
+.dl-grafico header p { margin: 3px 0 0; font-size: .76rem; color: var(--ios-secondary, #435570); }
+.dl-canvas { position: relative; height: 270px; min-width: 0; }
+.dl-canvas-alto { height: 310px; }
+.dl-canvas-bajo { height: 220px; }
+.dl-canvas canvas { display: block; width: 100% !important; height: 100% !important; }
+@media (max-width: 900px) {
+  .dl-graficos { grid-template-columns: 1fr; }
+  .dl-grafico-ancho { grid-column: auto; }
+}
 @media (max-width: 640px) {
   .dl-indicadores { grid-template-columns: 1fr; gap: 8px; }
   .dl-motivos li { grid-template-columns: minmax(105px, 155px) minmax(0, 1fr) 3ch; }
+  .dl-canvas, .dl-canvas-alto { height: 250px; }
 }
