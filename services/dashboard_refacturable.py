@@ -27,7 +27,8 @@ def _monto(datos):
 
 def fila(datos):
     """Fila del dashboard o None si no está aprobada ni esperando al cliente."""
-    from blueprints.cot_new import estado_operativo, por_pagar, tipo_atencion
+    from blueprints.cot_new import estado_operativo, estado_pago, por_pagar, tipo_atencion
+    from services.operaciones_modulo import foto_deposito
     estado = str(datos.get('ESTADO COTIZACION') or '').strip().casefold()
     base = {'n': str(datos.get('N° COTIZACION') or datos.get('_key') or ''),
             'c': str(datos.get('CLIENTE') or '').strip().upper() or 'SIN PROYECTO',
@@ -39,7 +40,10 @@ def fila(datos):
     atencion = {'Caja Chica': 'C', 'Tránsito': 'T', 'Proveedor': 'P'}.get(tipo_atencion(datos), '')
     return dict(base, x='aprobada', d=str(datos.get('FECHA APROBACION') or '')[:10], a=atencion,
                 p=0 if por_pagar(datos) else 1,
-                e=1 if estado_operativo(datos) in ('Ejecutado en campo', 'Sustentado') else 0)
+                e=1 if estado_operativo(datos) in ('Ejecutado en campo', 'Sustentado') else 0,
+                v=1 if str(foto_deposito(datos) or '').strip() else 0,
+                ep=estado_pago(datos) or '',
+                fp=str(datos.get('FECHA PAGO') or '')[:10])
 
 
 def filas_cotizaciones(proyecto_id):

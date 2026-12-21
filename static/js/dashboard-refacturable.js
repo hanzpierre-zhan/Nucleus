@@ -99,6 +99,52 @@
       pct(cols[7][1](lista), cols[0][1](lista)) + ' %'], cls];
     H.tabla('rf-tabla', [['', 4], ['Refacturable por interacción', 3], ['Avance del refacturable', 4]],
       ['Proyecto', 'Cotizaciones', ...cols.map(c => c[0]), '% listo'], [...P.map(c => fila(nombre(c), delMes.filter(f => f.c === c))), fila('Total', delMes, 'rf-total')], 9);
+
+    pintarDetalle(R);
+  }
+
+  function pintarDetalle(lista) {
+    const tabla = $('rf-detalle'), pie = $('rf-detalle-pie');
+    if (!tabla) return;
+    const filas = [...lista].sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')) || String(a.n || '').localeCompare(String(b.n || '')));
+    const cabecera = ['Fecha aprobación', 'Cotización', 'Proyecto', 'Interacción', 'Voucher', 'Estado de pago', 'Fecha pago', 'Monto', 'Ejecutado'];
+    tabla.replaceChildren();
+    const thead = H.el('thead'), tr = H.el('tr');
+    cabecera.forEach(txt => tr.append(H.el('th', /Monto/.test(txt) ? 'num' : '', txt)));
+    thead.append(tr); tabla.append(thead);
+    const tbody = H.el('tbody');
+    if (!filas.length) {
+      const vacio = H.el('tr'), celda = H.el('td', 'rf-detalle-vacio', 'Sin cotizaciones refacturables aprobadas con estos filtros.');
+      celda.colSpan = cabecera.length; vacio.append(celda); tbody.append(vacio);
+    } else {
+      filas.forEach(f => {
+        const row = H.el('tr');
+        const celdas = [
+          f.d ? f.d.split('-').reverse().join('/') : '—',
+          f.n || '—',
+          nombre(f.c),
+          AT[f.a] || 'Sin interacción',
+          f.v ? 'Cargado' : 'Pendiente',
+          f.ep || '—',
+          f.fp ? f.fp.split('-').reverse().join('/') : '—',
+          soles(f.m),
+          f.e ? 'Sí' : 'No',
+        ];
+        celdas.forEach((txt, i) => {
+          const td = H.el('td', i === 7 ? 'num' : '', txt);
+          if (i === 3) td.style.setProperty('--c', COLOR_AT[f.a] || COLOR_AT['']);
+          if (i === 3) td.classList.add('rf-detalle-at');
+          if (i === 4) td.classList.add(f.v ? 'rf-detalle-ok' : 'rf-detalle-pend');
+          row.append(td);
+        });
+        tbody.append(row);
+      });
+    }
+    tabla.append(tbody);
+    const conVoucher = cuenta(filas, f => f.v);
+    pie.textContent = filas.length
+      ? filas.length + ' cotización(es) · ' + soles(suma(filas)) + ' · ' + conVoucher + ' con voucher cargado · ' + (filas.length - conVoucher) + ' pendiente(s)'
+      : '0 cotizaciones';
   }
   pintar();
   H.alCambiarTema(pintar);

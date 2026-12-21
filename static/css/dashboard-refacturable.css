@@ -34,5 +34,18 @@
 .rf-tabla .rf-listo { background: rgba(27, 175, 122, .1); color: #11845b; font-weight: 600; }
 body.dark-mode .rf-tabla .rf-listo { color: #5fd6a7; }
 
+/* Detalle de cotizaciones del mes (interacción y voucher) */
+.rf-detalle-card { margin-top: 12px; }
+.rf-detalle-scroll { max-height: 360px; overflow: auto; }
+.rf-detalle th { position: sticky; top: 0; z-index: 1; background: var(--ios-card-bg); }
+.rf-detalle td { padding: 7px 10px; }
+.rf-detalle .num { text-align: right; }
+.rf-detalle-at::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--c, #898781); margin-right: 6px; }
+.rf-detalle-ok { color: #11845b; font-weight: 700; }
+.rf-detalle-pend { color: #b45309; font-weight: 700; }
+body.dark-mode .rf-detalle-pend { color: #fbbf24; }
+.rf-detalle-vacio { text-align: center !important; color: var(--ios-secondary); padding: 18px !important; }
+.rf-detalle-pie { margin: 7px 0 0; font-size: 11.5px; color: var(--ios-secondary); font-variant-numeric: tabular-nums; }
+
 @media (max-width: 1100px) { .rf-pasos { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rf-paso:nth-child(3)::before { display: none; } .rf-falta { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .rf-pasos { grid-template-columns: 1fr; } .rf-paso + .rf-paso::before { display: none; } }

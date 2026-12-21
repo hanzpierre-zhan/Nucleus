@@ -106,7 +106,8 @@ def test_ruta_dashboard_cotizaciones(app, auth_client):
             html = r.get_data(as_text=True)
             # Refacturable contado como historia: frase, pasos y las cuatro preguntas.
             for marca in ('id="rf-historia"', 'id="rf-pasos"', 'id="rf-dia"', 'id="rf-acumulado"', 'id="rf-proyectos"',
-                          'id="rf-interaccion"', 'id="rf-avance"', 'id="rf-falta"', 'id="rf-tabla"', 'dashboard-refacturable.js'):
+                          'id="rf-interaccion"', 'id="rf-avance"', 'id="rf-falta"', 'id="rf-tabla"',
+                          'id="rf-detalle"', 'dashboard-refacturable.js'):
                 assert marca in html, marca
             assert 'data-finance="cotizaciones"' not in html
             assert 'DASH-COT-TEST' in html  # esperando al cliente
@@ -146,9 +147,11 @@ def test_dashboard_refacturable_filas():
             'NUMERO WO': 'CM-1', 'N° COTIZACION': 'CL-1'}
     # Aprobada con caja chica, aún sin pagar ni ejecutar.
     f = fila({**base, 'ESTADO COTIZACION': 'Aprobado', 'TIPO GASTO APROBACION': 'Caja Chica', '_PAGO_PENDIENTE': '1'})
-    assert f == {'n': 'CL-1', 'c': 'CLARO', 'g': 'R', 'm': 1234.5, 'x': 'aprobada', 'd': '2026-11-05', 'a': 'C', 'p': 0, 'e': 0}
+    assert f == {'n': 'CL-1', 'c': 'CLARO', 'g': 'R', 'm': 1234.5, 'x': 'aprobada', 'd': '2026-11-05', 'a': 'C', 'p': 0, 'e': 0,
+                 'v': 0, 'ep': 'Pendiente Depósito', 'fp': ''}
     # Pagada y ejecutada en campo (fin de ejecución) con proveedor: lista para cobrar.
-    f = fila({**base, 'ESTADO COTIZACION': 'Aprobado', 'TIPO GASTO APROBACION': 'Proveedor', 'INICIO EJECUCION': 'a', 'FIN EJECUCION': 'b'})
+    f = fila({**base, 'ESTADO COTIZACION': 'Aprobado', 'TIPO GASTO APROBACION': 'Proveedor', 'INICIO EJECUCION': 'a', 'FIN EJECUCION': 'b',
+               'FECHA PAGO': '2026-11-06 10:00'})
     assert (f['a'], f['p'], f['e']) == ('P', 1, 1)
     # Atendido cuenta como ejecutado aunque no tenga fechas; gasto Cobra y sin tipo se distinguen.
     assert fila({**base, 'ESTADO COTIZACION': 'Atendido', 'TIPO GASTO APROBACION': 'Tránsito'})['e'] == 1

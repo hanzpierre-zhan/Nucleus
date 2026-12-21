@@ -26,10 +26,10 @@ def test_cabeceras_comparten_orden_y_posicion(app,auth_client,servidor):
                 assert page.locator('.dash-switch [aria-current="page"]').get_attribute('href')==path
                 assert page.evaluate("""() => getComputedStyle(document.querySelector('.dash-switch .is-active')).backgroundColor
                     === getComputedStyle(document.querySelector('.sidebar-link[data-nav="/analytics"]')).backgroundColor""")
-                assert page.locator('.dash-switch a').count()==5
-                finanzas = page.get_by_role('group', name='Finanzas')
-                assert finanzas.get_by_role('link').all_text_contents()[0].strip() == 'Liquidaciones'
-                assert finanzas.get_by_role('link').count() == 1
+                assert page.locator('.dash-switch a').count()==6
+                gestion = page.get_by_role('group', name='Gestión')
+                assert [t.strip() for t in gestion.get_by_role('link').all_text_contents()] == ['Liquidaciones', 'Cotizaciones']
+                assert gestion.get_by_role('link').count() == 2
                 assert page.locator('.dash-switch-label').count()==0
                 if path in ('/analytics/entel','/analytics/integratel','/analytics/pext'):
                     assert page.locator('.di-story').count()==0

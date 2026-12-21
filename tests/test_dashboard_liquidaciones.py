@@ -101,7 +101,7 @@ def test_dashboard_liquidaciones_muestra_mes_actual_y_un_solo_enlace_finanzas(au
     assert ('name="casuistica"' in html and 'name="subtipo"' in html and 'name="estado"' in html
             and 'name="cotizacion"' in html)
     assert 'S/ 100.00' in html
-    assert 'href="/analytics/cotizaciones"' not in html
+    assert 'href="/analytics/cotizaciones"' in html
     assert 'href="/analytics/rendicion"' not in html
     anterior = auth_client.get('/analytics/liquidaciones?mes=2026-11').get_data(as_text=True)
     assert 'value="2026-11" selected' in anterior

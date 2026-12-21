@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="/static/css/dashboard-integratel.css?v=7">
 <link rel="stylesheet" href="/static/css/analytics-comun.css?v=10">
 <link rel="stylesheet" href="/static/css/dashboard-dor.css?v=9">
-<link rel="stylesheet" href="/static/css/dashboard-refacturable.css?v=1">
+<link rel="stylesheet" href="/static/css/dashboard-refacturable.css?v=2">
 <section class="di-page dor-page rf-page">
 {% from '_dashboard_header.html' import dashboard_header with context %}
 {% call dashboard_header('Cotizaciones', 'Refacturable: lo que cobraremos al cliente', '', 4) %}
@@ -56,8 +56,13 @@
   <header><div><h2>Resumen por proyecto</h2><p>Importes del mes con los filtros activos. Lo resaltado es lo que ya se puede cobrar.</p></div></header>
   <div class="dor-tabla-scroll"><table class="rf-tabla" id="rf-tabla"></table></div>
 </article>
+<article class="dor-card rf-detalle-card">
+  <header><div><h2>Detalle de cotizaciones</h2><p>Cotizaciones refacturables aprobadas del mes: interacción, voucher cargado, estado de pago y monto.</p></div></header>
+  <div class="dor-tabla-scroll rf-detalle-scroll"><table class="rf-tabla rf-detalle" id="rf-detalle"></table></div>
+  <p class="rf-detalle-pie" id="rf-detalle-pie"></p>
+</article>
 </section>
 <script id="rf-data" type="application/json">{{ dashboard|tojson }}</script>
 <script src="/static/js/dashboard-historia.js?v=2"></script>
-<script src="/static/js/dashboard-refacturable.js?v=3"></script>
+<script src="/static/js/dashboard-refacturable.js?v=4"></script>
 {% endblock %}
