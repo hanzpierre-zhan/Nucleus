@@ -991,24 +991,23 @@
   // Los casos anteriores a noviembre (jul–oct) se pueden ocultar desde la tuerca.
   const sinAntiguos = lista => ocultarAntiguos ? lista.filter(c => !c.anterior_noviembre) : lista;
   const delCliente = () => sinAntiguos(casos).filter(c => !cliente || c.cliente === cliente);
-  function filasBase(excepto) {
+  function coincideFiltros(c, excepto) {
     const q = plano(busqueda.trim());
-    const cols = columnasVisibles();
-    return delCliente().filter(c => {
-      if (!enPestana(c, tab)) return false;
-      if (q) {
-        const texto = [c.cotizacion, c.key, c.cliente, c.cliente_nombre, c.site, c.wo, c.motivo, c.supervisor,
-          c.tipo_gasto, c.responsable, c.estado_texto, textoExtra(c)].join(' ');
-        if (!plano(texto).includes(q)) return false;
-      }
-      for (const [id, valores] of filtros.entries()) {
-        if (id !== excepto && cols.includes(id) && !valores.has(COLS[id].texto(c))) return false;
-      }
-      for (const [id, termino] of Object.entries(busquedas)) {
-        if (id !== excepto && cols.includes(id) && !plano(String(COLS[id].texto(c))).includes(plano(termino.trim()))) return false;
-      }
-      return true;
-    });
+    if (q) {
+      const texto = [c.cotizacion, c.key, c.cliente, c.cliente_nombre, c.site, c.wo, c.motivo, c.supervisor,
+        c.tipo_gasto, c.responsable, c.estado_texto, textoExtra(c)].join(' ');
+      if (!plano(texto).includes(q)) return false;
+    }
+    for (const [id, valores] of filtros.entries()) {
+      if (id !== excepto && !valores.has(COLS[id].texto(c))) return false;
+    }
+    for (const [id, termino] of Object.entries(busquedas)) {
+      if (id !== excepto && !plano(String(COLS[id].texto(c))).includes(plano(termino.trim()))) return false;
+    }
+    return true;
+  }
+  function filasBase(excepto) {
+    return delCliente().filter(c => enPestana(c, tab) && coincideFiltros(c, excepto));
   }
   function visibles() {
     const filas = filasBase(null);
@@ -1141,7 +1140,7 @@
       const activo = b.dataset.tab === tab;
       b.classList.toggle('activa', activo); b.setAttribute('aria-selected', String(activo));
     });
-    const delFiltro = delCliente();
+    const delFiltro = delCliente().filter(c => coincideFiltros(c));
     document.querySelectorAll('[data-cuenta]').forEach(n => { n.textContent = delFiltro.filter(c => enPestana(c, n.dataset.cuenta)).length; });
     document.querySelectorAll('[data-plata]').forEach(p => {
       const suma = delFiltro.filter(c => enPestana(c, p.dataset.plata)).reduce((t, c) => t + Number(c.monto || 0), 0);

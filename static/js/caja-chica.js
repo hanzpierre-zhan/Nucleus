@@ -1667,11 +1667,13 @@
     const texto = plano($('cc-buscar').value.trim());
     return !texto || plano([s.codigo, s.tecnico, s.documento, s.proyecto, s.formulario?.site, s.formulario?.wo].join(' ')).includes(texto);
   };
-  function filtrar(excepto) {
-    return delProyecto().filter(s => enPestana(s, tab) && (!soloPendientes || tienePendientes(s))
-      && coincideBusqueda(s)
+  function coincideFiltros(s, excepto) {
+    return coincideBusqueda(s)
       && Object.entries(filtros).every(([id, vals]) => id === excepto || vals.includes(COLUMNAS[id].texto(s)))
-      && Object.entries(busquedas).every(([id, t]) => plano(COLUMNAS[id].texto(s)).includes(plano(t.trim()))));
+      && Object.entries(busquedas).every(([id, t]) => id === excepto || plano(COLUMNAS[id].texto(s)).includes(plano(t.trim())));
+  }
+  function filtrar(excepto) {
+    return delProyecto().filter(s => enPestana(s, tab) && (!soloPendientes || tienePendientes(s)) && coincideFiltros(s, excepto));
   }
   const excel = $('cc-excel');
   function estadoEliminar() {
@@ -1766,16 +1768,16 @@
   function pintar() {
     pintarProyecto();
     document.querySelectorAll('.cc-tab').forEach(b => { b.classList.toggle('activa', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
-    // Con el buscador lleno, cada pestaña cuenta solo lo que coincide: así se ve dónde está el registro.
-    const buscados = delProyecto().filter(coincideBusqueda);
+    // Cada pestaña cuenta y suma solo lo que coincide con buscador, filtros y pendientes.
+    const filtradas = delProyecto().filter(s => coincideFiltros(s) && (!soloPendientes || tienePendientes(s)));
     if (botonPendientes) {
       botonPendientes.setAttribute('aria-pressed', soloPendientes);
-      botonPendientes.querySelector('.cc-cuenta').textContent = buscados.filter(s => enPestana(s, tab) && tienePendientes(s)).length;
+      botonPendientes.querySelector('.cc-cuenta').textContent = filtradas.filter(s => enPestana(s, tab) && tienePendientes(s)).length;
     }
-    document.querySelectorAll('[data-cuenta]').forEach(c => { c.textContent = buscados.filter(s => enPestana(s, c.dataset.cuenta)).length; });
+    document.querySelectorAll('[data-cuenta]').forEach(c => { c.textContent = filtradas.filter(s => enPestana(s, c.dataset.cuenta)).length; });
     // Plata acumulada de cada etapa: suma del total solicitado de sus solicitudes.
     document.querySelectorAll('[data-plata]').forEach(p => {
-      const suma = delProyecto().filter(s => enPestana(s, p.dataset.plata)).reduce((t, s) => t + Number(importeEtapa(s, p.dataset.plata)), 0);
+      const suma = filtradas.filter(s => enPestana(s, p.dataset.plata)).reduce((t, s) => t + Number(importeEtapa(s, p.dataset.plata)), 0);
       p.textContent = 'S/ ' + suma.toLocaleString('es-PE', {minimumFractionDigits: suma >= 1000 || !suma ? 0 : 2, maximumFractionDigits: suma >= 1000 ? 0 : 2});
       p.classList.toggle('cc-plata-cero', suma === 0);
       p.title = 'Total acumulado: ' + dinero(suma);

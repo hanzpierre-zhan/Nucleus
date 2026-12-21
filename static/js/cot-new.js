@@ -363,14 +363,24 @@
   const delCliente = () => sinAntiguos(cotizaciones).filter(c => !cliente || c.familia === cliente);
   // Proveedor: casos con factura, OC y subtotal ya cargados (salen de la pestaña al completarse).
   const cargadoProveedor = c => usaDocumentos(c) && !!c.documentos_ok && !c.pestanas.includes('cancelado');
-  function base(excepto) {
+  function coincideFiltros(c, excepto) {
     const texto = plano($('cc-buscar').value.trim());
+    if (texto && !plano([c['N° COTIZACION'], c.key, c['NOMBRE SITE'], c['NUMERO WO'], c.MOTIVO, c.SUPERVISOR].join(' ')).includes(texto)) return false;
+    if (!Object.entries(filtros).every(([id, vals]) => id === excepto || vals.includes(COLUMNAS[id].texto(c)))) return false;
+    if (!Object.entries(busquedas).every(([id, t]) => id === excepto || plano(COLUMNAS[id].texto(c)).includes(plano(t.trim())))) return false;
+    return true;
+  }
+  // Cantidad y monto de una pestaña con los filtros activos (buscador, columnas, cliente, pendientes).
+  function filasPestana(pestana) {
+    return delCliente().filter(c => coincideFiltros(c)
+      && (!soloPendientes || c.pestanas.includes('pendientes'))
+      && (pestana === 'oc' && soloCargadas ? (cargadoProveedor(c) && enPestana(c, pestana)) : enPestana(c, pestana)));
+  }
+  function base(excepto) {
     const filas = delCliente().filter(c => (tab === 'oc' && soloCargadas
         ? (cargadoProveedor(c) && enPestana(c, tab)) : enPestana(c, tab))
       && (!soloPendientes || c.pestanas.includes('pendientes'))
-      && (!texto || plano([c['N° COTIZACION'], c.key, c['NOMBRE SITE'], c['NUMERO WO'], c.MOTIVO, c.SUPERVISOR].join(' ')).includes(texto))
-      && Object.entries(filtros).every(([id, vals]) => id === excepto || !columnaVisible(id) || vals.includes(COLUMNAS[id].texto(c)))
-      && Object.entries(busquedas).every(([id, t]) => !columnaVisible(id) || plano(COLUMNAS[id].texto(c)).includes(plano(t.trim()))));
+      && coincideFiltros(c, excepto));
     const col = orden && columnaVisible(orden.col) ? COLUMNAS[orden.col] : null;
     filas.sort(col ? (a, b) => (col.orden ? col.orden(a) - col.orden(b)
       : String(col.texto(a)).localeCompare(String(col.texto(b)), 'es', {numeric: true, sensitivity: 'base'})) * orden.dir || b.id - a.id
@@ -1957,7 +1967,7 @@
     const aplica = tab === 'oc';
     botonCargadas.hidden = !aplica;
     botonCargadas.setAttribute('aria-pressed', String(aplica && soloCargadas));
-    botonCargadas.querySelector('.cc-cuenta').textContent = delCliente().filter(c => cargadoProveedor(c) && enPestana(c, 'oc')).length;
+    botonCargadas.querySelector('.cc-cuenta').textContent = delCliente().filter(c => coincideFiltros(c) && cargadoProveedor(c) && enPestana(c, 'oc')).length;
   }
   function pintar() {
     pintarCliente();
@@ -1965,12 +1975,17 @@
     if (botonPendientes) {
       botonPendientes.setAttribute('aria-pressed', soloPendientes);
       botonPendientes.querySelector('.cc-cuenta').textContent = delCliente()
-        .filter(c => enPestana(c, tab) && c.pestanas.includes('pendientes')).length;
+        .filter(c => coincideFiltros(c) && enPestana(c, tab) && c.pestanas.includes('pendientes')).length;
     }
     document.querySelectorAll('.cn-tab').forEach(b => { b.classList.toggle('activa', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
-    document.querySelectorAll('[data-cuenta]').forEach(n => { n.textContent = delCliente().filter(c => enPestana(c, n.dataset.cuenta)).length; });
+    const porPestana = new Map();
+    const conteo = pestana => {
+      if (!porPestana.has(pestana)) porPestana.set(pestana, filasPestana(pestana));
+      return porPestana.get(pestana);
+    };
+    document.querySelectorAll('[data-cuenta]').forEach(n => { n.textContent = conteo(n.dataset.cuenta).length; });
     document.querySelectorAll('[data-plata]').forEach(p => {
-      const suma = delCliente().filter(c => enPestana(c, p.dataset.plata)).reduce((t, c) => t + Number(c.monto || 0), 0);
+      const suma = conteo(p.dataset.plata).reduce((t, c) => t + Number(c.monto || 0), 0);
       p.textContent = resumenPlata(suma); p.title = 'Total: ' + dinero(suma);
     });
     pintarEncabezado();
