@@ -1081,6 +1081,10 @@
     $('lqc-kpi-comprobantes').textContent = String(suma('comprobante'));
     $('lqc-kpi-cotizacion').textContent = String(cuenta('cotizacion'));
     $('lqc-kpi-correo').textContent = String(suma('correo_ppto'));
+    const documentacion = filas.length
+      ? Math.round(filas.reduce((total, c) => total + (Number(c.documentacion) || 0), 0) / filas.length)
+      : 0;
+    $('lqc-kpi-documentacion').textContent = documentacion.toLocaleString('es-PE') + ' %';
   }
 
 
@@ -1095,11 +1099,14 @@
     XLSX.writeFile(libro, 'Control_Refacturables.xlsx');
   }
 
+  const fechaActual = new Date();
+  const periodoActual = fechaActual.getFullYear() + '-' + String(fechaActual.getMonth() + 1).padStart(2, '0');
   const formatoPeriodo = new Intl.DateTimeFormat('es-PE', {month: 'long', year: 'numeric', timeZone: 'UTC'});
   function actualizarPeriodos() {
     const select = $('lqc-produccion');
     const actual = select.value;
     const periodos = new Set(registros.map(fila => fila.periodo || 'sin-periodo'));
+    periodos.add(periodoActual);
     if (actual) periodos.add(actual);
     const opciones = [...periodos].filter(periodo => /^\d{4}-(0[1-9]|1[0-2])$/.test(periodo))
       .sort().reverse().map(periodo => new Option(formatoPeriodo.format(new Date(periodo + '-01T00:00:00Z')), periodo));
@@ -1130,6 +1137,9 @@
     const periodoControl = $('lqc-produccion');
     if (periodoSolicitado && [...periodoControl.options].some(opcion => opcion.value === periodoSolicitado)) {
       periodoControl.value = periodoSolicitado;
+    } else if (!periodoControl.value) {
+      // Sin período indicado en la URL, abre siempre en el mes actual.
+      periodoControl.value = periodoActual;
     }
     pintar();
   }

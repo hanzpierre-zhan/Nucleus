@@ -211,6 +211,10 @@ def test_navegador_carga_ligera_sustento_y_recuperacion(app, auth_client, liquid
                 pagina.on('request', lambda req: consultas.append(req.url))
                 pagina.goto(f'http://127.0.0.1:{servidor.server_port}/liquidaciones/',
                              wait_until='networkidle')
+                produccion = pagina.get_by_role('combobox', name='Mes y año de producción')
+                # Por defecto abre en el mes actual; el caso de prueba es de octubre.
+                playwright.expect(produccion).to_have_value('2026-12')
+                produccion.select_option('2026-10')
                 fila = pagina.locator('#lqc-tabla tbody tr', has_text='LIQ-COT-TEST')
                 playwright.expect(fila).to_be_attached()
                 playwright.expect(pagina.get_by_role('heading', name='Control de refacturables')).to_have_count(0)
@@ -264,6 +268,13 @@ def test_navegador_carga_ligera_sustento_y_recuperacion(app, auth_client, liquid
                 pagina.route('**/api/control/registros', lambda route: route.fulfill(json=datos))
                 pagina.reload(wait_until='domcontentloaded')
                 filas = pagina.locator('#lqc-tabla tbody tr')
+                # Sin período en la URL, vuelve al mes actual: en diciembre solo queda el caso 1200.
+                playwright.expect(produccion).to_have_value('2026-12')
+                playwright.expect(filas).to_have_count(1)
+                playwright.expect(filas.first).to_contain_text('CASO-CARGA-1200')
+                playwright.expect(pagina.locator('#lqc-kpi-documentacion')).to_have_text(
+                    str(modelo['documentacion']) + ' %')
+                produccion.select_option('')
                 playwright.expect(filas).to_have_count(50)
                 playwright.expect(pagina.locator('#lqc-pagina')).to_have_text('1–50 de 1200')
                 pagina.get_by_role('button', name='Siguiente').click()
@@ -272,7 +283,6 @@ def test_navegador_carga_ligera_sustento_y_recuperacion(app, auth_client, liquid
                 playwright.expect(filas).to_have_count(1)
                 playwright.expect(filas.first).to_contain_text('CASO-CARGA-1200')
                 pagina.get_by_role('searchbox', name='Buscar', exact=True).fill('')
-                produccion = pagina.get_by_role('combobox', name='Mes y año de producción')
                 produccion.select_option('2026-12')
                 playwright.expect(filas).to_have_count(1)
                 playwright.expect(filas.first).to_contain_text('CASO-CARGA-1200')
