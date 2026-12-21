@@ -46,7 +46,7 @@
       const t = tema(), c = ch.ctx, horizontal = ch.options.indexAxis === 'y';
       const visibles = ch.data.datasets.map((_, i) => i).filter(i => !ch.getDatasetMeta(i).hidden);
       c.save();
-      c.font = '600 10.5px system-ui, sans-serif';
+      c.font = '600 9.5px system-ui, sans-serif';
       c.fillStyle = t.texto;
       if (op.total) {
         ch.data.labels.forEach((_, j) => {
@@ -102,10 +102,10 @@
     const horizontal = config.options?.indexAxis === 'y';
     const base = {
       responsive: true, maintainAspectRatio: false, animation: false,
-      layout: {padding: {top: 10, right: horizontal ? 92 : 14, left: 4}},
+      layout: {padding: {top: 6, right: horizontal ? 64 : 8, left: 2, bottom: 0}},
       plugins: {
         legend: {position: 'top', align: 'start',
-          labels: {color: t.suave, boxWidth: 10, boxHeight: 10, font: {size: 11}, usePointStyle: true}},
+          labels: {color: t.suave, boxWidth: 8, boxHeight: 8, boxPadding: 3, padding: 6, font: {size: 9.5}, usePointStyle: true}},
         tooltip: {
           callbacks: {
             label: ctx => (ctx.dataset.label ? ctx.dataset.label + ': ' : '') + soles(ctx.parsed.y ?? ctx.parsed.x ?? ctx.raw),
@@ -114,9 +114,9 @@
       },
       scales: {
         x: {stacked: config.type === 'bar', grid: {display: horizontal, color: t.linea},
-          ticks: {color: t.suave, font: {size: 10.5}, callback: horizontal ? v => corto(v) : undefined}},
+          ticks: {color: t.suave, font: {size: 9.5}, callback: horizontal ? v => corto(v) : undefined}},
         y: {stacked: config.type === 'bar', beginAtZero: true, grid: {display: !horizontal, color: t.linea},
-          ticks: {color: t.suave, font: {size: 10.5}, callback: horizontal ? undefined : v => corto(v)}},
+          ticks: {color: t.suave, font: {size: 9.5}, callback: horizontal ? undefined : v => corto(v)}},
       },
     };
     const o = config.options || {};
@@ -166,9 +166,9 @@
         labels: fechas.map(f => f.slice(8)),
         datasets: [
           {label: 'Monto del día', data: montos, borderColor: '#2a78d6', backgroundColor: 'rgba(42,120,214,.14)',
-            fill: true, borderWidth: 2.4, tension: .32, pointRadius: 2.2, pointHoverRadius: 4, yAxisID: 'y'},
-          {label: 'Acumulado del mes', data: acumulado, borderColor: '#6250d6', borderDash: [5, 4],
-            borderWidth: 1.8, tension: .25, pointRadius: 0, fill: false, yAxisID: 'y1'},
+            fill: true, borderWidth: 2, tension: .3, pointRadius: 1.5, pointHoverRadius: 4, yAxisID: 'y'},
+          {label: 'Acumulado', data: acumulado, borderColor: '#6250d6', borderDash: [4, 3],
+            borderWidth: 1.5, tension: .22, pointRadius: 0, fill: false, yAxisID: 'y1'},
         ],
       },
       options: {
@@ -187,7 +187,7 @@
           }},
         },
         scales: {
-          x: {grid: {display: false}, ticks: {color: t.suave, font: {size: 10.5}, maxRotation: 0, autoSkipPadding: 6}},
+          x: {grid: {display: false}, ticks: {color: t.suave, font: {size: 9}, maxRotation: 0, autoSkipPadding: 8}},
           y: {beginAtZero: true, grid: {color: t.linea}, ticks: {color: t.suave, callback: v => corto(v)}},
           y1: {position: 'right', beginAtZero: true, grid: {display: false},
             ticks: {color: t.suave, callback: v => corto(v)}},
@@ -202,8 +202,8 @@
     const datasets = orden.map(clave => ({
       label: ETAPA[clave].nombre,
       backgroundColor: ETAPA[clave].color,
-      borderRadius: 3,
-      maxBarThickness: 28,
+      borderRadius: 2,
+      maxBarThickness: 16,
       data: clientes.map(c => num(c.etapas?.[clave]?.monto)),
     })).filter(ds => ds.data.some(Boolean));
     pintar('dl-chart-clientes', {
@@ -230,11 +230,11 @@
           borderColor: 'rgba(0,0,0,0)', borderWidth: 2, hoverOffset: 5}],
       },
       options: {
-        cutout: '64%',
-        layout: {padding: 12},
+        cutout: '62%',
+        layout: {padding: 2},
         plugins: {
-          legend: {position: 'bottom', align: 'start', labels: {color: tema().suave, boxWidth: 10, boxHeight: 10, font: {size: 11}, usePointStyle: true}},
-          dlCentro: {total, titulo: 'Total liquidado'},
+          legend: {position: 'bottom', align: 'start', labels: {color: tema().suave, boxWidth: 8, boxHeight: 8, boxPadding: 3, padding: 5, font: {size: 9.5}, usePointStyle: true}},
+          dlCentro: {total, titulo: 'Total'},
           tooltip: {callbacks: {label: ctx => `${ctx.label}: ${soles(ctx.raw)} (${total ? Math.round(ctx.raw / total * 1000) / 10 : 0} %)`}},
         },
         scales: {x: {display: false}, y: {display: false}},
@@ -259,7 +259,7 @@
         datasets: [{
           label: opciones.label || 'Monto', data: lista.map(x => num(x.monto)),
           backgroundColor: lista.map((_, i) => colores[i % colores.length]),
-          borderRadius: 4, maxBarThickness: 22,
+          borderRadius: 3, maxBarThickness: 15,
         }],
       },
       options: {
@@ -279,36 +279,12 @@
     graficoBarras('dl-chart-estados', filas, {label: 'Monto', recorte: t => recorta(t, 22)});
   }
 
-  function graficoFaltantes() {
-    const filas = [...(G.motivos || [])].filter(x => x.n > 0).slice(0, 10);
-    pintar('dl-chart-faltantes', {
-      type: 'bar',
-      data: {
-        labels: filas.map(x => recorta(x.nombre, 32)),
-        datasets: [{
-          label: 'Casos', data: filas.map(x => x.n),
-          backgroundColor: '#f59e0b', borderRadius: 4, maxBarThickness: 18,
-        }],
-      },
-      options: {
-        indexAxis: 'y',
-        plugins: {
-          legend: {display: false},
-          dlEtiquetas: {valor: v => `${v} ${v === 1 ? 'caso' : 'casos'}`},
-          tooltip: {callbacks: {label: ctx => `${ctx.raw} ${ctx.raw === 1 ? 'caso' : 'casos'}`}},
-        },
-        scales: {x: {beginAtZero: true, ticks: {precision: 0}}, y: {grid: {display: false}}},
-      },
-    }, []);
-  }
-
   function pintarTodo() {
     graficoDias();
     graficoClientes();
     graficoEtapas();
-    graficoBarras('dl-chart-casuistica', G.por_casuistica || [], {tope: 8, label: 'Monto', recorte: t => recorta(t, 24)});
+    graficoBarras('dl-chart-casuistica', G.por_casuistica || [], {tope: 5, label: 'Monto', recorte: t => recorta(t, 20)});
     graficoEstados();
-    graficoFaltantes();
   }
 
   pintarTodo();
