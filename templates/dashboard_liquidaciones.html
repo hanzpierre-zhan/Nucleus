@@ -2,7 +2,7 @@
 {% block title %}Liquidaciones · Nucleus{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/analytics-comun.css', v=10) }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard-liquidaciones.css', v=8) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard-liquidaciones.css', v=9) }}">
 {% from '_dashboard_header.html' import dashboard_header with context %}
 {% set d = dashboard %}
 {% macro soles(monto) -%}S/ {{ '{:,.2f}'.format(monto or 0) }}{%- endmacro %}
@@ -54,11 +54,19 @@
     </form>
   {% endcall %}
 
+  {% set iconos = {'tramite': 'fa-hourglass-half', 'listo': 'fa-circle-check', 'pendiente': 'fa-triangle-exclamation'} %}
   <div class="dl-indicadores">
     <div class="dl-indicador dl-total">
-      <div class="dl-card-top"><span class="dl-etiqueta">Total</span><span class="dl-badge">100 %</span></div>
+      <div class="dl-card-top">
+        <span class="dl-icono"><i class="fa-solid fa-coins" aria-hidden="true"></i></span>
+        <span class="dl-etiqueta">Total</span>
+        <span class="dl-badge">100 %</span>
+      </div>
       <strong class="dl-numero">{{ soles(d.total.monto) }}</strong>
-      <small class="dl-pie"><strong>{{ d.total.n }} {{ 'caso' if d.total.n == 1 else 'casos' }}</strong> en total</small>
+      <div class="dl-card-pie">
+        <span class="dl-casos">{{ d.total.n }} {{ 'caso' if d.total.n == 1 else 'casos' }}</span>
+        <span class="dl-pie">en total</span>
+      </div>
       <span class="dl-progreso"><i style="width:100%"></i></span>
     </div>
     {% for clave, etiqueta in d.etapas.items() %}
@@ -67,11 +75,15 @@
        title="{{ etiqueta }}"
        {% if d.etapa == clave %}aria-current="true"{% endif %}>
       <div class="dl-card-top">
+        <span class="dl-icono"><i class="fa-solid {{ iconos.get(clave, 'fa-circle') }}" aria-hidden="true"></i></span>
         <span class="dl-etiqueta">{{ etiqueta }}</span>
         <span class="dl-badge">{{ pct(valor.monto, d.total.monto) }}</span>
       </div>
       <strong class="dl-numero">{{ soles(valor.monto) }}</strong>
-      <small class="dl-pie"><strong>{{ valor.n }} {{ 'caso' if valor.n == 1 else 'casos' }}</strong> · {{ pct(valor.n, d.total.n) }} de casos</small>
+      <div class="dl-card-pie">
+        <span class="dl-casos">{{ valor.n }} {{ 'caso' if valor.n == 1 else 'casos' }}</span>
+        <span class="dl-pie">{{ pct(valor.n, d.total.n) }} de casos</span>
+      </div>
       <span class="dl-progreso"><i style="width:{{ ancho(valor.monto, d.total.monto) }}%"></i></span>
     </a>
     {% endfor %}

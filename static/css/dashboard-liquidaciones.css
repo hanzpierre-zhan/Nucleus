@@ -48,30 +48,44 @@
 .dl-filtro-activo { margin: -2px 0 0; font-size: .7rem; color: var(--dl-suave); }
 .dl-filtro-activo a { color: inherit; font-weight: 700; }
 
-/* Tarjetas: total, cantidad y avance visual por etapa. */
-.dl-indicadores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+/* Tarjetas: fondo degradado suave, ícono y avance; sin franja lateral. */
+.dl-indicadores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
 .dl-tramite { --dl-acento: #2a78d6; }
 .dl-listo { --dl-acento: #16a36a; }
 .dl-pendiente { --dl-acento: #e08a00; }
-.dl-total { --dl-acento: #475569; }
+.dl-total { --dl-acento: #5b6cf0; }
 .dl-indicador {
-  display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow: hidden;
-  padding: 8px 11px 7px; border: 1px solid var(--dl-linea); border-inline-start: 3px solid var(--dl-acento);
-  border-radius: 12px; background: var(--dl-panel); color: inherit; text-decoration: none;
-  box-shadow: 0 2px 10px rgba(15, 23, 42, .05); transition: transform .15s, border-color .15s;
+  position: relative; display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow: hidden;
+  padding: 8px 11px 8px; border: 1px solid color-mix(in srgb, var(--dl-acento) 22%, var(--dl-linea));
+  border-radius: 14px; color: inherit; text-decoration: none;
+  background:
+    radial-gradient(120% 120% at 100% 0%, color-mix(in srgb, var(--dl-acento) 20%, transparent) 0%, transparent 55%),
+    linear-gradient(135deg, color-mix(in srgb, var(--dl-acento) 9%, var(--dl-panel)), var(--dl-panel) 68%);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--dl-acento) 10%, rgba(15, 23, 42, .06));
+  transition: transform .15s, box-shadow .15s, border-color .15s;
 }
-a.dl-indicador:hover, .dl-indicador[aria-current="true"] { border-color: var(--dl-acento); transform: translateY(-1px); }
-.dl-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
-.dl-etiqueta { font-size: .65rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--dl-suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+a.dl-indicador:hover, .dl-indicador[aria-current="true"] {
+  border-color: var(--dl-acento); transform: translateY(-2px);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--dl-acento) 22%, rgba(15, 23, 42, .08));
+}
+.dl-card-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.dl-icono {
+  flex: 0 0 25px; width: 25px; height: 25px; border-radius: 8px;
+  display: grid; place-items: center; font-size: .68rem; color: #fff;
+  background: linear-gradient(140deg, var(--dl-acento), color-mix(in srgb, var(--dl-acento) 72%, #000));
+  box-shadow: 0 3px 8px color-mix(in srgb, var(--dl-acento) 35%, transparent);
+}
+.dl-etiqueta { flex: 1 1 auto; min-width: 0; font-size: .66rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--dl-suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dl-badge {
-  flex: 0 0 auto; font-size: .62rem; font-weight: 800; padding: 1px 6px; border-radius: 999px;
-  color: var(--dl-acento); background: color-mix(in srgb, var(--dl-acento) 15%, transparent);
+  flex: 0 0 auto; font-size: .64rem; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+  color: var(--dl-acento); background: color-mix(in srgb, var(--dl-acento) 14%, transparent);
 }
-.dl-numero { font-size: clamp(1.02rem, 1.6vw, 1.42rem); font-weight: 800; line-height: 1.12; letter-spacing: -.4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dl-pie { font-size: .67rem; font-weight: 600; color: var(--dl-suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dl-pie strong { color: var(--ios-label, #16253b); font-weight: 800; font-size: .7rem; }
-.dl-progreso { display: block; width: 100%; height: 3px; margin-top: 2px; border-radius: 999px; background: rgba(127, 127, 127, .16); overflow: hidden; }
-.dl-progreso i { display: block; height: 100%; border-radius: inherit; background: var(--dl-acento); }
+.dl-numero { font-size: clamp(1.05rem, 1.65vw, 1.48rem); font-weight: 850; line-height: 1.12; letter-spacing: -.45px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dl-card-pie { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0; }
+.dl-casos { font-size: .72rem; font-weight: 850; color: var(--ios-label, #16253b); white-space: nowrap; }
+.dl-pie { font-size: .66rem; font-weight: 600; color: var(--dl-suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-progreso { display: block; width: 100%; height: 4px; margin-top: 2px; border-radius: 999px; background: color-mix(in srgb, var(--dl-acento) 14%, rgba(127, 127, 127, .14)); overflow: hidden; }
+.dl-progreso i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--dl-acento), color-mix(in srgb, var(--dl-acento) 65%, #fff)); }
 
 /* Gráficos: 2 filas que llenan el alto restante. */
 .dl-graficos {
