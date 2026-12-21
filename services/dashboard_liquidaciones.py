@@ -145,7 +145,7 @@ def _desglose_diario(casos_filtrados, mes):
 
 
 def indicadores(registros, mes=None, proyecto='', etapa='', pagina=1, hoy=None,
-                casuistica='', subtipo='', estado=''):
+                casuistica='', subtipo='', estado='', cotizacion=''):
     actual = (hoy or ahora_peru().date()).strftime('%Y-%m')
     fuentes = [(fila, periodo_produccion(fila), fila.get('nombre_proyecto') or 'Sin proyecto')
                for fila in registros
@@ -165,9 +165,11 @@ def indicadores(registros, mes=None, proyecto='', etapa='', pagina=1, hoy=None,
     casuisticas = sorted({_texto(fila.get('tipo')) for fila, _, _ in del_mes if _texto(fila.get('tipo'))})
     subtipos = sorted({_texto(fila.get('subtipo')) for fila, _, _ in del_mes if _texto(fila.get('subtipo'))})
     estados = sorted({str(fila.get('estado_liquidacion') or 'Pendiente').strip() for fila, _, _ in del_mes})
+    cotizaciones = sorted({_texto(fila.get('cotizacion')) for fila, _, _ in del_mes if _texto(fila.get('cotizacion'))})
     casuistica = casuistica if casuistica in casuisticas else ''
     subtipo = subtipo if subtipo in subtipos else ''
     estado_filtro = estado if estado in estados else ''
+    cotizacion = cotizacion if cotizacion in cotizaciones else ''
 
     base = []
     for fila, periodo, nombre in del_mes:
@@ -176,6 +178,8 @@ def indicadores(registros, mes=None, proyecto='', etapa='', pagina=1, hoy=None,
         if casuistica and _texto(fila.get('tipo')) != casuistica:
             continue
         if subtipo and _texto(fila.get('subtipo')) != subtipo:
+            continue
+        if cotizacion and _texto(fila.get('cotizacion')) != cotizacion:
             continue
         caso = _caso(fila, periodo, nombre)
         if estado_filtro and caso['estado'] != estado_filtro:
@@ -282,6 +286,7 @@ def indicadores(registros, mes=None, proyecto='', etapa='', pagina=1, hoy=None,
         'casuistica': casuistica, 'casuisticas': casuisticas,
         'subtipo': subtipo, 'subtipos': subtipos,
         'estado': estado_filtro, 'estados': estados,
+        'cotizacion': cotizacion, 'cotizaciones': cotizaciones,
         'total': {'n': sum(v['n'] for v in totales.values()),
                   'monto': sum((v['monto'] for v in totales.values()), Decimal('0'))},
         'diario': diario,

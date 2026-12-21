@@ -59,6 +59,19 @@ def test_dashboard_liquidaciones_prepara_graficos_y_resumen():
     assert d['resumen']['total'] == {'n': 2, 'monto': 400.0}
 
 
+def test_dashboard_liquidaciones_filtra_por_cotizacion():
+    filas = [
+        caso('COT-A', monto_cobra='100.00', tipo='ACARREO'),
+        caso('COT-B', monto_cobra='250.00', tipo='ALQUILER'),
+    ]
+    d = dashboard_liquidaciones.indicadores(filas, hoy=date(2026, 12, 6), cotizacion='COT-B')
+    assert d['cotizacion'] == 'COT-B'
+    assert 'COT-A' in d['cotizaciones'] and 'COT-B' in d['cotizaciones']
+    assert d['total'] == {'n': 1, 'monto': Decimal('250.00')}
+    assert d['resumen']['top_cliente']['nombre'] == 'CLARO'
+    assert d['graficos']['por_casuistica'][0]['nombre'] == 'ALQUILER'
+
+
 def test_mes_cierre_manda_sobre_fechas_de_ejecucion():
     filas = [
         caso('CIERRE-OCT', mes_cierre='2026-10', periodo_ejecucion='', fecha_fin='2026-09-30'),
@@ -85,7 +98,8 @@ def test_dashboard_liquidaciones_muestra_mes_actual_y_un_solo_enlace_finanzas(au
     assert 'value="2026-12" selected' in html
     assert 'Monto por proyecto' in html and 'dl-chart-proyectos' in html
     assert 'Desglose diario por cliente' not in html
-    assert 'name="casuistica"' in html and 'name="subtipo"' in html and 'name="estado"' in html
+    assert ('name="casuistica"' in html and 'name="subtipo"' in html and 'name="estado"' in html
+            and 'name="cotizacion"' in html)
     assert 'S/ 100.00' in html
     assert 'href="/analytics/cotizaciones"' not in html
     assert 'href="/analytics/rendicion"' not in html

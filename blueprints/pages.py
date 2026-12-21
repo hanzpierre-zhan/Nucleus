@@ -683,7 +683,8 @@ def analytics_liquidaciones():
                             pagina=request.args.get('pagina', 1, type=int),
                             casuistica=request.args.get('casuistica', ''),
                             subtipo=request.args.get('subtipo', ''),
-                            estado=request.args.get('estado', ''))
+                            estado=request.args.get('estado', ''),
+                            cotizacion=request.args.get('cotizacion', ''))
     return render_template('dashboard_liquidaciones.html', dashboard=dashboard,
                            proyectos_list=get_menu_proyectos(user_id, user_rol))
 
