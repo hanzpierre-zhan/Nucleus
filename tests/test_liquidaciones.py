@@ -256,6 +256,10 @@ def test_navegador_carga_ligera_sustento_y_recuperacion(app, auth_client, liquid
                 playwright.expect(desplegable).to_have_class('lqc-editor lqc-pendiente')
                 # La cotización se muestra como código, sin botón; el detalle se abre desde Repositorio.
                 playwright.expect(fila.locator('td.lqc-codigo')).to_contain_text('LIQ-COT-TEST')
+                repo_caja = fila.locator('.lqc-repo-caja')
+                playwright.expect(repo_caja.locator('button.lqc-detalle-btn')).to_have_count(1)
+                playwright.expect(repo_caja.locator('a.lqc-repo-descargar')).to_have_attribute(
+                    'href', f'/liquidaciones/api/registros/{liquidacion}/expediente')
 
                 # Simula un volumen mayor sin insertar registros de negocio.
                 datos = auth_client.get('/liquidaciones/api/control/registros').json

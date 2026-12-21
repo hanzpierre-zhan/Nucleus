@@ -982,10 +982,23 @@
           const boton = el('button', 'lqc-detalle-btn ' + claseTono, etiqueta);
           boton.type = 'button';
           if (col.k === 'presupuesto' && estado) boton.title = texto + ' · ' + estado;
-          boton.addEventListener('click', () => (col.detalle === 'expediente'
-            ? window.location.assign('/liquidaciones/api/registros/' + c.id + '/expediente')
-            : detalle(c, col.detalle, col.t, col.k)));
-          celda.append(boton);
+          if (col.detalle === 'expediente') boton.title = 'Ver documentos del expediente ' + texto;
+          boton.addEventListener('click', () => detalle(c, col.detalle, col.t, col.k));
+          if (col.detalle === 'expediente') {
+            const caja = el('span', 'lqc-repo-caja');
+            const descargar = el('a', 'lqc-repo-descargar');
+            descargar.href = '/liquidaciones/api/registros/' + c.id + '/expediente';
+            descargar.download = '';
+            descargar.title = 'Descargar expediente (ZIP) · ' + texto;
+            descargar.setAttribute('aria-label', 'Descargar expediente (ZIP): ' + texto);
+            const icoDescarga = el('i', 'fa-solid fa-download');
+            icoDescarga.setAttribute('aria-hidden', 'true');
+            descargar.append(icoDescarga);
+            caja.append(boton, descargar);
+            celda.append(caja);
+          } else {
+            celda.append(boton);
+          }
         } else celda.textContent = col.k === 'po' && !valor ? '' : texto;
         if (col.k === 'presupuesto') celda.classList.add('lqc-codigo');
         if (col.k === 'cliente') celda.replaceChildren(chipProyecto(valor));

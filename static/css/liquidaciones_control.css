@@ -338,3 +338,15 @@ html body.theme-vercel .lqc-tabla button.lqc-detalle-btn.lqc-borrador[data-actio
   background: color-mix(in srgb, var(--ios-blue, #1d4ed8) 16%, var(--ios-card-bg));
   border-color: var(--ios-blue, #1d4ed8);
 }
+.lqc-repo-caja { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
+.lqc-repo-caja .lqc-detalle-btn { min-width: 0; }
+.lqc-tabla a.lqc-repo-descargar {
+  flex: 0 0 26px; display: inline-grid; place-items: center; width: 26px; height: 26px;
+  border-radius: 7px; border: 1px solid color-mix(in srgb, var(--ios-blue, #1d4ed8) 24%, var(--ios-hairline));
+  background: color-mix(in srgb, var(--ios-blue, #1d4ed8) 9%, var(--ios-card-bg));
+  color: var(--ios-blue, #1d4ed8); text-decoration: none; font-size: 11px;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.lqc-tabla a.lqc-repo-descargar:hover {
+  background: var(--ios-blue, #1d4ed8); border-color: var(--ios-blue, #1d4ed8); color: #fff;
+}
