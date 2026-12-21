@@ -12,12 +12,13 @@
   const COLOR = {
     CLARO: '#e34948', ENTEL: '#2a78d6', INTEGRATEL: '#14a3a3', PEXT: '#6250d6',
   };
-  const PALETA = ['#2a78d6', '#14a3a3', '#e34948', '#eb6834', '#6250d6', '#0e7490', '#a55813', '#64748b'];
+  const PALETA = ['#2a78d6', '#0e9bb5', '#16a36a', '#e08a00', '#e05252', '#7c5cd6', '#64748b'];
   const ETAPA = {
-    pendiente: {nombre: 'Falta preparar', color: '#f59e0b'},
+    pendiente: {nombre: 'Falta preparar', color: '#e08a00'},
     tramite: {nombre: 'En trámite de cobro', color: '#2a78d6'},
-    listo: {nombre: 'Listo para presentar', color: '#1baf7a'},
+    listo: {nombre: 'Listo para presentar', color: '#16a36a'},
   };
+  if (window.Chart && document.body) Chart.defaults.font.family = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
   const $ = id => document.getElementById(id);
   const num = v => Number(v || 0);
   const soles = v => 'S/ ' + num(v).toLocaleString('es-PE', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -32,7 +33,7 @@
     return {
       texto: s.getPropertyValue('--ios-label').trim() || '#16253b',
       suave: s.getPropertyValue('--ios-secondary').trim() || '#6b7280',
-      linea: 'rgba(137,135,129,.16)',
+      linea: 'rgba(127,127,127,.14)',
     };
   };
   const colorCliente = (nombre, i) => COLOR[String(nombre || '').toUpperCase()] || PALETA[i % PALETA.length];
@@ -117,6 +118,9 @@
         legend: {position: 'top', align: 'start',
           labels: {color: t.suave, boxWidth: 8, boxHeight: 8, boxPadding: 3, padding: 6, font: {size: 9.5}, usePointStyle: true}},
         tooltip: {
+          backgroundColor: 'rgba(17, 24, 39, .94)', titleColor: '#f8fafc', bodyColor: '#e5e7eb',
+          borderColor: 'rgba(255,255,255,.14)', borderWidth: 1, padding: 9, cornerRadius: 8,
+          boxPadding: 4, usePointStyle: true,
           callbacks: {
             label: ctx => (ctx.dataset.label ? ctx.dataset.label + ': ' : '') + soles(ctx.parsed.y ?? ctx.parsed.x ?? ctx.raw),
           },
@@ -173,10 +177,17 @@
       data: {
         labels: fechas.map(f => f.slice(8)),
         datasets: [
-          {label: 'Monto del día', data: montos, borderColor: '#2a78d6', backgroundColor: 'rgba(42,120,214,.14)',
-            fill: true, borderWidth: 2, tension: .3, pointRadius: 1.5, pointHoverRadius: 4, yAxisID: 'y'},
-          {label: 'Acumulado', data: acumulado, borderColor: '#6250d6', borderDash: [4, 3],
-            borderWidth: 1.5, tension: .22, pointRadius: 0, fill: false, yAxisID: 'y1'},
+          {label: 'Monto del día', data: montos, borderColor: '#2a78d6',
+            backgroundColor: ctx => {
+              const area = ctx.chart?.chartArea, c = ctx.chart?.ctx;
+              if (!area || !c) return 'rgba(42,120,214,.12)';
+              const g = c.createLinearGradient(0, area.top, 0, area.bottom);
+              g.addColorStop(0, 'rgba(42,120,214,.30)'); g.addColorStop(1, 'rgba(42,120,214,.02)');
+              return g;
+            },
+            fill: true, borderWidth: 2.2, tension: .32, pointRadius: 0, pointHoverRadius: 4, pointHitRadius: 10, yAxisID: 'y'},
+          {label: 'Acumulado', data: acumulado, borderColor: '#7c5cd6', borderDash: [5, 4],
+            borderWidth: 1.6, tension: .22, pointRadius: 0, fill: false, yAxisID: 'y1'},
         ],
       },
       options: {
@@ -214,7 +225,7 @@
         datasets: [{
           label: 'Monto', data: clientes.map(c => num(c.monto)),
           backgroundColor: clientes.map((c, i) => colorCliente(c.nombre, i)),
-          borderRadius: 4, maxBarThickness: 48,
+          borderRadius: 6, maxBarThickness: 46,
         }],
       },
       options: {
@@ -243,10 +254,10 @@
         labels: etapas.map(e => e.nombre),
         datasets: [{data: etapas.map(e => num(e.monto)),
           backgroundColor: etapas.map(e => ETAPA[e.clave]?.color || '#64748b'),
-          borderColor: 'rgba(0,0,0,0)', borderWidth: 2, hoverOffset: 5}],
+          borderColor: 'rgba(0,0,0,0)', borderWidth: 0, spacing: 2, hoverOffset: 6}],
       },
       options: {
-        cutout: '62%',
+        cutout: '66%',
         layout: {padding: 2},
         plugins: {
           legend: {position: 'bottom', align: 'start', labels: {color: tema().suave, boxWidth: 8, boxHeight: 8, boxPadding: 3, padding: 5, font: {size: 9.5}, usePointStyle: true}},
@@ -275,7 +286,7 @@
         datasets: [{
           label: opciones.label || 'Monto', data: lista.map(x => num(x.monto)),
           backgroundColor: lista.map((_, i) => colores[i % colores.length]),
-          borderRadius: 3, maxBarThickness: 15,
+          borderRadius: 5, maxBarThickness: 16,
         }],
       },
       options: {

@@ -2,11 +2,12 @@
 {% block title %}Liquidaciones · Nucleus{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/analytics-comun.css', v=10) }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard-liquidaciones.css', v=7) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard-liquidaciones.css', v=8) }}">
 {% from '_dashboard_header.html' import dashboard_header with context %}
 {% set d = dashboard %}
 {% macro soles(monto) -%}S/ {{ '{:,.2f}'.format(monto or 0) }}{%- endmacro %}
 {% macro pct(parte, base) -%}{{ ((parte / base * 100) if base else 0)|round(1) }} %{%- endmacro %}
+{% macro ancho(parte, base) -%}{{ ((parte / base * 100) if base else 0)|round(1) }}{%- endmacro %}
 <section class="di-page dl-page" aria-label="Liquidaciones">
   {% call dashboard_header('Liquidaciones', '', '', 5) %}
     <form class="di-filters dl-filtros" method="get">
@@ -49,24 +50,29 @@
           {% endfor %}
         </select>
       </label>
-      <button type="submit" class="dl-accion">Aplicar</button>
+      <button type="submit" class="dl-accion"><i class="fa-solid fa-filter" aria-hidden="true"></i> Aplicar</button>
     </form>
   {% endcall %}
 
   <div class="dl-indicadores">
     <div class="dl-indicador dl-total">
-      <span class="dl-etiqueta">Total</span>
+      <div class="dl-card-top"><span class="dl-etiqueta">Total</span><span class="dl-badge">100 %</span></div>
       <strong class="dl-numero">{{ soles(d.total.monto) }}</strong>
       <small class="dl-pie"><strong>{{ d.total.n }} {{ 'caso' if d.total.n == 1 else 'casos' }}</strong> en total</small>
+      <span class="dl-progreso"><i style="width:100%"></i></span>
     </div>
     {% for clave, etiqueta in d.etapas.items() %}
     {% set valor = d.totales[clave] %}
     <a class="dl-indicador dl-{{ clave }}" href="{{ url_for('pages.analytics_liquidaciones', mes=d.mes, proyecto=d.proyecto, casuistica=d.casuistica, subtipo=d.subtipo, estado=d.estado, etapa=clave) }}#dl-graficos"
        title="{{ etiqueta }}"
        {% if d.etapa == clave %}aria-current="true"{% endif %}>
-      <span class="dl-etiqueta">{{ etiqueta }}</span>
+      <div class="dl-card-top">
+        <span class="dl-etiqueta">{{ etiqueta }}</span>
+        <span class="dl-badge">{{ pct(valor.monto, d.total.monto) }}</span>
+      </div>
       <strong class="dl-numero">{{ soles(valor.monto) }}</strong>
-      <small class="dl-pie"><strong>{{ valor.n }} {{ 'caso' if valor.n == 1 else 'casos' }}</strong> · {{ pct(valor.monto, d.total.monto) }} % del monto · {{ pct(valor.n, d.total.n) }} % de casos</small>
+      <small class="dl-pie"><strong>{{ valor.n }} {{ 'caso' if valor.n == 1 else 'casos' }}</strong> · {{ pct(valor.n, d.total.n) }} de casos</small>
+      <span class="dl-progreso"><i style="width:{{ ancho(valor.monto, d.total.monto) }}%"></i></span>
     </a>
     {% endfor %}
   </div>
@@ -78,27 +84,27 @@
 
   <div class="dl-graficos" id="dl-graficos">
     <article class="dl-grafico dl-grafico-ancho">
-      <header><h3>Monto por día</h3><p>Línea: monto del día · punteada: acumulado</p></header>
+      <header><span class="dl-punto dl-punto-azul"></span><h3>Monto por día</h3><p>Línea: monto del día · punteada: acumulado</p></header>
       <div class="dl-canvas"><canvas id="dl-chart-dias" role="img" aria-label="Monto liquidado por día y acumulado del mes"></canvas></div>
     </article>
     <article class="dl-grafico">
-      <header><h3>Etapas</h3><p>Distribución del monto</p></header>
+      <header><span class="dl-punto dl-punto-naranja"></span><h3>Etapas</h3><p>Distribución del monto</p></header>
       <div class="dl-canvas"><canvas id="dl-chart-etapas" role="img" aria-label="Distribución del monto por etapa"></canvas></div>
     </article>
     <article class="dl-grafico">
-      <header><h3>Monto por proyecto</h3><p>Total por cliente</p></header>
+      <header><span class="dl-punto dl-punto-verde"></span><h3>Monto por proyecto</h3><p>Total por cliente</p></header>
       <div class="dl-canvas"><canvas id="dl-chart-proyectos" role="img" aria-label="Monto por proyecto"></canvas></div>
     </article>
     <article class="dl-grafico">
-      <header><h3>Casuística</h3><p>Monto por tipo</p></header>
+      <header><span class="dl-punto dl-punto-morado"></span><h3>Casuística</h3><p>Monto por tipo</p></header>
       <div class="dl-canvas"><canvas id="dl-chart-casuistica" role="img" aria-label="Monto por casuística"></canvas></div>
     </article>
     <article class="dl-grafico">
-      <header><h3>Estado</h3><p>Estado de liquidación</p></header>
+      <header><span class="dl-punto dl-punto-celeste"></span><h3>Estado</h3><p>Estado de liquidación</p></header>
       <div class="dl-canvas"><canvas id="dl-chart-estados" role="img" aria-label="Monto por estado de liquidación"></canvas></div>
     </article>
   </div>
 </section>
 <script id="dl-datos" type="application/json">{{ d.graficos|tojson }}</script>
-<script src="{{ url_for('static', filename='js/dashboard-liquidaciones.js', v=4) }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard-liquidaciones.js', v=5) }}"></script>
 {% endblock %}
