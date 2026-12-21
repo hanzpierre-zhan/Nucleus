@@ -350,3 +350,20 @@ html body.theme-vercel .lqc-tabla button.lqc-detalle-btn.lqc-borrador[data-actio
 .lqc-tabla a.lqc-repo-descargar:hover {
   background: var(--ios-blue, #1d4ed8); border-color: var(--ios-blue, #1d4ed8); color: #fff;
 }
+.lqc-menu-descarga {
+  position: fixed; z-index: 10000; min-width: 225px; max-width: 310px;
+  padding: 5px; border: 1px solid var(--ios-hairline, #d8e0eb); border-radius: 10px;
+  background: var(--ios-card-bg, #fff); color: var(--ios-label, #16253b);
+  box-shadow: 0 10px 28px rgb(15 23 42 / .22); font-size: 12px;
+}
+.lqc-menu-titulo {
+  padding: 5px 8px 6px; font-size: 10px; font-weight: 800; letter-spacing: .05em;
+  text-transform: uppercase; color: var(--ios-secondary, #526783); border-bottom: 1px solid var(--ios-hairline, #d8e0eb);
+  margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.lqc-menu-opcion {
+  display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 7px;
+  color: inherit; text-decoration: none; font-weight: 650; white-space: nowrap;
+}
+.lqc-menu-opcion i { width: 15px; text-align: center; color: var(--ios-blue, #1d4ed8); font-size: 11px; }
+.lqc-menu-opcion:hover, .lqc-menu-opcion:focus-visible { background: color-mix(in srgb, var(--ios-blue, #1d4ed8) 11%, transparent); outline: none; color: var(--ios-blue, #1d4ed8); }

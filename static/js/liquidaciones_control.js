@@ -304,6 +304,63 @@
     return boton;
   }
   const abrirEnPestana = url => () => window.open(url, '_blank', 'noopener');
+  let menuDescarga = null;
+  function cerrarMenuDescarga() {
+    if (menuDescarga) { menuDescarga.remove(); menuDescarga = null; }
+  }
+  function opcionesDescarga(caso) {
+    const ruta = '/liquidaciones/api/registros/' + caso.id;
+    const opciones = [['Expediente completo (ZIP)', ruta + '/expediente', 'fa-file-zipper']];
+    if (caso.cotizacion_generada) opciones.push(['Cotización (PDF)', ruta + '/pdf', 'fa-file-pdf']);
+    if (caso.reporte_fotografico && caso.reporte_fotografico !== 'Pendiente') {
+      opciones.push(['Reporte fotográfico (ZIP)', ruta + '/expediente?documentos=reporte', 'fa-images']);
+    }
+    if (caso.correo_adjunto) opciones.push(['Correo de validación', caso.correo_adjunto, 'fa-envelope']);
+    (caso.archivos_factura || []).forEach((url, i) => opciones.push([
+      'Factura adjunta' + ((caso.archivos_factura.length > 1) ? ' ' + (i + 1) : ''), url, 'fa-file-invoice']));
+    (caso.archivos_oc || []).forEach((url, i) => opciones.push([
+      'OC adjunta' + ((caso.archivos_oc.length > 1) ? ' ' + (i + 1) : ''), url, 'fa-file-contract']));
+    return opciones;
+  }
+  function abrirMenuDescarga(caso, boton, etiqueta) {
+    cerrarMenuDescarga();
+    const menu = el('div', 'lqc-menu-descarga');
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'Descargar documentos de ' + etiqueta);
+    menu.append(el('div', 'lqc-menu-titulo', etiqueta));
+    for (const [texto, url, icono] of opcionesDescarga(caso)) {
+      const opcion = el('a', 'lqc-menu-opcion');
+      opcion.href = url;
+      opcion.download = '';
+      opcion.setAttribute('role', 'menuitem');
+      opcion.append(el('i', 'fa-solid ' + icono), el('span', null, texto));
+      opcion.addEventListener('click', () => cerrarMenuDescarga());
+      menu.append(opcion);
+    }
+    document.body.append(menu);
+    menuDescarga = menu;
+    // La app usa zoom en el body; se corrige la posición para que el menú quede junto al botón.
+    const zoom = (document.body.getBoundingClientRect().width / (document.body.offsetWidth || 1)) || 1;
+    const r = boton.getBoundingClientRect();
+    const ancho = menu.offsetWidth || 240;
+    const alto = menu.offsetHeight || 200;
+    const vw = window.innerWidth / zoom;
+    const vh = window.innerHeight / zoom;
+    let left = r.right / zoom - ancho;
+    let top = r.bottom / zoom + 5;
+    left = Math.max(8, Math.min(left, vw - ancho - 8));
+    if (top + alto > vh - 8) top = Math.max(8, r.top / zoom - alto - 5);
+    menu.style.left = left + 'px';
+    menu.style.top = top + 'px';
+  }
+  document.addEventListener('click', evento => {
+    if (menuDescarga && !menuDescarga.contains(evento.target)) cerrarMenuDescarga();
+  });
+  document.addEventListener('keydown', evento => {
+    if (evento.key === 'Escape') cerrarMenuDescarga();
+  });
+  window.addEventListener('resize', cerrarMenuDescarga);
+  document.addEventListener('scroll', cerrarMenuDescarga, true);
   function iconoEnlace(titulo, url, icono, clase) {
     const enlaceIcono = el('a', 'lqc-icono ' + (clase || 'lqc-azul'));
     enlaceIcono.href = url;
@@ -989,8 +1046,16 @@
             const descargar = el('a', 'lqc-repo-descargar');
             descargar.href = '/liquidaciones/api/registros/' + c.id + '/expediente';
             descargar.download = '';
-            descargar.title = 'Descargar expediente (ZIP) · ' + texto;
-            descargar.setAttribute('aria-label', 'Descargar expediente (ZIP): ' + texto);
+            descargar.title = 'Descargar documentos · ' + texto;
+            descargar.setAttribute('aria-label', 'Descargar documentos de ' + texto);
+            descargar.setAttribute('aria-haspopup', 'menu');
+            descargar.addEventListener('click', evento => {
+              evento.preventDefault();
+              evento.stopPropagation();
+              if (menuDescarga && menuDescarga.dataset.caso === String(c.id)) { cerrarMenuDescarga(); return; }
+              abrirMenuDescarga(c, descargar, texto);
+              if (menuDescarga) menuDescarga.dataset.caso = String(c.id);
+            });
             const icoDescarga = el('i', 'fa-solid fa-download');
             icoDescarga.setAttribute('aria-hidden', 'true');
             descargar.append(icoDescarga);
