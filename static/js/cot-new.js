@@ -50,10 +50,10 @@
   const botonCargadas = $('cn-facturas-cargadas');
   let soloPendientes = false;
   let soloCargadas = false;
+  let ocultarAntiguos = false;
+  try { ocultarAntiguos = localStorage.getItem('cn-ocultar-antiguos') === '1'; } catch (_) {}
   let cotizaciones = [], tab = TAB_COTIZACIONES, cliente = '', orden = null, filtros = {}, busquedas = {};
   let modoRegularizacion = false;
-  let ocultarAnteriores = false;
-  try { ocultarAnteriores = localStorage.getItem('cn-ocultar-anteriores') === '1'; } catch (_) {}
   try { tab = localStorage.getItem('cn-tab') || tab; } catch (_) {}
   if (!Object.hasOwn(NOMBRE_TAB, tab)) tab = TAB_COTIZACIONES;
   const enPestana = (c, pestana) => {
@@ -69,8 +69,6 @@
     m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
     return m ? new Date(+m[3], m[2] - 1, +m[1]).getTime() : 0;
   }
-  const CORTE_ANTIGUOS = new Date(2026, 10, 1).getTime();
-  const esAnteriorNoviembre = c => { const f = fechaValor(c.FECHA); return !!f && f < CORTE_ANTIGUOS; };
   // Cómo se atiende la cotización aprobada: Caja chica, Proveedor o Tránsito.
   const atencion = c => ({'caja chica': 'Caja chica', proveedor: 'Proveedor', transito: 'Tránsito', 'tránsito': 'Tránsito'})[String(c['TIPO GASTO APROBACION'] || '').trim().toLowerCase()] || '';
   // Estados independientes de la pestaña: corren desde que el cliente aprueba.
@@ -360,8 +358,9 @@
   }
   document.addEventListener('click', e => { const c = $('cn-filtro'); if (!c.hidden && !c.contains(e.target)) c.hidden = true; });
 
-  const delCliente = () => cotizaciones.filter(c => (!cliente || c.familia === cliente)
-    && (!ocultarAnteriores || !esAnteriorNoviembre(c)));
+  // Los casos anteriores a noviembre (jul–oct) se pueden ocultar desde la tuerca.
+  const sinAntiguos = lista => ocultarAntiguos ? lista.filter(c => !c.anterior_noviembre) : lista;
+  const delCliente = () => sinAntiguos(cotizaciones).filter(c => !cliente || c.familia === cliente);
   // Proveedor: casos con factura, OC y subtotal ya cargados (salen de la pestaña al completarse).
   const cargadoProveedor = c => usaDocumentos(c) && !!c.documentos_ok && !c.pestanas.includes('cancelado');
   function base(excepto) {
@@ -1777,13 +1776,18 @@
     else if (p === 'cajachica') {
       if (c.vinculo_cc && c.vinculo_cc.id) verCaja();
       else lista.push(['Registrar pago', 'cn-verde', 'fa-money-bill-wave', () => pagar(c)]);
+      lista.push(['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     } else if (p === 'proveedor') {
       if (regular || !c['FECHA PAGO']) lista.push(['Cargar voucher de depósito', 'cn-verde', 'fa-receipt', () => pagar(c)]);
       lista.push(['Derivar a Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'proveedor', 'cajachica', 'Caja chica')]);
+      lista.push(['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     } else if (p === 'oc') {
       lista.push(['Factura y OC del proveedor', 'cn-morado', 'fa-file-arrow-up', () => proveedor(c)]);
       lista.push(['Derivar a Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'oc', 'cajachica', 'Caja chica')]);
-    } else if (p === 'transito') lista.push(['Pasar a OC (se encontró proveedor)', 'cn-morado', 'fa-file-invoice', () => transitoAProveedor(c)]);
+    } else if (p === 'transito') {
+      lista.push(['Pasar a OC (se encontró proveedor)', 'cn-morado', 'fa-file-invoice', () => transitoAProveedor(c)]);
+      lista.push(['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
+    }
     if (soloPendientes && c.pestanas.includes('pendientes')) lista.push(
       ['Completar WO y site', 'cn-naranja', 'fa-location-dot', () => completarWoSite(c)]);
     if (p === 'atendido' && c['ADJUNTO CORREO CLIENTE']) {
@@ -1979,7 +1983,7 @@
     if (botonEliminar) { botonEliminar.disabled = eliminando || !seleccionadas.size; botonEliminar.hidden = !seleccionadas.size; }
     $('cc-excel').disabled = !cotizaciones.length;
     if (!visibles.length) {
-      const hay = soloPendientes || soloCargadas || Object.keys(filtros).length || Object.keys(busquedas).length || $('cc-buscar').value.trim();
+      const hay = soloPendientes || soloCargadas || ocultarAntiguos || Object.keys(filtros).length || Object.keys(busquedas).length || $('cc-buscar').value.trim();
       lista.append(el('p', 'cc-vacio', hay ? 'Ninguna cotización coincide con los filtros.' : 'No hay cotizaciones en esta etapa.'));
       return;
     }
@@ -2021,8 +2025,7 @@
     botonCliente.closest('.cc-proyecto-pill').classList.toggle('activo', !!cliente);
     opcionesCliente.forEach(b => {
       b.setAttribute('aria-selected', String(b.dataset.valor === cliente));
-      b.lastChild.textContent = cotizaciones.filter(c => (!b.dataset.valor || c.familia === b.dataset.valor)
-        && (!ocultarAnteriores || !esAnteriorNoviembre(c))).length;
+      b.lastChild.textContent = sinAntiguos(cotizaciones).filter(c => !b.dataset.valor || c.familia === b.dataset.valor).length;
     });
   }
 
@@ -2058,16 +2061,19 @@
 
   // ── Tuerca ──
   function actualizarRegularizacion() {
-    const txt = $('cn-regularizacion-txt');
-    if (txt) txt.textContent = modoRegularizacion ? 'Desactivar modo regularización' : 'Activar regularización (01 nov–15 dic)';
     const opcion = document.querySelector('#cn-ajustes-menu [data-accion="regularizacion"]');
-    if (opcion) opcion.classList.toggle('activo', modoRegularizacion);
+    if (opcion) {
+      opcion.classList.toggle('activo', modoRegularizacion);
+      opcion.setAttribute('aria-checked', String(modoRegularizacion));
+    }
   }
-  function actualizarAnteriores() {
-    const txt = $('cn-anteriores-txt');
-    if (txt) txt.textContent = ocultarAnteriores ? 'Mostrar casos anteriores a noviembre' : 'Ocultar casos anteriores a noviembre';
-    const opcion = document.querySelector('#cn-ajustes-menu [data-accion="anteriores"]');
-    if (opcion) opcion.classList.toggle('activo', ocultarAnteriores);
+  function actualizarAntiguos() {
+    const txt = $('cn-antiguos-txt');
+    if (txt) txt.textContent = ocultarAntiguos ? 'Mostrar históricos' : 'Ocultar históricos';
+    const icono = $('cn-antiguos-icono');
+    if (icono) icono.className = 'fa-solid ' + (ocultarAntiguos ? 'fa-eye' : 'fa-eye-slash');
+    const opcion = document.querySelector('#cn-ajustes-menu [data-accion="antiguos"]');
+    if (opcion) opcion.classList.toggle('activo', ocultarAntiguos);
   }
   const ajustes = $('cn-ajustes-btn'), menu = $('cn-ajustes-menu');
   const cerrarMenu = () => { menu.hidden = true; ajustes.setAttribute('aria-expanded', 'false'); };
@@ -2089,40 +2095,12 @@
       } catch (err) { avisar(err.message); }
       return;
     }
-    if (a === 'anteriores') {
-      ocultarAnteriores = !ocultarAnteriores;
-      try { localStorage.setItem('cn-ocultar-anteriores', ocultarAnteriores ? '1' : '0'); } catch (_) {}
-      actualizarAnteriores();
-      seleccionadas.clear();
+    if (a === 'antiguos') {
+      ocultarAntiguos = !ocultarAntiguos;
+      try { localStorage.setItem('cn-ocultar-antiguos', ocultarAntiguos ? '1' : '0'); } catch (_) {}
+      actualizarAntiguos();
       pintar();
-      avisar(ocultarAnteriores ? 'Se ocultaron los casos anteriores a noviembre.' : 'Se muestran todos los casos, incluidos los anteriores a noviembre.');
-      return;
     }
-    if (a === 'pdfs') return $('cn-pdfs').showModal();
-    if (a === 'copiar') {
-      const filas = base(), cols = columnasTab(), texto = [cols.map(c => COLUMNAS[c].titulo).join('\t'),
-        ...filas.map(f => cols.map(c => String(COLUMNAS[c].texto(f)).replace(/\s+/g, ' ')).join('\t'))].join('\n');
-      try { await navigator.clipboard.writeText(texto); avisar(filas.length + ' filas copiadas. Pégalas en Excel o Google Sheets.'); }
-      catch (_) { avisar('No se pudo copiar al portapapeles.'); }
-      return;
-    }
-    if (a === 'limpiar') { filtros = {}; busquedas = {}; orden = null; cliente = ''; soloPendientes = false; soloCargadas = false; $('cc-buscar').value = ''; }
-    if (a === 'restablecer') { columnas = Object.keys(COLUMNAS); guardarColumnas(); }
-    pintar();
-  });
-  // PDFs en lote: el mismo servicio de Cotizaciones.
-  const formPdfs = $('cn-pdfs-form');
-  formPdfs.querySelector('.cc-motivo-cancelar').addEventListener('click', () => $('cn-pdfs').close());
-  formPdfs.addEventListener('submit', async e => {
-    e.preventDefault();
-    const error = formPdfs.querySelector('.cc-alerta'); error.hidden = true;
-    try {
-      const r = await fetch('/api/cotizacion/descargar_lote', {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({desde: formPdfs.desde.value, hasta: formPdfs.hasta.value})});
-      if (!r.ok) throw Error((await r.json().catch(() => ({}))).error || 'No se pudieron descargar los PDFs.');
-      descargar(await r.blob(), 'Cotizaciones-' + formPdfs.desde.value + '_' + formPdfs.hasta.value + '.zip');
-      $('cn-pdfs').close();
-    } catch (err) { error.textContent = err.message; error.hidden = false; }
   });
 
   document.querySelectorAll('.cn-tab').forEach(b => b.addEventListener('click', () => {
@@ -2165,6 +2143,7 @@
       cotizaciones = j.cotizaciones; usuarios = j.usuarios || {};
       modoRegularizacion = !!j.regularizacion;
       actualizarRegularizacion();
+      actualizarAntiguos();
       pintar();
       return true;
     } catch (_) {
@@ -2173,6 +2152,6 @@
     }
   }
   pintarEncabezado();
-  actualizarAnteriores();
+  actualizarAntiguos();
   cargar();
 })();

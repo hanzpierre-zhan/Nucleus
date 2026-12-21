@@ -81,8 +81,8 @@
 
                 {% if _rol not in ['gestor', 'contrata'] %}
                 <div class="sidebar-section-label">Indicadores</div>
-                <a href="/analytics" class="sidebar-link {% if request.path.startswith('/analytics') or request.path == '/dashboard' %}active{% endif %}" data-nav="/analytics" title="Dashboard">
-                    <i class="fa-solid fa-chart-pie"></i> <span class="sidebar-link-text">Dashboard</span>
+                <a href="/analytics" class="sidebar-link {% if request.path.startswith('/analytics') or request.path == '/dashboard' %}active{% endif %}" data-nav="/analytics" title="Liquidaciones">
+                    <i class="fa-solid fa-chart-pie"></i> <span class="sidebar-link-text">Liquidaciones</span>
                 </a>
                 {% endif %}
 

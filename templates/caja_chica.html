@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Caja Chica · Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/css/caja-chica.css?v=116">
+<link rel="stylesheet" href="/static/css/caja-chica.css?v=117">
 <section class="cc-gestion" aria-label="Caja Chica" data-gestionar="{{ 'si' if puede_gestionar else 'no' }}"
          data-eliminar="{{ 'si' if puede_eliminar else 'no' }}" data-admin="{{ 'si' if administra_catalogo else 'no' }}"
          data-columnas="{{ orden_columnas|tojson|forceescape }}" data-csrf="{{ csrf }}">
@@ -52,7 +52,6 @@
             title="Filtrar las solicitudes con CM o site pendiente en la etapa actual">
       <i class="fa-solid fa-filter" aria-hidden="true"></i> CM / Site pendiente <span class="cc-cuenta">0</span>
     </button>
-    <button type="button" id="cc-solo-lote-entel" class="cc-solo-pendientes" aria-pressed="false" hidden>Solo casos del Excel</button>
     <div class="cc-exportar">
       <button type="button" id="cc-excel" class="cc-excel" disabled aria-haspopup="menu" aria-expanded="false" aria-controls="cc-exportar-menu"
               data-url="{{ url_for('caja_chica.gestion_exportar') }}" data-csrf="{{ csrf }}"
@@ -68,10 +67,6 @@
           <i class="fa-solid fa-square-check" aria-hidden="true"></i>
           <span><strong>Seleccionadas</strong><small id="cc-exportar-seleccion">Las que marcaste</small></span>
         </button>
-        <button type="button" role="menuitem" class="cc-exportar-opcion" data-alcance="lote-entel" hidden>
-          <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
-          <span><strong>Exportar solo casos del Excel</strong></span>
-        </button>
         <button type="button" role="menuitem" class="cc-exportar-opcion" data-alcance="todo">
           <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
           <span><strong>Exportar todo</strong><small id="cc-exportar-todo">Todo el historial</small></span>
@@ -84,12 +79,10 @@
       </button>
       {# Menú de opciones: agrega aquí nuevas acciones (un <button role="menuitem" data-accion="…">) y su caso en caja-chica.js. #}
       <div id="cc-ajustes-menu" class="cc-ajustes-menu" role="menu" hidden>
-        {% if ve_catalogo %}
-        <button type="button" role="menuitem" data-accion="catalogo" data-url="{{ url_for('caja_chica.gestion_catalogo') }}"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Conceptos de gasto</button>
+        {% if puede_gestionar %}
+        <button type="button" role="menuitemcheckbox" aria-checked="false" data-accion="regularizacion" title="Modo regularización (01 nov – 15 dic)"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> <span>Modo regularización</span><span class="cc-switch" aria-hidden="true"></span></button>
         {% endif %}
-        <button type="button" role="menuitem" data-accion="anteriores"><i class="fa-solid fa-calendar-minus" aria-hidden="true"></i> <span id="cc-anteriores-txt">Ocultar casos anteriores a noviembre</span></button>
-        <button type="button" role="menuitem" data-accion="limpiar"><i class="fa-solid fa-filter-circle-xmark" aria-hidden="true"></i> Limpiar filtros y búsquedas</button>
-        <button type="button" role="menuitem" data-accion="restablecer"><i class="fa-solid fa-table-columns" aria-hidden="true"></i> Restablecer columnas</button>
+        <button type="button" role="menuitem" data-accion="antiguos" title="Ocultar registros anteriores a noviembre"><i id="cc-antiguos-icono" class="fa-solid fa-eye-slash" aria-hidden="true"></i> <span id="cc-antiguos-txt">Ocultar históricos</span></button>
       </div>
     </div>
   </div>
@@ -125,5 +118,5 @@
     <small>Puede tardar unos segundos. No cierres la página.</small>
   </div>
 </div>
-<script src="/static/js/caja-chica.js?v=131" defer></script>
+<script src="/static/js/caja-chica.js?v=135" defer></script>
 {% endblock %}

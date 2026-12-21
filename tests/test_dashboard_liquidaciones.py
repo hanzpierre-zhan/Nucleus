@@ -52,10 +52,31 @@ def test_dashboard_liquidaciones_muestra_mes_actual_y_un_solo_enlace_finanzas(au
     assert respuesta.status_code == 200
     html = respuesta.get_data(as_text=True)
     assert 'value="2026-12" selected' in html
-    assert 'COT-DICIEMBRE' in html and 'COT-NOVIEMBRE' not in html
+    assert 'Desglose diario por cliente' in html
+    assert 'name="casuistica"' in html and 'name="subtipo"' in html and 'name="estado"' in html
+    assert 'S/ 100.00' in html
     assert 'href="/analytics/cotizaciones"' not in html
     assert 'href="/analytics/rendicion"' not in html
     assert 'href="/liquidaciones/?periodo=2026-12"' in html
     anterior = auth_client.get('/analytics/liquidaciones?mes=2026-11').get_data(as_text=True)
     assert 'value="2026-11" selected' in anterior
-    assert 'COT-NOVIEMBRE' in anterior and 'Aprobación del cliente' in anterior
+    assert 'S/ 100.00' in anterior
+
+
+def test_dashboard_liquidaciones_desglose_diario_y_filtros_por_casuistica():
+    filas = [
+        caso('A', fecha_fin='2026-12-02', fecha_inicio='2026-12-02', tipo='ACARREO', subtipo='COMBUSTIBLE'),
+        caso('B', fecha_fin='2026-12-02', fecha_inicio='2026-12-02', nombre_proyecto='ENTEL', tipo='ALQUILER'),
+        caso('C', fecha_fin='2026-12-05', fecha_inicio='2026-12-05', tipo='ALQUILER', estado_liquidacion='Observado'),
+    ]
+    d = dashboard_liquidaciones.indicadores(filas, hoy=date(2026, 12, 6))
+    assert d['diario']['clientes'] == ['CLARO', 'ENTEL']
+    assert d['diario']['total'] == {'n': 3, 'monto': Decimal('300.00')}
+    assert d['diario']['por_cliente']['CLARO'] == {'n': 2, 'monto': Decimal('200.00')}
+    dia2 = next(f for f in d['diario']['filas'] if f['fecha'] == '2026-12-02')
+    assert dia2['n'] == 2 and dia2['por_cliente']['ENTEL']['n'] == 1
+    alquiler = dashboard_liquidaciones.indicadores(filas, hoy=date(2026, 12, 6), casuistica='ALQUILER')
+    assert alquiler['total']['n'] == 2
+    assert alquiler['diario']['clientes'] == ['CLARO', 'ENTEL']
+    observado = dashboard_liquidaciones.indicadores(filas, hoy=date(2026, 12, 6), estado='Observado')
+    assert observado['total']['n'] == 1 and observado['diario']['total']['n'] == 1

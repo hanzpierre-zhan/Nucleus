@@ -2,7 +2,7 @@
 {% block title %}Cotizaciones · Nucleus{% endblock %}
 {% block content %}
 {# Mismo diseño que Caja Chica: reutiliza su hoja de estilos y sus clases cc-*. #}
-<link rel="stylesheet" href="/static/css/caja-chica.css?v=116">
+<link rel="stylesheet" href="/static/css/caja-chica.css?v=117">
 <link rel="stylesheet" href="/static/css/cot-new.css?v=61">
 <section class="cc-gestion cn-gestion" aria-label="Cotizaciones" data-gestionar="{{ 'si' if puede_gestionar else 'no' }}"
          data-proyecto="{{ proyecto_id }}" data-eliminar="{{ 'si' if puede_eliminar else 'no' }}"
@@ -66,14 +66,10 @@
       </button>
       {# Tuerca: aquí van las acciones que antes estaban sueltas en la barra. #}
       <div id="cn-ajustes-menu" class="cc-ajustes-menu" role="menu" hidden>
-        <button type="button" role="menuitem" data-accion="pdfs"><i class="fa-solid fa-file-arrow-down" aria-hidden="true"></i> Descargar PDFs por fecha</button>
         {% if puede_gestionar %}
-        <button type="button" role="menuitem" data-accion="regularizacion"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> <span id="cn-regularizacion-txt">Activar regularización (01 nov–15 dic)</span></button>
+        <button type="button" role="menuitemcheckbox" aria-checked="false" data-accion="regularizacion" title="Modo regularización (01 nov – 15 dic)"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> <span>Modo regularización</span><span class="cc-switch" aria-hidden="true"></span></button>
         {% endif %}
-        <button type="button" role="menuitem" data-accion="anteriores"><i class="fa-solid fa-calendar-minus" aria-hidden="true"></i> <span id="cn-anteriores-txt">Ocultar casos anteriores a noviembre</span></button>
-        <button type="button" role="menuitem" data-accion="copiar"><i class="fa-solid fa-copy" aria-hidden="true"></i> Copiar tabla</button>
-        <button type="button" role="menuitem" data-accion="limpiar"><i class="fa-solid fa-filter-circle-xmark" aria-hidden="true"></i> Limpiar filtros y búsquedas</button>
-        <button type="button" role="menuitem" data-accion="restablecer"><i class="fa-solid fa-table-columns" aria-hidden="true"></i> Restablecer columnas</button>
+        <button type="button" role="menuitem" data-accion="antiguos" title="Ocultar registros anteriores a noviembre"><i id="cn-antiguos-icono" class="fa-solid fa-eye-slash" aria-hidden="true"></i> <span id="cn-antiguos-txt">Ocultar históricos</span></button>
       </div>
     </div>
   </div>
@@ -91,17 +87,6 @@
     </header>
     <div id="cc-solicitud-contenido"></div>
   </dialog>
-  <dialog id="cn-pdfs" class="cc-motivo">
-    <form method="dialog" class="cc-motivo-form" id="cn-pdfs-form">
-      <header class="cc-motivo-cabeza"><span class="cc-motivo-icono"><i class="fa-solid fa-file-zipper" aria-hidden="true"></i></span>
-        <div><h3>PDFs en lote</h3><p>Rango de fechas de generación</p></div></header>
-      <span class="cc-motivo-etiqueta">Desde</span><input type="date" name="desde" required>
-      <span class="cc-motivo-etiqueta">Hasta</span><input type="date" name="hasta" required>
-      <p class="cc-alerta" hidden></p>
-      <nav class="cc-motivo-pie"><button type="button" class="cc-motivo-cancelar" value="">Cancelar</button>
-        <button type="submit" class="cc-motivo-ok"><i class="fa-solid fa-download" aria-hidden="true"></i><span>Descargar</span></button></nav>
-    </form>
-  </dialog>
 </section>
 <div id="cn-exportar-carga" class="cc-exportar-carga" role="status" aria-live="polite" hidden>
   <div class="cc-exportar-carga-caja">
@@ -113,5 +98,5 @@
 <script id="cn-config" type="application/json">{{ {'tipos_concepto': tipos_concepto, 'subtipos_concepto': subtipos_concepto, 'proyectos': proyectos_flm, 'solicitantes': solicitantes | dictsort(by='value'), 'nombres_cliente': nombres_cliente, 'supervisores': supervisores, 'supervisores_cliente': supervisores_cliente, 'bancos': bancos, 'responsables': responsables} | tojson }}</script>
 <script id="cn-proyecto-inicial" type="application/json">{{ proyecto_inicial|tojson }}</script>
 <script src="/static/js/filtro-fecha.js?v=1" defer></script>
-<script src="/static/js/cot-new.js?v=127" defer></script>
+<script src="/static/js/cot-new.js?v=133" defer></script>
 {% endblock %}

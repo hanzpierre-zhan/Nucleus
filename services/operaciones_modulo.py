@@ -419,7 +419,31 @@ def fotos_ficha_sustento(datos):
     return list(dict.fromkeys(u for u in urls if u))
 
 
+def _tiene_ficha_sustento(datos, estado=''):
+    if str(datos.get('_SUSTENTO_PDF') or '').strip():
+        return True
+    for campo in ('_SUSTENTO_FICHAS', '_SUSTENTOS_ADICIONALES'):
+        valor = datos.get(campo)
+        if isinstance(valor, dict) and valor:
+            return True
+    reporte = datos.get('OP_REPORTE') if isinstance(datos.get('OP_REPORTE'), dict) else {}
+    if reporte.get('fotos') or reporte.get('pdf'):
+        return True
+    if any(datos.get(c) for c in ('_EVIDENCIA_INICIO', '_EVIDENCIA_PROCESO', '_EVIDENCIA_CIERRE')):
+        return True
+    return estado == 'documentado'
+
+
+def _tiene_facturas_adjuntas(datos):
+    registros = datos.get('_PROVEEDOR_REGISTROS') if isinstance(datos.get('_PROVEEDOR_REGISTROS'), list) else []
+    urls = [str(r.get('url') or '').strip() for r in registros if isinstance(r, dict) and str(r.get('url') or '').strip()]
+    if not urls:
+        urls = [str(u).strip() for u in (datos.get('_PROVEEDOR_FACTURAS') or []) if isinstance(u, str) and str(u).strip()]
+    return bool(urls)
+
+
 def fila_operacion(rid, key, datos):
+    from services import regularizacion as reg
     estado = estado_operacion(datos)
     reporte = datos.get('OP_REPORTE') if isinstance(datos.get('OP_REPORTE'), dict) else {}
     if estado == 'documentado':
@@ -429,6 +453,7 @@ def fila_operacion(rid, key, datos):
             reporte = {**reporte, 'fotos': fotos_todas}
     return {
         'id': rid, 'key': key,
+        'anterior_noviembre': reg.anterior_a_noviembre(reg.fecha_operacion(datos)),
         'cotizacion': str(datos.get('N° COTIZACION') or key or '').strip(),
         'cliente': _familia(datos),
         'cliente_nombre': str(datos.get('NOMBRE CLIENTE') or datos.get('CLIENTE') or '').strip(),
@@ -475,7 +500,10 @@ def fila_operacion(rid, key, datos):
         'extorno_foto': str(datos.get('OP_EXTORNO_FOTO') or '').strip(),
         'extorno_comentario': str(datos.get('OP_EXTORNO_COMENTARIO') or '').strip(),
         'comprobante_foto': str(datos.get('OP_COMPROBANTE_FOTO') or '').strip(),
-        'tiene_facturas': bool(datos.get('_PROVEEDOR_REGISTROS') or datos.get('_PROVEEDOR_FACTURAS')),
+        'correo_cliente': (lambda u: u if u.startswith('/api/cotizacion/correo/') else '')(str(datos.get('ADJUNTO CORREO CLIENTE') or '').strip()),
+        'nombre_correo': str(datos.get('NOMBRE CORREO CLIENTE') or '').strip(),
+        'tiene_facturas': _tiene_facturas_adjuntas(datos),
+        'tiene_ficha': _tiene_ficha_sustento(datos, estado),
         'bitacora': bitacora_operacion(datos),
         'reporte': reporte,
         'actualizado': str(datos.get('OP_ACTUALIZADO') or '').strip(),

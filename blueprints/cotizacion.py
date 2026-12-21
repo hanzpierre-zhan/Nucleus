@@ -2121,6 +2121,10 @@ def _guardar_sustento(datos, finalizar=False):
             valor=str(nuevo.get(campo) or '').strip()
             d[campo]=valor
             d[nombre]=valor[:10]
+        # Las mismas fechas son la fecha de programación y la fecha de culminación
+        # que se ven en Operaciones y en Liquidaciones Control.
+        d['OP_FECHA_PROGRAMADA']=str(nuevo.get('INICIO EJECUCION') or '').strip()[:10]
+        d['OP_FECHA_FIN']=str(nuevo.get('FIN EJECUCION') or '').strip()[:10]
     wo_definida = guardar_ficha(d, wo, claves, manual) if manual is not None else wo
     if manual is not None: nuevo['_SUSTENTO_MANUAL'] = manual
     if wo_definida:

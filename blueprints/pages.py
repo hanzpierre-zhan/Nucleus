@@ -669,10 +669,21 @@ def analytics_liquidaciones():
     if not puede_cotizaciones(user_id, user_rol, session.get('current_proyecto_nombre')):
         abort(403)
     from blueprints.refacturable import _registros
+    from services.cotizacion_conceptos import clasificar
     from services.dashboard_liquidaciones import indicadores
-    dashboard = indicadores(_registros(resumen=True), mes=request.args.get('mes'),
+    fuentes = {}
+    registros = _registros(resumen=True, fuentes_control=fuentes)
+    for registro in registros:
+        datos = (fuentes.get(registro.get('id')) or ({}, None))[0] or {}
+        tipo, subtipo = clasificar(datos)
+        registro['tipo'] = tipo or str(datos.get('TIPO DE COTIZACION') or datos.get('TIPO DE CONCEPTO') or '').strip()
+        registro['subtipo'] = subtipo or str(datos.get('SUBTIPO DE COTIZACION') or datos.get('SUBTIPO DE CONCEPTO') or '').strip()
+    dashboard = indicadores(registros, mes=request.args.get('mes'),
                             proyecto=request.args.get('proyecto', ''), etapa=request.args.get('etapa', ''),
-                            pagina=request.args.get('pagina', 1, type=int))
+                            pagina=request.args.get('pagina', 1, type=int),
+                            casuistica=request.args.get('casuistica', ''),
+                            subtipo=request.args.get('subtipo', ''),
+                            estado=request.args.get('estado', ''))
     return render_template('dashboard_liquidaciones.html', dashboard=dashboard,
                            proyectos_list=get_menu_proyectos(user_id, user_rol))
 

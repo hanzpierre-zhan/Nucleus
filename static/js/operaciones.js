@@ -11,28 +11,26 @@
   const dialogo = $('cc-solicitud-dialogo');
   const CLIENTES = {CLARO: 'Claro', ENTEL: 'Entel', INTEGRATEL: 'Integratel', PEXT: 'PEXT'};
   const TABS = [...document.querySelectorAll('.op-tab')].map(b => b.dataset.tab);
-  const tabExtorno = document.querySelector('.op-tab[data-tab="extorno"]');
-  let verExtorno = true;
-  try { verExtorno = localStorage.getItem('op-ver-extorno') !== '0'; } catch (_) {}
   const NOMBRE_TAB = {pdt_presupuesto: 'Pdt. de Presupuesto', pdt_programar: 'Pdt. Programar', en_ejecucion: 'En Ejecución', culminado: 'Culminado', documentado: 'Documentado', extorno: 'Extorno'};
   let casos = [], supervisores = {}, estatusCatalogo = [], tab = TABS[0] || 'pdt_presupuesto', busqueda = '', cliente = '';
   let modoRegularizacion = false;
-  let ocultarAnteriores = false;
-  try { ocultarAnteriores = localStorage.getItem('op-ocultar-anteriores') === '1'; } catch (_) {}
+  let ocultarAntiguos = false;
+  try { ocultarAntiguos = localStorage.getItem('op-ocultar-antiguos') === '1'; } catch (_) {}
   const ETAPAS_ESPEJO = ['pdt_programar', 'en_ejecucion', 'culminado'];
+  // En regularización el caso se ve en su etapa y en las siguientes del flujo.
+  // Cuando se regulariza y avanza de etapa, deja de mostrarse en las anteriores.
   const enPestana = (c, pestana) => {
-    const espejo = modoRegularizacion && c.regularizable && ETAPAS_ESPEJO.includes(c.estado);
-    if (espejo) return ETAPAS_ESPEJO.includes(pestana);
-    return c.estado === pestana;
+    if (c.estado === pestana) return true;
+    if (!modoRegularizacion || !c.regularizable) return false;
+    const actual = ETAPAS_ESPEJO.indexOf(c.estado);
+    const destino = ETAPAS_ESPEJO.indexOf(pestana);
+    return actual >= 0 && destino > actual;
   };
+  const regularizableEnTab = c => modoRegularizacion && c.regularizable
+    && ETAPAS_ESPEJO.includes(c.estado) && enPestana(c, tab);
   let orden = null, filtros = new Map(), busquedas = {};
   const seleccionadas = new Set();
-  try { const guardado = localStorage.getItem('op-tab'); if (TABS.includes(guardado) && (guardado !== 'extorno' || verExtorno)) tab = guardado; } catch (_) {}
-  function aplicarVistaExtorno() {
-    if (tabExtorno) tabExtorno.hidden = !verExtorno;
-    const txt = $('op-ver-extorno-txt');
-    if (txt) txt.textContent = verExtorno ? 'Ocultar extorno (cerrados)' : 'Ver extorno (cerrados)';
-  }
+  try { const guardado = localStorage.getItem('op-tab'); if (TABS.includes(guardado)) tab = guardado; } catch (_) {}
   const hoy = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 
   function fechaValor(t) {
@@ -42,11 +40,6 @@
     if (!m) return null;
     return new Date(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0));
   }
-  const CORTE_ANTIGUOS = new Date(2026, 10, 1).getTime();
-  const esAnteriorNoviembre = c => {
-    const f = fechaValor(c.fecha_cotizacion || c.fecha_aprobacion);
-    return !!f && f.getTime() < CORTE_ANTIGUOS;
-  };
   function fechaTexto(t) {
     const v = fechaValor(t);
     return v ? v.toLocaleDateString('es-PE') : (t || '-');
@@ -228,7 +221,7 @@
   function botonRedondo([titulo, clase, simbolo, fn], tamano) {
     const b = el('button', (tamano ? 'cc-dialogo-icono cn-redondo ' : 'cc-rapida cn-redondo ') + clase + (tamano ? ' ' + tamano : ''));
     b.type = 'button'; b.title = titulo; b.setAttribute('aria-label', titulo); b.append(icono(simbolo));
-    b.addEventListener('click', async e => { e.stopPropagation(); b.disabled = true; try { await fn(); } finally { b.disabled = false; } });
+    b.addEventListener('click', async e => { e.stopPropagation(); b.disabled = true; try { await fn(e); } finally { b.disabled = false; } });
     return b;
   }
   function ventana(titulo, izquierda, derecha, botones) {
@@ -457,9 +450,8 @@
   }
 
   function accionesRegular(c, modal) {
-    const lista = [['Descargar cotización (PDF)', 'cn-azul', 'fa-file-pdf', () => descargarCotizacion(c)]];
+    const lista = [accionEntregables(c)];
     if (tab === 'culminado') lista.push(['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]);
-    if (tab === 'culminado') lista.push(['Descargar facturas', 'cn-azul', 'fa-file-arrow-down', () => descargarFacturas(c)]);
     if (!puedeGestionar) return lista;
     if (tab === 'pdt_programar') {
       lista.push(['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)]);
@@ -480,12 +472,11 @@
   }
 
   function accionesModal(c) {
-    if (modoRegularizacion && c.regularizable && ETAPAS_ESPEJO.includes(c.estado) && ETAPAS_ESPEJO.includes(tab)) {
+    if (regularizableEnTab(c)) {
       return accionesRegular(c, true);
     }
-    const lista = [['Descargar cotización (PDF)', 'cn-azul', 'fa-file-pdf', () => descargarCotizacion(c)]];
+    const lista = [accionEntregables(c)];
     if (!puedeGestionar) return lista;
-    const detalle = ['Ver detalle', 'cn-neutro', 'fa-eye', () => verDetalle(c)];
     if (c.estado === 'pdt_programar') lista.push(['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)]);
     if (c.estado === 'en_ejecucion') {
       lista.push(['Reprogramar fecha', 'cn-azul', 'fa-calendar-days', () => reprogramar(c)]);
@@ -494,9 +485,6 @@
     if (c.estado === 'culminado') {
       lista.push(['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]);
       lista.push(['Reporte fotográfico', 'cn-verde', 'fa-camera', () => documentar(c)]);
-    }
-    if (c.estado === 'documentado') {
-      lista.push(['Descargar ficha de sustento', 'cn-verde', 'fa-file-excel', () => descargarFichaSustento(c)]);
     }
     if (c.estado === 'extorno' && c.extorno_estado !== 'Extornado') lista.push(['Devolver', 'cn-verde', 'fa-receipt', () => extornar(c)]);
     if (['pdt_programar', 'en_ejecucion', 'culminado'].includes(c.estado)) lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
@@ -587,18 +575,20 @@
   }
 
   function actualizarRegularizacion() {
-    const txt = $('op-regularizacion-txt');
-    if (txt) txt.textContent = modoRegularizacion ? 'Desactivar modo regularización' : 'Activar regularización (01 nov–15 dic)';
     const opcion = document.querySelector('#op-ajustes-menu [data-accion="regularizacion"]');
-    if (opcion) opcion.classList.toggle('activo', modoRegularizacion);
+    if (opcion) {
+      opcion.classList.toggle('activo', modoRegularizacion);
+      opcion.setAttribute('aria-checked', String(modoRegularizacion));
+    }
   }
-  function actualizarAnteriores() {
-    const txt = $('op-anteriores-txt');
-    if (txt) txt.textContent = ocultarAnteriores ? 'Mostrar casos anteriores a noviembre' : 'Ocultar casos anteriores a noviembre';
-    const opcion = document.querySelector('#op-ajustes-menu [data-accion="anteriores"]');
-    if (opcion) opcion.classList.toggle('activo', ocultarAnteriores);
+  function actualizarAntiguos() {
+    const txt = $('op-antiguos-txt');
+    if (txt) txt.textContent = ocultarAntiguos ? 'Mostrar históricos' : 'Ocultar históricos';
+    const icono = $('op-antiguos-icono');
+    if (icono) icono.className = 'fa-solid ' + (ocultarAntiguos ? 'fa-eye' : 'fa-eye-slash');
+    const opcion = document.querySelector('#op-ajustes-menu [data-accion="antiguos"]');
+    if (opcion) opcion.classList.toggle('activo', ocultarAntiguos);
   }
-
   async function recargar() {
     const r = await fetch('/api/operaciones/lista');
     const j = await leerJson(r);
@@ -608,10 +598,7 @@
     estatusCatalogo = Array.isArray(j.estatus) ? j.estatus : estatusCatalogo;
     modoRegularizacion = !!j.regularizacion;
     actualizarRegularizacion();
-    for (const k of [...seleccionadas]) {
-      const c = casos.find(x => x.key === k);
-      if (!c || (ocultarAnteriores && esAnteriorNoviembre(c))) seleccionadas.delete(k);
-    }
+    for (const k of [...seleccionadas]) if (!casos.some(c => c.key === k)) seleccionadas.delete(k);
     pintar();
   }
 
@@ -715,7 +702,7 @@
   }
 
   function formBitacora(c) {
-    if (!puedeGestionar || (!['en_ejecucion', 'culminado'].includes(c.estado) && !(modoRegularizacion && c.regularizable && ETAPAS_ESPEJO.includes(tab)))) return null;
+    if (!puedeGestionar || (!['en_ejecucion', 'culminado'].includes(c.estado) && !regularizableEnTab(c))) return null;
     const caja = el('section', 'cc-ficha cn-aprobacion op-bitacora-form');
     const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-pen-to-square'), el('span', null, 'Estatus y bitácora')); caja.append(h);
     caja.append(el('p', 'op-nota', 'Selecciona el estatus y escribe la bitácora o comentario del avance del caso.'));
@@ -845,6 +832,65 @@
     window.location.assign(url);
   }
 
+  function descargarCorreoCliente(c) {
+    if (!c.correo_cliente) return;
+    window.open(c.correo_cliente, '_blank', 'noopener');
+  }
+
+  let menuEntregables = null, limpiarEntregables = null;
+  function cerrarEntregables() {
+    if (menuEntregables) { menuEntregables.remove(); menuEntregables = null; }
+    if (limpiarEntregables) { limpiarEntregables(); limpiarEntregables = null; }
+  }
+  function accionEntregables(c) {
+    return ['Entregables', 'cn-azul', 'fa-download', evento => abrirEntregables(c, evento)];
+  }
+  function abrirEntregables(c, evento) {
+    cerrarEntregables();
+    const items = [
+      ['Cotización', 'fa-file-pdf', true, () => descargarCotizacion(c)],
+      ['Correo', 'fa-envelope-open-text', !!c.correo_cliente, () => descargarCorreoCliente(c)],
+      ['Facturas', 'fa-file-invoice', !!c.tiene_facturas, () => descargarFacturas(c)],
+      ['Ficha de sustento', 'fa-file-excel', !!c.tiene_ficha, () => descargarFichaSustento(c)],
+    ];
+    const menu = el('div', 'op-entregables-menu');
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'Entregables');
+    for (const [label, simbolo, disponible, fn] of items) {
+      const b = el('button', 'op-entregables-item');
+      b.type = 'button'; b.setAttribute('role', 'menuitem');
+      b.disabled = !disponible;
+      b.title = label;
+      b.append(icono(simbolo), el('span', null, label));
+      if (disponible) b.addEventListener('click', async ev => {
+        ev.stopPropagation(); cerrarEntregables();
+        try { await fn(); } catch (error) { avisar(error.message); }
+      });
+      menu.append(b);
+    }
+    const contenedor = dialogo && dialogo.open ? dialogo : document.body;
+    contenedor.append(menu);
+    const rect = evento?.currentTarget?.getBoundingClientRect?.() || {top: 80, bottom: 80, left: innerWidth / 2, right: innerWidth / 2};
+    const caja = menu.getBoundingClientRect();
+    const zoom = menu.offsetWidth ? (caja.width / menu.offsetWidth) : 1;
+    // Se muestra al lado del botón: a la derecha si cabe; si no, a la izquierda.
+    let left = rect.right + 6;
+    if (left + caja.width > innerWidth - 8) left = rect.left - caja.width - 6;
+    left = Math.max(8, Math.min(left, innerWidth - caja.width - 8));
+    const top = Math.max(8, Math.min(rect.top + rect.height / 2 - caja.height / 2, innerHeight - caja.height - 8));
+    menu.style.top = (top / zoom) + 'px';
+    menu.style.left = (left / zoom) + 'px';
+    menuEntregables = menu;
+    const cerrarFuera = ev => { if (menuEntregables && !menuEntregables.contains(ev.target)) cerrarEntregables(); };
+    const tecla = ev => { if (ev.key === 'Escape') cerrarEntregables(); };
+    document.addEventListener('click', cerrarFuera);
+    document.addEventListener('keydown', tecla);
+    limpiarEntregables = () => {
+      document.removeEventListener('click', cerrarFuera);
+      document.removeEventListener('keydown', tecla);
+    };
+  }
+
   function fichaSustento(c) {
     if (!window.NucleusFichaSustento) { avisar('No se pudo cargar la ficha de sustento.'); return; }
     window.NucleusFichaSustento.abrir(c, {
@@ -882,45 +928,38 @@
   }
 
   function accionesDe(c) {
-    if (modoRegularizacion && c.regularizable && ETAPAS_ESPEJO.includes(c.estado) && ETAPAS_ESPEJO.includes(tab)) {
+    if (regularizableEnTab(c)) {
       return accionesRegular(c, false);
     }
-    const bajar = () => ['Descargar cotización (PDF)', 'cn-azul', 'fa-file-pdf', () => descargarCotizacion(c)];
+    const entregables = accionEntregables(c);
     if (c.estado === 'pdt_programar') {
-      const descarga = bajar();
-      if (!puedeGestionar) return [descarga];
+      if (!puedeGestionar) return [entregables];
       return [
-        descarga,
+        entregables,
         ['N.º WO y site', 'cn-azul', 'fa-pen', () => editarWoSite(c)],
         ['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)],
         ['Anular', 'cn-rojo', 'fa-ban', () => anular(c)],
       ];
     }
     if (c.estado === 'en_ejecucion') {
-      const lista = [bajar(), ['N.º WO y site', 'cn-azul', 'fa-pen', () => editarWoSite(c)], ['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
+      const lista = [entregables, ['N.º WO y site', 'cn-azul', 'fa-pen', () => editarWoSite(c)], ['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
       if (puedeGestionar) lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
       return lista;
     }
     if (c.estado === 'culminado') {
-      const lista = [bajar(), ['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]];
-      lista.push(['Descargar facturas', 'cn-azul', 'fa-file-arrow-down', () => descargarFacturas(c)]);
+      const lista = [entregables, ['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]];
       if (puedeGestionar) lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
       return lista;
     }
     if (c.estado === 'extorno') {
-      const lista = [bajar()];
+      const lista = [entregables];
       if (puedeGestionar && c.extorno_estado !== 'Extornado') lista.push(['Devolver', 'cn-verde', 'fa-receipt', () => extornar(c)]);
       if (c.foto_pago) lista.push(['Ver depósito', 'cn-azul', 'fa-image', () => window.open(c.foto_pago, '_blank', 'noopener')]);
       lista.push(['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]);
       return lista;
     }
-    if (c.estado === 'documentado') {
-      return [
-        bajar(),
-        ['Descargar ficha de sustento', 'cn-verde', 'fa-file-excel', () => descargarFichaSustento(c)],
-      ];
-    }
-    return [bajar(), ['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
+    if (c.estado === 'documentado') return [entregables];
+    return [entregables, ['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
   }
 
   async function descargarCotizacion(c) {
@@ -949,8 +988,9 @@
     } catch (e) { avisar(e.message); }
   }
 
-  const delCliente = () => casos.filter(c => (!cliente || c.cliente === cliente)
-    && (!ocultarAnteriores || !esAnteriorNoviembre(c)));
+  // Los casos anteriores a noviembre (jul–oct) se pueden ocultar desde la tuerca.
+  const sinAntiguos = lista => ocultarAntiguos ? lista.filter(c => !c.anterior_noviembre) : lista;
+  const delCliente = () => sinAntiguos(casos).filter(c => !cliente || c.cliente === cliente);
   function filasBase(excepto) {
     const q = plano(busqueda.trim());
     const cols = columnasVisibles();
@@ -1090,12 +1130,12 @@
     if (pill) pill.classList.toggle('activo', !!cliente);
     opcionesCliente.forEach(b => {
       b.setAttribute('aria-selected', String(b.dataset.valor === cliente));
-      b.lastChild.textContent = casos.filter(c => (!b.dataset.valor || c.cliente === b.dataset.valor)
-        && (!ocultarAnteriores || !esAnteriorNoviembre(c))).length;
+      b.lastChild.textContent = sinAntiguos(casos).filter(c => !b.dataset.valor || c.cliente === b.dataset.valor).length;
     });
   }
 
   function pintar() {
+    cerrarEntregables();
     pintarCliente();
     document.querySelectorAll('.op-tab').forEach(b => {
       const activo = b.dataset.tab === tab;
@@ -1112,7 +1152,7 @@
     const lista = $('op-lista'); lista.replaceChildren();
     const filas = visibles();
     if (!filas.length) {
-      const hayFiltro = busqueda.trim() || cliente || filtros.size || Object.keys(busquedas).length;
+      const hayFiltro = busqueda.trim() || cliente || ocultarAntiguos || filtros.size || Object.keys(busquedas).length;
       lista.append(el('p', 'cc-vacio', hayFiltro ? 'No hay casos con el filtro actual.' : 'No hay casos en esta etapa.'));
       return;
     }
@@ -1174,8 +1214,7 @@
   menuExportar.querySelectorAll('.cc-exportar-opcion').forEach(o => o.addEventListener('click', async () => {
     cerrarExportar();
     const alcance = o.dataset.alcance;
-    const ids = alcance === 'seleccion' ? casos.filter(c => seleccionadas.has(c.key)
-        && (!ocultarAnteriores || !esAnteriorNoviembre(c))).map(c => c.id)
+    const ids = alcance === 'seleccion' ? casos.filter(c => seleccionadas.has(c.key) && !(ocultarAntiguos && c.anterior_noviembre)).map(c => c.id)
       : (alcance === 'todo' ? delCliente() : visibles()).map(c => c.id);
     if (!ids.length) { avisar('No hay casos para exportar.'); return; }
     excel.disabled = true; excel.setAttribute('aria-busy', 'true');
@@ -1209,38 +1248,12 @@
       } catch (err) { avisar(err.message); }
       return;
     }
-    if (accion === 'anteriores') {
-      ocultarAnteriores = !ocultarAnteriores;
-      try { localStorage.setItem('op-ocultar-anteriores', ocultarAnteriores ? '1' : '0'); } catch (_) {}
-      actualizarAnteriores();
+    if (accion === 'antiguos') {
+      ocultarAntiguos = !ocultarAntiguos;
+      try { localStorage.setItem('op-ocultar-antiguos', ocultarAntiguos ? '1' : '0'); } catch (_) {}
+      actualizarAntiguos();
       seleccionadas.clear();
       pintar();
-      avisar(ocultarAnteriores ? 'Se ocultaron los casos anteriores a noviembre.' : 'Se muestran todos los casos, incluidos los anteriores a noviembre.');
-      return;
-    }
-    if (accion === 'extorno') {
-      verExtorno = !verExtorno;
-      try { localStorage.setItem('op-ver-extorno', verExtorno ? '1' : '0'); } catch (_) {}
-      aplicarVistaExtorno();
-      tab = verExtorno ? 'extorno' : (tab === 'extorno' ? (TABS.find(t => t !== 'extorno') || TABS[0]) : tab);
-      busqueda = ''; filtros = new Map(); busquedas = {}; orden = null; seleccionadas.clear();
-      const buscar = $('cc-buscar'); if (buscar) buscar.value = '';
-      try { localStorage.setItem('op-tab', tab); } catch (_) {}
-      pintar();
-      return;
-    }
-    if (accion === 'copiar') {
-      const filas = visibles(), cols = columnasVisibles();
-      const texto = [cols.map(id => COLS[id].titulo).join('\t'),
-        ...filas.map(c => cols.map(id => String(COLS[id].texto(c)).replace(/\s+/g, ' ')).join('\t'))].join('\n');
-      try { await navigator.clipboard.writeText(texto); avisar(filas.length + ' filas copiadas. Pégalas en Excel o Google Sheets.'); }
-      catch (_) { avisar('No se pudo copiar al portapapeles.'); }
-      return;
-    }
-    if (accion === 'limpiar') { busqueda = ''; cliente = ''; filtros = new Map(); busquedas = {}; orden = null; seleccionadas.clear(); $('cc-buscar').value = ''; cerrarCliente(); pintar(); return; }
-    if (accion === 'restablecer') { columnas = [...COL_IDS]; guardarColumnas(); orden = null; pintar(); return; }
-    if (accion === 'actualizar') {
-      try { await recargar(); avisar('Lista actualizada.'); } catch (err) { avisar(err.message); }
     }
   });
 
@@ -1251,7 +1264,7 @@
     if (!$('cc-filtro').hidden && !$('cc-filtro').contains(e.target) && !e.target.closest('.cc-th-btn')) $('cc-filtro').hidden = true;
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { cerrarExportar(); cerrarCliente(); cerrarAjustes(); $('cc-filtro').hidden = true; }
+    if (e.key === 'Escape') { cerrarExportar(); cerrarCliente(); cerrarAjustes(); cerrarEntregables(); $('cc-filtro').hidden = true; }
   });
 
   async function iniciar() {
@@ -1260,8 +1273,7 @@
       $('op-lista').replaceChildren(el('p', 'cc-alerta', e.message));
     }
   }
-  aplicarVistaExtorno();
+  actualizarAntiguos();
   pintarEncabezado();
-  actualizarAnteriores();
   iniciar();
 })();

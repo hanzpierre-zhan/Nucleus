@@ -143,3 +143,20 @@
 .cn-pdf-quitar { display: inline-flex; align-items: center; gap: 4px; border: 1px solid rgba(239, 68, 68, .5); background: rgba(239, 68, 68, .1); color: #f87171; border-radius: 8px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
 .cn-pdf-quitar:hover { background: #ef4444; color: #fff; }
 .cn-pdf-quitar[hidden] { display: none; }
+
+/* Menú desplegable del botón Entregables en Operaciones. */
+.op-entregables-menu {
+  position: fixed; z-index: 2000; min-width: 260px; padding: 6px;
+  border: 1px solid var(--ios-hairline, #d8e0eb); border-radius: 12px;
+  background: var(--ios-card-bg, #1f1f1f); box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
+  display: grid; gap: 2px;
+}
+.op-entregables-item {
+  display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--ios-label, inherit);
+  font: inherit; font-size: 12.5px; text-align: left; cursor: pointer;
+}
+.op-entregables-item:hover:not(:disabled) { background: var(--ios-fill, rgba(127, 127, 127, .14)); }
+.op-entregables-item i { width: 16px; text-align: center; color: var(--ios-secondary, #64748b); }
+.op-entregables-item small { margin-left: auto; font-size: 10.5px; color: var(--ios-secondary, #64748b); }
+.op-entregables-item:disabled { opacity: .45; cursor: not-allowed; color: var(--ios-secondary, #64748b); }

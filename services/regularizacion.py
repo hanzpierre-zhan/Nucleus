@@ -10,7 +10,8 @@ from models import AppConfig, Proyecto
 
 INICIO = date(2026, 11, 1)
 FIN = date(2026, 12, 15)
-MODULOS = ('Cotizaciones', 'Operaciones')
+ANTES_DE_NOVIEMBRE = date(2026, 11, 1)
+MODULOS = ('Cotizaciones', 'Operaciones', 'Caja Chica')
 ROLES_ADMIN = ('zeno', 'suport', 'admin')
 CLAVE = 'modo_regularizacion'
 
@@ -59,6 +60,12 @@ def fecha_valor(valor):
 def en_rango(valor):
     fecha = fecha_valor(valor)
     return bool(fecha and INICIO <= fecha <= FIN)
+
+
+def anterior_a_noviembre(valor):
+    """True para casos anteriores al 01/11/2026 (jul–oct)."""
+    fecha = fecha_valor(valor)
+    return bool(fecha and fecha < ANTES_DE_NOVIEMBRE)
 
 
 def regularizable(nombre, fecha):

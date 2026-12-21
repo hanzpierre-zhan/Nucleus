@@ -570,10 +570,22 @@ def gestion_resumen():
     return jsonify(por_validar=consulta.count())
 
 
+def _marcar_regularizable(datos, sol, modo=None):
+    """Indica si la solicitud se puede regularizar (rango 01/11–15/12/2026)."""
+    from services import regularizacion as reg
+    if modo is None:
+        modo = reg.activo('Caja Chica')
+    fecha = cc.fecha_creacion_peru(sol)
+    datos['regularizable'] = bool(modo and fecha and reg.INICIO <= fecha <= reg.FIN)
+    return datos
+
+
 @bp.get('/api/caja-chica/solicitudes')
 @login_required
 def gestion_lista():
+    from services import regularizacion as reg
     alcance = _alcance()
+    modo_regularizacion = reg.activo('Caja Chica')
     # Los ítems se precargan en una sola consulta: sin esto, cada solicitud pide los suyos y la lista no termina de cargar.
     consulta = (CajaChicaSolicitud.query.filter(CajaChicaSolicitud.estado != 'ELIMINADO')
                 .options(selectinload(CajaChicaSolicitud.items)).order_by(CajaChicaSolicitud.id.desc()))
@@ -589,8 +601,9 @@ def gestion_lista():
         info = dataper.get(re.sub(r'[\s.\-]', '', s.documento or '').upper(), {})
         datos['dataper'] = bool(info.get('registrado'))
         datos['supervisor'] = info.get('supervisor') or datos['formulario'].get('supervisor') or ''
+        _marcar_regularizable(datos, s, modo_regularizacion)
         solicitudes.append(datos)
-    return jsonify(solicitudes=solicitudes)
+    return jsonify(solicitudes=solicitudes, regularizacion=modo_regularizacion)
 
 
 @bp.get('/api/caja-chica/<int:sid>/correo-validacion')
@@ -726,7 +739,7 @@ def gestion_accion(sid, accion):
     except ValueError as exc:
         db.session.rollback()
         return _error(exc)
-    return jsonify(success=True, solicitud=cc.a_dict(sol, gestion=True))
+    return jsonify(success=True, solicitud=_marcar_regularizable(cc.a_dict(sol, gestion=True), sol))
 
 
 @bp.post('/api/caja-chica/eliminar')

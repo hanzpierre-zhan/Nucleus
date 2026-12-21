@@ -22,9 +22,20 @@
   const configuracion = JSON.parse($('cc-revision-config').textContent);
   const botonPendientes = $('cc-solo-pendientes');
   let soloPendientes = false;
-  let ocultarAnteriores = false;
-  try { ocultarAnteriores = localStorage.getItem('cc-ocultar-anteriores') === '1'; } catch (_) {}
-  const esAnteriorNoviembre = s => String(s.creado || '') < '2026-11-01';
+  let ocultarAntiguos = false;
+  try { ocultarAntiguos = localStorage.getItem('cc-ocultar-antiguos') === '1'; } catch (_) {}
+  let modoRegularizacion = false;
+  const ETAPAS_FLUJO = ['validacion', 'deposito', 'por_rendir', 'revision', 'sustento', 'archivado'];
+  // En regularización la solicitud se ve en su etapa y en las siguientes del flujo.
+  // Cuando se regulariza y avanza, deja de mostrarse en las anteriores.
+  const enPestana = (s, pestana) => {
+    if (s.etapas.includes(pestana)) return true;
+    if (!modoRegularizacion || !s.regularizable) return false;
+    const actuales = ETAPAS_FLUJO.map((e, i) => s.etapas.includes(e) ? i : -1).filter(i => i >= 0);
+    if (!actuales.length) return false;
+    const destino = ETAPAS_FLUJO.indexOf(pestana);
+    return destino > Math.min(...actuales);
+  };
   const tienePendientes = sol => sol.etapas.includes('pendientes');
   let solicitudes = [], tab = 'validacion', solicitudAbierta = null;
   try { tab = localStorage.getItem('cc-tab') || tab; } catch (_) {}
@@ -1403,19 +1414,11 @@
     botonProyecto.closest('.cc-proyecto-pill').classList.toggle('activo', !!selectorProyecto.value);
     opcionesProyecto.forEach(b => {
       b.setAttribute('aria-selected', String(b.dataset.valor === selectorProyecto.value));
-      b.lastChild.textContent = solicitudes.filter(s => !b.dataset.valor || s.proyecto === b.dataset.valor).length;
+      b.lastChild.textContent = solicitudes.filter(s => (!ocultarAntiguos || !s.anterior_noviembre) && (!b.dataset.valor || s.proyecto === b.dataset.valor)).length;
     });
   }
-  const botonLote = $('cc-solo-lote-entel');
-  const activo = boton => boton.getAttribute('aria-pressed') === 'true';
   const delProyecto = () => solicitudes.filter(s => (!selectorProyecto.value || s.proyecto === selectorProyecto.value)
-    && (!ocultarAnteriores || !esAnteriorNoviembre(s))
-    && (!activo(botonLote) || s.lote_entel_2026));
-  for (const boton of [botonLote]) boton.addEventListener('click', () => {
-    boton.setAttribute('aria-pressed', String(!activo(boton)));
-    seleccionadas.clear();
-    pintar();
-  });
+    && (!ocultarAntiguos || !s.anterior_noviembre));
   const COLUMNAS = {
     codigo:   {titulo: 'Código depósito', ancho: 'minmax(145px, 1fr)', texto: s => s.codigo, celda: s => {
       const enlace = el('a', 'cc-codigo-link', s.codigo);
@@ -1664,8 +1667,8 @@
     const texto = plano($('cc-buscar').value.trim());
     return !texto || plano([s.codigo, s.tecnico, s.documento, s.proyecto, s.formulario?.site, s.formulario?.wo].join(' ')).includes(texto);
   };
-  function filtrar(excepto, todasEtapas = false) {
-    return delProyecto().filter(s => (todasEtapas || activo(botonLote) || s.etapas.includes(tab)) && (!soloPendientes || tienePendientes(s))
+  function filtrar(excepto) {
+    return delProyecto().filter(s => enPestana(s, tab) && (!soloPendientes || tienePendientes(s))
       && coincideBusqueda(s)
       && Object.entries(filtros).every(([id, vals]) => id === excepto || vals.includes(COLUMNAS[id].texto(s)))
       && Object.entries(busquedas).every(([id, t]) => plano(COLUMNAS[id].texto(s)).includes(plano(t.trim()))));
@@ -1712,9 +1715,6 @@
     opcionSeleccion.disabled = !seleccionadas.size;
     $('cc-exportar-seleccion').textContent = seleccionadas.size ? seleccionadas.size + (seleccionadas.size === 1 ? ' solicitud marcada' : ' solicitudes marcadas') : 'Marca solicitudes con la casilla';
     $('cc-exportar-pestana').textContent = NOMBRE_TAB[tab] + ' · ' + visibles + (visibles === 1 ? ' solicitud' : ' solicitudes');
-    const opcionLote = menuExportar.querySelector('[data-alcance="lote-entel"]');
-    opcionLote.hidden = !solicitudes.some(s => s.lote_entel_2026);
-    opcionLote.disabled = !filtrar(undefined, true).some(s => s.lote_entel_2026 && s.estado !== 'ANULADO');
     const todas = delProyecto().length;
     $('cc-exportar-todo').textContent = 'Todas las pestañas' + (selectorProyecto.value ? ' · ' + selectorProyecto.value : '') + ' · ' + todas + (todas === 1 ? ' solicitud' : ' solicitudes');
     menuExportar.hidden = false; excel.setAttribute('aria-expanded', 'true');
@@ -1725,7 +1725,6 @@
   menuExportar.querySelectorAll('.cc-exportar-opcion').forEach(opcion => opcion.addEventListener('click', () => {
     const alcance = opcion.dataset.alcance, todo = alcance === 'todo';
     cerrarExportar();
-    if (alcance === 'lote-entel') return exportar(filtrar(undefined, true).filter(s => s.lote_entel_2026 && s.estado !== 'ANULADO').map(s => s.id), 'Caja-Chica-lote-Entel.xlsx');
     if (alcance === 'seleccion') return exportar([...seleccionadas], 'Caja-Chica-seleccionadas.xlsx');
     exportar(todo ? delProyecto().map(s => s.id) : base().map(s => s.id),
       todo ? 'Caja-Chica-historial.xlsx' : 'Caja-Chica-' + NOMBRE_TAB[tab].replace(/\s+/g, '-') + '.xlsx');
@@ -1765,19 +1764,18 @@
     }
   }
   function pintar() {
-    botonLote.hidden = !solicitudes.some(s => s.lote_entel_2026);
     pintarProyecto();
     document.querySelectorAll('.cc-tab').forEach(b => { b.classList.toggle('activa', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
     // Con el buscador lleno, cada pestaña cuenta solo lo que coincide: así se ve dónde está el registro.
     const buscados = delProyecto().filter(coincideBusqueda);
     if (botonPendientes) {
       botonPendientes.setAttribute('aria-pressed', soloPendientes);
-      botonPendientes.querySelector('.cc-cuenta').textContent = buscados.filter(s => s.etapas.includes(tab) && tienePendientes(s)).length;
+      botonPendientes.querySelector('.cc-cuenta').textContent = buscados.filter(s => enPestana(s, tab) && tienePendientes(s)).length;
     }
-    document.querySelectorAll('[data-cuenta]').forEach(c => { c.textContent = buscados.filter(s => s.etapas.includes(c.dataset.cuenta)).length; });
+    document.querySelectorAll('[data-cuenta]').forEach(c => { c.textContent = buscados.filter(s => enPestana(s, c.dataset.cuenta)).length; });
     // Plata acumulada de cada etapa: suma del total solicitado de sus solicitudes.
     document.querySelectorAll('[data-plata]').forEach(p => {
-      const suma = delProyecto().filter(s => s.etapas.includes(p.dataset.plata)).reduce((t, s) => t + Number(importeEtapa(s, p.dataset.plata)), 0);
+      const suma = delProyecto().filter(s => enPestana(s, p.dataset.plata)).reduce((t, s) => t + Number(importeEtapa(s, p.dataset.plata)), 0);
       p.textContent = 'S/ ' + suma.toLocaleString('es-PE', {minimumFractionDigits: suma >= 1000 || !suma ? 0 : 2, maximumFractionDigits: suma >= 1000 ? 0 : 2});
       p.classList.toggle('cc-plata-cero', suma === 0);
       p.title = 'Total acumulado: ' + dinero(suma);
@@ -1790,8 +1788,8 @@
     estadoEliminar();
     excel.disabled = exportando || !solicitudes.length;
     if (!visibles.length) {
-      const hayFiltros = soloPendientes || Object.keys(filtros).length || Object.keys(busquedas).length || $('cc-buscar').value.trim();
-      lista.append(el('p', 'cc-vacio', hayFiltros && solicitudes.some(s => s.etapas.includes(tab)) ? 'Ninguna solicitud coincide con los filtros.' : 'No hay solicitudes en esta etapa.'));
+      const hayFiltros = soloPendientes || ocultarAntiguos || Object.keys(filtros).length || Object.keys(busquedas).length || $('cc-buscar').value.trim();
+      lista.append(el('p', 'cc-vacio', hayFiltros && solicitudes.some(s => enPestana(s, tab)) ? 'Ninguna solicitud coincide con los filtros.' : 'No hay solicitudes en esta etapa.'));
       return;
     }
     for (const sol of visibles) {
@@ -1818,7 +1816,7 @@
   async function cargar() {
     const r = await fetch('/api/caja-chica/solicitudes'); const j = await r.json().catch(() => ({}));
     if (!r.ok) { $('cc-lista').replaceChildren(el('p', 'cc-alerta', j.error || 'No se pudo cargar Caja Chica.')); return; }
-    solicitudes = j.solicitudes; pintar();
+    solicitudes = j.solicitudes; modoRegularizacion = !!j.regularizacion; actualizarRegularizacion(); pintar();
     // Enlace directo (p. ej. desde Cot_New): #solicitud-<id> abre su detalle.
     const pedida = /^#solicitud-(\d+)$/.exec(location.hash);
     const sol = pedida && solicitudes.find(s => String(s.id) === pedida[1]);
@@ -1830,8 +1828,8 @@
     // Si en la pestaña actual no hay coincidencias, salta a la primera pestaña donde está el registro.
     if ($('cc-buscar').value.trim()) {
       const buscados = delProyecto().filter(coincideBusqueda);
-      if (!buscados.some(s => s.etapas.includes(tab))) {
-        const destino = [...document.querySelectorAll('.cc-tab')].map(b => b.dataset.tab).find(t => buscados.some(s => s.etapas.includes(t)));
+      if (!buscados.some(s => enPestana(s, tab))) {
+        const destino = [...document.querySelectorAll('.cc-tab')].map(b => b.dataset.tab).find(t => buscados.some(s => enPestana(s, t)));
         if (destino) { tab = destino; filtros = {}; busquedas = {}; seleccionadas.clear(); }
       }
     }
@@ -1844,44 +1842,52 @@
   // plantilla y su caso aquí.
   const ajustes = $('cc-ajustes-btn'), menu = $('cc-ajustes-menu');
   const cerrarMenu = () => { menu.hidden = true; ajustes.setAttribute('aria-expanded', 'false'); };
-  function actualizarAnteriores() {
-    const txt = $('cc-anteriores-txt');
-    if (txt) txt.textContent = ocultarAnteriores ? 'Mostrar casos anteriores a noviembre' : 'Ocultar casos anteriores a noviembre';
-    const opcion = document.querySelector('#cc-ajustes-menu [data-accion="anteriores"]');
-    if (opcion) opcion.classList.toggle('activo', ocultarAnteriores);
+  function actualizarAntiguos() {
+    const txt = $('cc-antiguos-txt');
+    if (txt) txt.textContent = ocultarAntiguos ? 'Mostrar históricos' : 'Ocultar históricos';
+    const icono = $('cc-antiguos-icono');
+    if (icono) icono.className = 'fa-solid ' + (ocultarAntiguos ? 'fa-eye' : 'fa-eye-slash');
+    const opcion = menu.querySelector('[data-accion="antiguos"]');
+    if (opcion) opcion.classList.toggle('activo', ocultarAntiguos);
+  }
+  function actualizarRegularizacion() {
+    const opcion = menu.querySelector('[data-accion="regularizacion"]');
+    if (opcion) {
+      opcion.classList.toggle('activo', modoRegularizacion);
+      opcion.setAttribute('aria-checked', String(modoRegularizacion));
+    }
   }
   ajustes.addEventListener('click', e => {
     e.stopPropagation();
     const abrir = menu.hidden; menu.hidden = !abrir; ajustes.setAttribute('aria-expanded', String(abrir));
     if (abrir) menu.querySelector('button:not(:disabled)')?.focus();
   });
-  menu.addEventListener('click', e => {
+  menu.addEventListener('click', async e => {
     const opcion = e.target.closest('[data-accion]'); if (!opcion) return;
     e.stopPropagation(); cerrarMenu();
-    if (opcion.dataset.accion === 'catalogo') {
-      location.assign(opcion.dataset.url);
+    if (opcion.dataset.accion === 'regularizacion') {
+      try {
+        const r = await fetch('/api/regularizacion/' + encodeURIComponent('Caja Chica'), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({activo: !modoRegularizacion})});
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || j.error) throw Error(j.error || 'No se pudo cambiar el modo regularización.');
+        modoRegularizacion = !!j.activo;
+        actualizarRegularizacion();
+        await cargar();
+        avisar(modoRegularizacion ? 'Modo regularización ACTIVADO para casos del 01/11/2026 al 15/12/2026.' : 'Modo regularización desactivado.');
+      } catch (err) { avisar(err.message); }
       return;
     }
-    if (opcion.dataset.accion === 'anteriores') {
-      ocultarAnteriores = !ocultarAnteriores;
-      try { localStorage.setItem('cc-ocultar-anteriores', ocultarAnteriores ? '1' : '0'); } catch (_) {}
-      actualizarAnteriores();
+    if (opcion.dataset.accion === 'antiguos') {
+      ocultarAntiguos = !ocultarAntiguos;
+      try { localStorage.setItem('cc-ocultar-antiguos', ocultarAntiguos ? '1' : '0'); } catch (_) {}
+      actualizarAntiguos();
       seleccionadas.clear();
       pintar();
-      avisar(ocultarAnteriores ? 'Se ocultaron los casos anteriores a noviembre.' : 'Se muestran todos los casos, incluidos los anteriores a noviembre.');
-      return;
     }
-    if (opcion.dataset.accion === 'limpiar') {
-      botonLote.setAttribute('aria-pressed', 'false');
-      filtros = {}; busquedas = {}; orden = null; soloPendientes = false; $('cc-buscar').value = ''; selectorProyecto.value = ''; $('cc-filtro').hidden = true;
-    } else if (opcion.dataset.accion === 'restablecer') {
-      columnas = Object.keys(COLUMNAS); anchos = {}; guardar();
-    }
-    pintar();
   });
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) cerrarMenu(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { cerrarMenu(); ajustes.focus(); } });
-  actualizarAnteriores();
+  actualizarAntiguos();
   pintarEncabezado();
   cargar();
 })();

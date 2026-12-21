@@ -17,7 +17,7 @@ import json
 import os
 import re
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -1168,6 +1168,24 @@ def es_historico_entel(sol):
     return (sol.codigo or '').startswith('COB-H-')
 
 
+def fecha_creacion_peru(sol):
+    """Fecha de creación de la solicitud en hora de Perú (UTC-5)."""
+    creado = sol.creado
+    if not creado:
+        return None
+    if creado.tzinfo is not None:
+        creado = creado.astimezone(timezone(timedelta(hours=-5)))
+    else:
+        creado = creado - timedelta(hours=5)
+    return creado.date()
+
+
+def es_anterior_noviembre(sol):
+    """Solicitud creada antes del 01/11/2026 (hora de Perú)."""
+    fecha = fecha_creacion_peru(sol)
+    return bool(fecha and fecha < date(2026, 11, 1))
+
+
 def montos_etapa(sol):
     """Importes por etapa sin repetir el depósito completo."""
     if es_historico_entel(sol):
@@ -1314,6 +1332,7 @@ def a_dict(sol, gestion=False):
         'id': sol.id, 'codigo': sol.codigo, 'documento': sol.documento, 'tecnico': sol.tecnico,
         'proyecto': sol.proyecto, 'motivo': sol.motivo, 'banco': sol.banco, 'cuenta': sol.cuenta,
         'historico_entel': es_historico_entel(sol),
+        'anterior_noviembre': es_anterior_noviembre(sol),
         'lote_entel_2026': any(e.get('accion') == 'lote_entel_2026' for e in historial),
         'estado': sol.estado, 'etapas': sorted(montos), 'total': dinero(sol.total),
         'rendicion_cerrada': rendicion_cerrada(sol),

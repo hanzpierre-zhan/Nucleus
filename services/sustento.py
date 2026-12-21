@@ -124,26 +124,27 @@ def efectivos(cot,wo,unico):
     # pertenecen a un WO concreto). Las fechas de ejecución sí son datos del
     # trabajo: si el WO no las tiene, se recuperan de la cotización aunque su
     # evidencia ya esté migrada. Así el reporte nunca pierde lo que se ingresó.
-    if unico:
-        if not wo.get('_COT_EVIDENCIA_MIGRADA'):
-            for campo in CAMPOS:
-                if not out.get(campo) and cot.get(campo):out[campo]=cot[campo]
-        for fuente,destino in [('INICIO EJECUCION','INICIO EJECUCION'),('FIN EJECUCION','FIN EJECUCION'),
-                               ('FECHA INICIO OBRA','INICIO EJECUCION'),('FECHA FIN OBRA','FIN EJECUCION')]:
-            if not out.get(destino) and cot.get(fuente):
-                valor=str(cot[fuente]).strip()
-                # La obra guarda solo la fecha (YYYY-MM-DD): se completa la hora
-                # para que el campo datetime-local no quede vacío.
-                if len(valor)==10:valor+=' 00:00:00'
-                out[destino]=valor
-    # La fecha puesta en Operaciones (programación / culminación) también llena la ficha.
-    for fuente, destino in [('OP_FECHA_PROGRAMADA', 'INICIO EJECUCION'), ('OP_FECHA_FIN', 'FIN EJECUCION')]:
-        if not out.get(destino) and cot.get(fuente):
+    if unico and not wo.get('_COT_EVIDENCIA_MIGRADA'):
+        for campo in CAMPOS:
+            if not out.get(campo) and cot.get(campo):out[campo]=cot[campo]
+    # Inicio/fin: primero lo guardado en la ficha, luego las fechas del módulo
+    # Operaciones (fecha de programación / fecha de culminación) y por último la obra.
+    for destino, fuentes in (
+        ('INICIO EJECUCION', ('INICIO EJECUCION', 'OP_FECHA_PROGRAMADA', 'FECHA INICIO OBRA')),
+        ('FIN EJECUCION', ('FIN EJECUCION', 'OP_FECHA_FIN', 'FECHA FIN OBRA')),
+    ):
+        if out.get(destino):
+            continue
+        for fuente in fuentes:
             valor = str(cot.get(fuente) or '').strip()
+            if not valor:
+                continue
+            # La obra y Operaciones guardan solo la fecha (YYYY-MM-DD): se completa
+            # la hora para que el campo datetime-local no quede vacío.
             if len(valor) == 10:
                 valor += ' 00:00:00'
-            if valor:
-                out[destino] = valor
+            out[destino] = valor
+            break
     return out
 
 def actualizar_slot(pid,key,tipo,indice,url):

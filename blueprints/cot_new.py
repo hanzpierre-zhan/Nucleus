@@ -156,6 +156,10 @@ def estado_operativo(datos):
                    'fin': str(datos.get('FIN EJECUCION') or unica.get('fin') or '').strip()}]
     else:
         fechas = [ejecucion.get(w, {}) for w in wos]
+    if not any(f.get('inicio') or f.get('fin') for f in fechas):
+        # Fechas puestas en Operaciones: fecha de programación y fecha de culminación.
+        fechas = [{'inicio': str(datos.get('OP_FECHA_PROGRAMADA') or '').strip(),
+                   'fin': str(datos.get('OP_FECHA_FIN') or '').strip()}]
     if all(f.get('fin') for f in fechas):
         return 'Ejecutado en campo'
     if any(f.get('inicio') or f.get('fin') for f in fechas):
@@ -207,6 +211,27 @@ def etapa_regularizacion(datos):
             return 'atendido' if archivado else 'cajachica'
         return 'atendido' if pago else 'cajachica'
     return 'atendido'
+
+
+def etapas_regularizacion(datos):
+    """Pestañas donde se ve un caso regularizable: su etapa pendiente y las siguientes
+    de su flujo. Al regularizar y avanzar deja de mostrarse en las anteriores."""
+    pendiente = etapa_regularizacion(datos)
+    tipo = tipo_atencion(datos)
+    flujos = {
+        'Caja Chica': ('cajachica', 'atendido'),
+        'Tránsito': ('cajachica', 'transito', 'oc', 'atendido'),
+        'Proveedor': ('proveedor', 'oc', 'atendido'),
+    }
+    flujo = flujos.get(tipo, ('atendido',))
+    if tipo == 'Tránsito':
+        vinculo = datos.get('_CAJA_CHICA_SOLICITUD')
+        con_caja = isinstance(vinculo, dict) and bool(vinculo.get('id')) and not datos.get('_TRANSITO_A_PROVEEDOR')
+        if con_caja:
+            flujo = ('cajachica', 'atendido')
+    if pendiente not in flujo:
+        return [pendiente]
+    return list(flujo[flujo.index(pendiente):])
 
 
 def _monto(datos):
@@ -264,12 +289,13 @@ def _filas():
         pestanas = pestanas_de(datos)
         regularizable = reg.regularizable_cotizacion(datos, modo_regularizacion)
         if regularizable:
-            # En modo regularización solo queda en la pestaña de su etapa pendiente.
-            pestanas = [etapa_regularizacion(datos)]
+            # En modo regularización se ve en su etapa pendiente y en las siguientes de su flujo.
+            pestanas = etapas_regularizacion(datos)
             if falta_wo_site(datos):
                 pestanas.append('pendientes')
         fila.update(estado_pago=estado_pago(datos), estado_operativo=estado_operativo(datos),
-                    documentos_ok=documentos_proveedor(datos))
+                    documentos_ok=documentos_proveedor(datos),
+                    anterior_noviembre=reg.anterior_a_noviembre(reg.fecha_cotizacion(datos)))
         inicio, fin = fechas_ejecucion(datos)
         fila.update(id=rid, key=key, pestanas=pestanas, monto=_monto(datos) or '0.00',
                     inicio_ejecucion=inicio, fin_ejecucion=fin,
@@ -293,12 +319,13 @@ def fechas_ejecucion(datos):
     por_ticket = [v for k, v in guardadas.items() if isinstance(v, dict)
                   and str(k).strip().casefold() in tickets] if isinstance(guardadas, dict) else []
     resultado = []
-    for campo, directo, historico, extremo in (
-        ('inicio', 'INICIO EJECUCION', 'FECHA INICIO OBRA', min),
-        ('fin', 'FIN EJECUCION', 'FECHA FIN OBRA', max),
+    for campo, directo, programada, historico, extremo in (
+        ('inicio', 'INICIO EJECUCION', 'OP_FECHA_PROGRAMADA', 'FECHA INICIO OBRA', min),
+        ('fin', 'FIN EJECUCION', 'OP_FECHA_FIN', 'FECHA FIN OBRA', max),
     ):
         fechas = [f for registro in por_ticket if (f := fecha(registro.get(campo)))]
-        valor = extremo(fechas) if fechas else fecha(datos.get(directo)) or fecha(datos.get(historico))
+        valor = (extremo(fechas) if fechas else fecha(datos.get(directo))
+                 or fecha(datos.get(programada)) or fecha(datos.get(historico)))
         resultado.append(valor.isoformat() if valor else '')
     return tuple(resultado)
 

@@ -23,10 +23,10 @@ def _puede_cambiar(modulo):
         if rol in reg.ROLES_ADMIN:
             return True
         return bool(puede_cotizaciones(user_id, rol, session.get('current_proyecto_nombre')))
-    if modulo == 'Operaciones':
+    if modulo in ('Operaciones', 'Caja Chica'):
         if rol in reg.ROLES_ADMIN:
             return True
-        return any(str(getattr(p, 'nombre', '') or '').strip() == 'Operaciones'
+        return any(str(getattr(p, 'nombre', '') or '').strip() == modulo
                    for p in (get_menu_proyectos(user_id, rol) or []))
     return False
 

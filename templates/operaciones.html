@@ -1,10 +1,10 @@
-{% extends 'base.html' %}
+﻿{% extends 'base.html' %}
 {% block title %}Operaciones · Nucleus{% endblock %}
 {% block content %}
 {# Mismo diseño que Cotizaciones y Caja Chica: clases cc-*/cn-*. #}
-<link rel="stylesheet" href="/static/css/caja-chica.css?v=116">
+<link rel="stylesheet" href="/static/css/caja-chica.css?v=117">
 <link rel="stylesheet" href="/static/css/cot-new.css?v=58">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/operaciones.css', v=18) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/operaciones.css', v=19) }}">
 <section class="cc-gestion cn-gestion op-gestion" aria-label="Operaciones" data-gestionar="{{ 'si' if puede_gestionar else 'no' }}">
   <div class="cc-barra">
     <input type="search" id="cc-buscar" placeholder="Buscar N.° cotización, site, WO o cliente" aria-label="Buscar en Operaciones">
@@ -49,16 +49,11 @@
         <i class="fa-solid fa-gear" aria-hidden="true"></i><span class="sr-only">Opciones</span>
       </button>
       <div id="op-ajustes-menu" class="cc-ajustes-menu" role="menu" hidden>
-        <button type="button" role="menuitem" data-accion="extorno"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> <span id="op-ver-extorno-txt">Ver extorno (cerrados)</span></button>
         {% if puede_gestionar %}
-        <button type="button" role="menuitem" data-accion="regularizacion"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> <span id="op-regularizacion-txt">Activar regularización (01 nov–15 dic)</span></button>
+        <button type="button" role="menuitemcheckbox" aria-checked="false" data-accion="regularizacion" title="Modo regularización (01 nov – 15 dic)"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> <span>Modo regularización</span><span class="cc-switch" aria-hidden="true"></span></button>
         {% endif %}
-        <button type="button" role="menuitem" data-accion="anteriores"><i class="fa-solid fa-calendar-minus" aria-hidden="true"></i> <span id="op-anteriores-txt">Ocultar casos anteriores a noviembre</span></button>
+        <button type="button" role="menuitem" data-accion="antiguos" title="Ocultar registros anteriores a noviembre"><i id="op-antiguos-icono" class="fa-solid fa-eye-slash" aria-hidden="true"></i> <span id="op-antiguos-txt">Ocultar históricos</span></button>
         <button type="button" role="menuitem" data-accion="estatus"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Estatus y criterios</button>
-        <button type="button" role="menuitem" data-accion="copiar"><i class="fa-solid fa-copy" aria-hidden="true"></i> Copiar tabla</button>
-        <button type="button" role="menuitem" data-accion="limpiar"><i class="fa-solid fa-filter-circle-xmark" aria-hidden="true"></i> Limpiar filtros y búsqueda</button>
-        <button type="button" role="menuitem" data-accion="restablecer"><i class="fa-solid fa-table-columns" aria-hidden="true"></i> Restablecer columnas</button>
-        <button type="button" role="menuitem" data-accion="actualizar"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Actualizar lista</button>
       </div>
     </div>
   </div>
@@ -79,5 +74,5 @@
 </section>
 <script src="{{ url_for('static', filename='js/ficha_sustento.js', v=11) }}" defer></script>
 <script src="{{ url_for('static', filename='js/filtro-fecha.js', v=1) }}" defer></script>
-<script src="{{ url_for('static', filename='js/operaciones.js', v=40) }}" defer></script>
+<script src="{{ url_for('static', filename='js/operaciones.js', v=49) }}" defer></script>
 {% endblock %}
