@@ -334,59 +334,12 @@
       });
       return caja;
     })();
-    const pago = ficha('fa-money-bill-wave', 'Pago', [
-      ['Interacción', c.interaccion || ''],
-      ['Pagado', cotData['FECHA PAGO'] && (cotData['FECHA PAGO'] + ' · ' + (cotData['PAGADO POR'] || ''))],
-    ]);
-    if (cotData['FOTO PAGO']) { const a = el('a', 'cc-codigo-link', 'Ver foto del pago'); a.href = cotData['FOTO PAGO']; a.target = '_blank'; a.rel = 'noopener'; pago.append(a); }
 
-    // Comprobante de depósito / pago: misma zona de carga con vista previa que Caja Chica.
-    const comprobante = el('section', 'cc-ficha');
-    const hComp = el('h4', 'cc-ficha-titulo'); hComp.append(icono('fa-receipt'), el('span', null, 'Foto del comprobante')); comprobante.append(hComp);
-    let compUrl = c.comprobante_foto || cotData['FOTO PAGO'] || '';
-    const archivoComp = Object.assign(el('input'), {type: 'file', accept: 'image/*', hidden: true, disabled: !editable});
-    const zonaComp = el('label', 'cc-deposito-zona'); zonaComp.tabIndex = 0; zonaComp.style.maxWidth = '720px'; zonaComp.style.width = '100%';
-    const vistaComp = el('img'); vistaComp.alt = 'Vista previa del comprobante'; vistaComp.hidden = true;
-    const ayudaComp = el('span', 'cc-deposito-ayuda');
-    const textoComp = el('small', null, '');
-    ayudaComp.append(icono('fa-camera'), el('strong', null, 'Foto del comprobante'), textoComp);
-    zonaComp.append(archivoComp, vistaComp, ayudaComp);
-    function pintarComp(url, texto) {
-      compUrl = url || '';
-      if (compUrl) { vistaComp.src = compUrl; vistaComp.hidden = false; zonaComp.classList.add('con-foto'); }
-      else { vistaComp.hidden = true; zonaComp.classList.remove('con-foto'); }
-      textoComp.textContent = texto || (compUrl ? 'Toca para cambiar la foto' : (editable ? 'Toca para elegir o arrastra la imagen aquí' : 'Sin comprobante adjunto'));
-      zonaComp.style.cursor = editable ? 'pointer' : 'default';
-    }
-    async function subirComprobante(file) {
-      if (!editable || !file) return;
-      if (!file.type.startsWith('image/')) { avisar('Selecciona una imagen.'); return; }
-      const previa = URL.createObjectURL(file);
-      pintarComp(previa, 'Guardando comprobante…');
-      estado.textContent = 'Guardando comprobante…';
-      try {
-        const cuerpo = new FormData(); cuerpo.append('foto', file);
-        const x = await fetchCot('/api/operaciones/' + encodeURIComponent(c.key) + '/comprobante', {method: 'POST', body: cuerpo});
-        const y = await leerJson(x);
-        if (!x.ok || !y.success) throw Error(y.error || 'No se pudo guardar el comprobante.');
-        c.comprobante_foto = y.url || (y.caso && y.caso.comprobante_foto) || '';
-        pintarComp(c.comprobante_foto, 'Toca para cambiar la foto');
-        estado.textContent = 'Comprobante guardado.';
-      } catch (e) { pintarComp(compUrl, 'Toca para intentar de nuevo'); estado.textContent = e.message; }
-      finally { archivoComp.value = ''; }
-    }
-    archivoComp.addEventListener('change', () => subirComprobante(archivoComp.files[0]));
-    zonaComp.addEventListener('keydown', e => { if (editable && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); archivoComp.click(); } });
-    zonaComp.addEventListener('dragover', e => { if (editable) { e.preventDefault(); zonaComp.classList.add('arrastrando'); } });
-    zonaComp.addEventListener('dragleave', () => zonaComp.classList.remove('arrastrando'));
-    zonaComp.addEventListener('drop', e => { if (editable) { e.preventDefault(); zonaComp.classList.remove('arrastrando'); subirComprobante(e.dataTransfer.files?.[0]); } });
-    pintarComp(compUrl);
-    comprobante.append(zonaComp);
 
     const columna = el('div', 'cn-op-columna');
     columna.append(datosForm, ubic, desc, fichaItems(cotData, c.monto), evid);
     if (previas) columna.append(previas);
-    columna.append(pago, comprobante);
+
     if (cotData['OBSERVACION SUSTENTO']) columna.append(ficha('fa-triangle-exclamation', 'Observación anterior', [['Motivo', cotData['OBSERVACION SUSTENTO']]]));
     columna.append(estado);
 
@@ -400,7 +353,7 @@
       if (ctx.subiendo) throw Error('Espera a que termine la carga de fotos.');
       if ([inicio, fin].some(x => x.validity.badInput)) throw Error('Completa la fecha y la hora de inicio y de fin.');
       const ahora = leerEvidencia(), evidencia = Object.fromEntries(Object.entries(ahora).filter(([k, x]) => x !== vista[k]));
-      const cuerpo = {key: c.key, wo: entry.wo, evidencia, base_evidencia: baseEvidencia, manual: leerManual(), base_manual: baseManual};
+      const cuerpo = {key: c.key, wo: entry.wo, evidencia, base_evidencia: baseEvidencia, manual: leerManual(), base_manual: baseManual, modo_pdf: conmutadorPdf.checked};
       if (finalizar) cuerpo.operaciones = true;
       const x = await fetchCot(finalizar ? '/api/cotizacion/sustento/guardar' : '/api/cotizacion/sustento/wo', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(cuerpo)});
@@ -430,16 +383,74 @@
       if (opciones.alDocumentar) await opciones.alDocumentar(c);
       avisar('Caso enviado a Documentado: ' + (c.cotizacion || c.key));
     })]);
-    const barraAcciones = el('div', 'cn-acciones-ficha');
-    botones.forEach(([titulo, clase, simbolo, fn]) => {
-      const b = el('button', clase); b.type = 'button';
-      b.append(icono(simbolo), el('span', null, titulo));
-      b.addEventListener('click', async () => { b.disabled = true; try { await fn(); } finally { b.disabled = false; } });
-      barraAcciones.append(b);
-    });
-    columna.append(barraAcciones);
     ventanaFicha('Ficha de sustento · ' + (c.cotizacion || c.key) + (c.cliente_nombre || c.cliente ? ' · ' + (c.cliente_nombre || CLIENTES[c.cliente] || c.cliente) : ''), columna, botones);
-    if (editable) {
+
+    const cabeceraFicha = $('cn-dialogo-acciones');
+    cabeceraFicha.querySelectorAll('.cn-modo-pdf').forEach(n => n.remove());
+    const conmutadorPdf = Object.assign(el('input'), {type: 'checkbox', checked: cotData._SUSTENTO_MODO === 'pdf' && !!cotData._SUSTENTO_PDF, disabled: !editable});
+    const etiquetaPdf = el('label', 'cn-modo-pdf');
+    etiquetaPdf.title = 'Apagado: se genera la ficha. Encendido: se adjunta la ficha ya hecha en PDF.';
+    etiquetaPdf.append(conmutadorPdf, el('span', 'cn-switch-pista'), el('span', 'cn-modo-pdf-texto', 'Adjuntar PDF'));
+    cabeceraFicha.prepend(etiquetaPdf);
+    const seccionPdf = el('section', 'cc-ficha');
+    const hPdf = el('h4', 'cc-ficha-titulo'); hPdf.append(icono('fa-file-pdf'), el('span', null, 'Ficha de sustento en PDF')); seccionPdf.append(hPdf);
+    seccionPdf.append(el('p', 'cc-nota', 'Adjunta la ficha ya hecha. Vale igual que la ficha generada y cuenta como reporte fotográfico.'));
+    const enlacePdf = el('a', 'cc-codigo-link'); enlacePdf.target = '_blank'; enlacePdf.rel = 'noopener';
+    const quitarPdf = el('button', 'cn-pdf-quitar'); quitarPdf.type = 'button';
+    quitarPdf.append(icono('fa-trash-can'), el('span', null, ' Quitar PDF'));
+    quitarPdf.addEventListener('click', async () => {
+      const ok = window.nucleusConfirm
+        ? await window.nucleusConfirm('¿Quitar la ficha en PDF adjuntada? Luego podrás adjuntar la correcta.', 'Quitar PDF', {okText: 'Quitar', circular: true})
+        : confirm('¿Quitar el PDF adjuntado?');
+      if (!ok) return;
+      const x = await fetchCot('/api/cotizacion/sustento/pdf/eliminar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key})});
+      const y = await leerJson(x);
+      if (!x.ok || !y.success) { estado.textContent = y.error || 'No se pudo quitar el PDF.'; return; }
+      delete cotData._SUSTENTO_PDF; delete cotData._SUSTENTO_MODO; pintarPdf(); estado.textContent = 'PDF quitado. Adjunta el correcto.';
+    });
+    const archivoPdf = Object.assign(el('input'), {type: 'file', accept: 'application/pdf,.pdf', hidden: true, disabled: !editable});
+    const zonaPdf = el('label', 'cn-pdf-zona'); zonaPdf.tabIndex = 0;
+    const textoPdf = el('small', null, '');
+    const ayudaPdf = el('span', 'cn-pdf-ayuda');
+    ayudaPdf.append(icono('fa-file-pdf'), el('strong', null, 'Adjuntar ficha en PDF'), textoPdf);
+    zonaPdf.append(archivoPdf, ayudaPdf);
+    const pintarPdf = () => {
+      const url = cotData._SUSTENTO_PDF || '';
+      enlacePdf.replaceChildren(icono('fa-eye'), el('span', null, ' Ver PDF cargado'));
+      enlacePdf.href = url || '#'; enlacePdf.hidden = !url;
+      quitarPdf.hidden = !url || !editable;
+      textoPdf.textContent = url ? 'Toca para cambiar el PDF' : (editable ? 'Toca para elegir el PDF o arrástralo aquí' : 'Sin PDF adjunto');
+      zonaPdf.classList.toggle('con-foto', !!url);
+      zonaPdf.style.cursor = editable ? 'pointer' : 'default';
+    };
+    pintarPdf();
+    async function subirPdf(f) {
+      if (!editable || !f) return;
+      if (f.type !== 'application/pdf' && !/\.pdf$/i.test(f.name)) { avisar('Selecciona un archivo PDF.'); return; }
+      estado.textContent = 'Subiendo ficha en PDF…';
+      try {
+        const cuerpoPdf = new FormData(); cuerpoPdf.append('key', c.key); cuerpoPdf.append('adjunto', f);
+        const x = await fetchCot('/api/cotizacion/subir_sustento_pdf', {method: 'POST', body: cuerpoPdf}); const y = await leerJson(x);
+        if (!x.ok || y.error) throw Error(y.error || 'No se pudo subir el PDF.');
+        cotData._SUSTENTO_PDF = y.url; cotData._SUSTENTO_MODO = 'pdf'; pintarPdf(); estado.textContent = 'Ficha en PDF guardada.';
+      } catch (e) { estado.textContent = e.message; } finally { archivoPdf.value = ''; }
+    }
+    archivoPdf.addEventListener('change', () => subirPdf(archivoPdf.files[0]));
+    zonaPdf.addEventListener('keydown', e => { if (editable && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); archivoPdf.click(); } });
+    zonaPdf.addEventListener('dragover', e => { if (editable) { e.preventDefault(); zonaPdf.classList.add('arrastrando'); } });
+    zonaPdf.addEventListener('dragleave', () => zonaPdf.classList.remove('arrastrando'));
+    zonaPdf.addEventListener('drop', e => { if (editable) { e.preventDefault(); zonaPdf.classList.remove('arrastrando'); subirPdf(e.dataTransfer.files?.[0]); } });
+    const filaPdf = el('div', 'cn-pdf-acciones'); filaPdf.append(enlacePdf, quitarPdf);
+    seccionPdf.append(zonaPdf, filaPdf);
+    seccionPdf.hidden = !conmutadorPdf.checked;
+    columna.append(seccionPdf);
+    const aplicarModoPdf = () => {
+      const pdf = conmutadorPdf.checked;
+      [...columna.children].forEach(n => { if (n !== seccionPdf) n.hidden = pdf; });
+      seccionPdf.hidden = !pdf;
+    };
+    conmutadorPdf.addEventListener('change', aplicarModoPdf);
+    aplicarModoPdf();    if (editable) {
       let cerrando = false;
       guardarAlCerrar = async () => {
         if (cerrando) return;

@@ -14,7 +14,7 @@
     proveedor: {t: 'Proveedor'},
     cajachica: {t: 'Caja Chica'},
     flm: {t: 'Operación FLM'},
-    liquidaciones: {t: 'Liquidaciones'},
+    liquidaciones: {t: 'Liquidación'},
   };
 
   // Campos de control con las etiquetas de Nucleus, agrupados por módulo de origen.
@@ -46,12 +46,17 @@
     {k: 'valor_faltante', t: 'Diferencia', money: true, grupo: 'proveedor'},
     {k: 'estado_oc', t: 'Estado de la OC', grupo: 'proveedor'},
     // Operación FLM
-    {k: 'fm_office', t: 'FM Oficina', grupo: 'flm'},
-    {k: 'inicio_ejecucion', t: 'Inicio de ejecución', grupo: 'flm'},
-    {k: 'fin_ejecucion', t: 'Fin de ejecución', grupo: 'flm'},
-    {k: 'reporte_fotografico', t: 'Reporte fotográfico', detalle: 'reporte', grupo: 'flm'},
-    {k: 'documentador', t: 'Documentador Responsable', grupo: 'flm'},
-    // Liquidaciones
+    {k: 'responsable', t: 'Responsable', grupo: 'flm'},
+    {k: 'gestor_culmino', t: 'Gestor que culminó', grupo: 'flm'},
+    {k: 'inicio_ejecucion', t: 'Fecha de programación', grupo: 'flm'},
+    {k: 'fin_ejecucion', t: 'Fecha culminado', grupo: 'flm'},
+    {k: 'estatus_op', t: 'Estatus', grupo: 'flm'},
+    {k: 'bitacora', t: 'Bitácora', grupo: 'flm'},
+    // Liquidaciones: documentos primero, luego el estado y los datos de control
+    {k: 'reporte_si', t: 'Reporte fotográfico', grupo: 'liquidaciones'},
+    {k: 'comprobante', t: 'Comprobante', grupo: 'liquidaciones'},
+    {k: 'cotizacion', t: 'Cotización', grupo: 'liquidaciones'},
+    {k: 'correo_ppto', t: 'Correo de validación PPTO', grupo: 'liquidaciones'},
     {k: 'documentacion', t: 'Documentación', porcentaje: true, grupo: 'liquidaciones'},
     {k: 'status', t: 'Estado de liquidación', campo: 'estado_liquidacion', grupo: 'liquidaciones'},
     {k: 'repositorio', t: 'Repositorio', detalle: 'expediente', grupo: 'liquidaciones'},
@@ -71,7 +76,7 @@
   const filtros = new Map();
   const filtro = $('lqc-filtro');
   let filasPorPagina = 50;
-  const columnasDocumentos = new Set(['cotizacion']);
+  const columnasDocumentos = new Set();
   const indiceBusqueda = new WeakMap();
   const formatoMoneda = new Intl.NumberFormat('es-PE', {minimumFractionDigits: 2, maximumFractionDigits: 2});
   let orden, pagina = 0, temporizadorBusqueda;
@@ -993,8 +998,18 @@
           celda.replaceChildren(el('span', 'lqc-insignia ' + (presente ? 'lqc-ok' : 'lqc-pendiente'), texto));
         }
         if (col.k === 'documentacion') {
-          const avance = Number(valor);
-          celda.replaceChildren(el('span', 'lqc-insignia ' + (avance >= 100 ? 'lqc-ok' : 'lqc-pendiente'), texto));
+          const avance = Math.max(0, Math.min(100, Number(valor) || 0));
+          const barra = el('span', 'lqc-avance' + (avance >= 100 ? ' lqc-avance-completo' : ''));
+          barra.setAttribute('role', 'meter');
+          barra.setAttribute('aria-valuemin', '0');
+          barra.setAttribute('aria-valuemax', '100');
+          barra.setAttribute('aria-valuenow', String(avance));
+          const relleno = el('span', 'lqc-avance-relleno');
+          relleno.style.width = avance + '%';
+          barra.append(relleno);
+          const caja = el('span', 'lqc-avance-caja');
+          caja.append(barra, el('span', 'lqc-avance-texto', avance + ' %'));
+          celda.replaceChildren(caja);
         }
         if (col.k === 'valor_faltante' && valor !== '' && valor != null) {
           celda.classList.add(Number(valor) === 0 ? 'lqc-ok' : Number(valor) > 0 ? 'lqc-pendiente' : 'lqc-alerta');
@@ -1014,7 +1029,7 @@
     $('lqc-estado').textContent = filas.length ? '' : 'No hay casos con estos filtros.';
     $('lqc-estado').style.display = filas.length ? 'none' : '';
     pintarResumen();
-    pintarEstados();
+
     cargarAsuntosVisibles();
   }
 
@@ -1059,34 +1074,15 @@
   function pintarResumen() {
     const filas = visibles();
     const suma = campo => filas.reduce((total, c) => total + (Number(c[campo]) || 0), 0);
-    const monto = valor => 'S/ ' + formatoMoneda.format(valor);
-    $('lqc-kpi-diferencia').textContent = monto(suma('valor_faltante'));
-    $('lqc-kpi-sin-fee').textContent = monto(suma('facturas'));
-    $('lqc-kpi-con-fee').textContent = monto(suma('total_fee'));
+    const cuenta = campo => filas.filter(c => Number(c[campo]) === 1).length;
+    $('lqc-kpi-expenses').textContent = String(filas.length);
+    $('lqc-kpi-planilla').textContent = 'S/ ' + formatoMoneda.format(suma('total_fee'));
+    $('lqc-kpi-foto').textContent = String(cuenta('reporte_si'));
+    $('lqc-kpi-comprobantes').textContent = String(suma('comprobante'));
+    $('lqc-kpi-cotizacion').textContent = String(cuenta('cotizacion'));
+    $('lqc-kpi-correo').textContent = String(suma('correo_ppto'));
   }
 
-  // Pestañas por estado de liquidación (el select se mantiene oculto para no duplicar).
-  function pintarEstados() {
-    const contenedor = $('lqc-estados');
-    const actual = $('lqc-liquidacion').value;
-    const cliente = $('lqc-cliente').value;
-    const estados = [...new Set([...estadosLiquidacion, ...registros.map(c => c.status)].filter(Boolean))];
-    const opciones = [['', 'Todos'], ...estados.map(estado => [estado, estado])];
-    contenedor.replaceChildren(...opciones.map(([valor, nombre]) => {
-      const boton = el('button', 'lqc-estado-tab' + (actual === valor ? ' activo' : ''));
-      boton.type = 'button';
-      boton.setAttribute('role', 'tab');
-      boton.setAttribute('aria-selected', String(actual === valor));
-      const cuenta = registros.filter(c => (!cliente || c.cliente === cliente) && (!valor || c.status === valor)).length;
-      boton.append(el('span', null, nombre), el('span', 'lqc-estado-cuenta', String(cuenta)));
-      boton.addEventListener('click', () => {
-        $('lqc-liquidacion').value = valor;
-        pagina = 0;
-        pintarFilas();
-      });
-      return boton;
-    }));
-  }
 
   function exportar() {
     if (typeof XLSX === 'undefined') { (window.nucleusAlert || alert)('Librería de exportación no disponible.'); return; }
@@ -1176,7 +1172,22 @@
     pagina = 0;
     pintarFilas();
   });
-  $('lqc-excel').addEventListener('click', exportar);
+  const btnAjustes = $('lqc-ajustes-btn'), menuAjustes = $('lqc-ajustes-menu');
+  const cerrarAjustes = () => { menuAjustes.hidden = true; btnAjustes.setAttribute('aria-expanded', 'false'); };
+  btnAjustes.addEventListener('click', evento => {
+    evento.stopPropagation();
+    const abrir = menuAjustes.hidden;
+    menuAjustes.hidden = !abrir;
+    btnAjustes.setAttribute('aria-expanded', String(abrir));
+  });
+  $('lqc-columnas-accion').addEventListener('click', evento => {
+    evento.stopPropagation();
+    $('lqc-columnas').hidden = !$('lqc-columnas').hidden;
+  });
+  document.addEventListener('click', evento => {
+    if (!menuAjustes.contains(evento.target) && evento.target !== btnAjustes && !btnAjustes.contains(evento.target)) cerrarAjustes();
+  });
+  $('lqc-excel').addEventListener('click', () => { cerrarAjustes(); exportar(); });
   $('lqc-zip').addEventListener('click', evento => descargarZip(evento.currentTarget,
     '/liquidaciones/api/registros/expedientes?documentos=liquidacion', [...seleccion]));
   cargar().catch(() => { $('lqc-estado').textContent = 'No se pudo cargar el control.'; });

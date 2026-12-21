@@ -118,3 +118,28 @@
 .op-deposito-foto { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--ios-hairline, #e2e8f0); }
 .op-deposito-foto-titulo { display: block; font-size: 11px; font-weight: 600; color: var(--ios-secondary, #64748b); margin-bottom: 4px; }
 .op-deposito-foto .op-reporte-fotos { margin-top: 0; grid-template-columns: minmax(0, 220px); }
+
+/* Ficha de sustento: interruptor "Adjuntar PDF" en el encabezado. */
+.cn-modo-pdf { position: relative; display: inline-flex; align-items: center; gap: 8px; margin-right: 8px; cursor: pointer; font-size: 12px; font-weight: 600; user-select: none; }
+.cn-modo-pdf input { position: absolute; opacity: 0; width: 0; height: 0; margin: 0; }
+.cn-switch-pista { position: relative; width: 38px; height: 22px; border-radius: 999px; background: #475569; transition: background .2s; flex: none; }
+.cn-switch-pista::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transition: transform .2s; }
+.cn-modo-pdf input:checked + .cn-switch-pista { background: #16a34a; }
+.cn-modo-pdf input:checked + .cn-switch-pista::after { transform: translateX(16px); }
+.cn-modo-pdf input:focus-visible + .cn-switch-pista { outline: 2px solid #60a5fa; outline-offset: 2px; }
+.cn-modo-pdf input:disabled + .cn-switch-pista { opacity: .5; }
+.cn-modo-pdf-texto { white-space: nowrap; }
+
+/* Ficha de sustento: zona para adjuntar el PDF, centrada y de ancho completo. */
+.cn-pdf-zona { display: flex; width: 100%; min-height: 150px; box-sizing: border-box; border: 2px dashed rgba(148, 163, 184, .55); border-radius: 12px; background: rgba(148, 163, 184, .06); cursor: pointer; transition: background .15s, border-color .15s; }
+.cn-pdf-zona:hover, .cn-pdf-zona:focus-visible, .cn-pdf-zona.arrastrando { border-color: #60a5fa; background: rgba(96, 165, 250, .08); outline: none; }
+.cn-pdf-zona.con-foto { border-style: solid; border-color: rgba(34, 197, 94, .6); }
+.cn-pdf-ayuda { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; flex: 1; padding: 20px; text-align: center; }
+.cn-pdf-ayuda > i { font-size: 34px; color: #22c55e; }
+.cn-pdf-ayuda > strong { font-size: 14px; }
+.cn-pdf-ayuda > small { font-size: 12px; opacity: .75; }
+
+.cn-pdf-acciones { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.cn-pdf-quitar { display: inline-flex; align-items: center; gap: 4px; border: 1px solid rgba(239, 68, 68, .5); background: rgba(239, 68, 68, .1); color: #f87171; border-radius: 8px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.cn-pdf-quitar:hover { background: #ef4444; color: #fff; }
+.cn-pdf-quitar[hidden] { display: none; }

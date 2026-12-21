@@ -1503,6 +1503,7 @@ def _nombre_adjunto_original(datos, url):
 @bp.route('/api/cotizacion/subir_factura_proveedor', methods=['POST'])
 @bp.route('/api/cotizacion/subir_oc_proveedor', methods=['POST'])
 @bp.route('/api/cotizacion/subir_pago', methods=['POST'])
+@bp.route('/api/cotizacion/subir_sustento_pdf', methods=['POST'])
 @bp.route('/api/cotizacion/subir_evidencia_liquidacion', methods=['POST'])
 @login_required
 def api_cotizacion_subir_correo():
@@ -1529,6 +1530,9 @@ def api_cotizacion_subir_correo():
     es_oc = request.path.endswith('/subir_oc_proveedor')
     es_proveedor = es_factura or es_oc or request.path.endswith('/subir_cotizacion_proveedor')
     es_pago = request.path.endswith('/subir_pago')
+    es_sustento_pdf = request.path.endswith('/subir_sustento_pdf')
+    if es_sustento_pdf and ext != '.pdf':
+        return jsonify({'error': 'Adjunta la ficha de sustento en PDF.'}), 400
     if es_adicional and ext not in ('.pdf', '.doc', '.docx', '.xls', '.xlsx', '.jpg', '.jpeg', '.png', '.webp', '.msg', '.eml'):
         return jsonify(error='Adjunta un PDF, correo, Word, Excel o imagen.'), 400
     if es_pago and ext not in ('.jpg', '.jpeg', '.png', '.webp'):
@@ -1550,7 +1554,7 @@ def api_cotizacion_subir_correo():
         return jsonify({'error': 'La cotización no existe.'}), 404
     key = secure_filename(fila.key_value)
     import uuid
-    nombre = '%s_%s%s' % ('evidencia_liquidacion' if es_adicional else 'pago' if es_pago else 'factura_proveedor' if es_factura else 'oc_proveedor' if es_oc else 'cotizacion_proveedor' if es_proveedor else 'correo_aprob', uuid.uuid4().hex, ext)
+    nombre = '%s_%s%s' % ('sustento_pdf' if es_sustento_pdf else 'evidencia_liquidacion' if es_adicional else 'pago' if es_pago else 'factura_proveedor' if es_factura else 'oc_proveedor' if es_oc else 'cotizacion_proveedor' if es_proveedor else 'correo_aprob', uuid.uuid4().hex, ext)
     ruta_tmp = None
     try:
         try:
@@ -1589,6 +1593,8 @@ def api_cotizacion_subir_correo():
             return jsonify(error='La cotización ya no está disponible.'), 404
         datos = json.loads(fila.data_json or '{}')
         _guardar_metadato_adjunto(datos, '_ADJUNTOS_NOMBRES', nombre, original)
+        if es_sustento_pdf:
+            datos['_SUSTENTO_PDF'] = url
         if asunto is not None:
             _guardar_metadato_adjunto(datos, '_ADJUNTOS_ASUNTOS', nombre, asunto)
         if es_adicional:
@@ -2130,9 +2136,14 @@ def _guardar_sustento(datos, finalizar=False):
         if operaciones_modo:
             from services.operaciones_modulo import ahora as op_ahora
             fotos_sustento = _fotos_totales_sustento(cot, d, nuevo, claves)
-            if not fotos_sustento:
+            pdf_sustento = str(d.get('_SUSTENTO_PDF') or '') if datos.get('modo_pdf') else ''
+            if datos.get('modo_pdf') and not pdf_sustento:
+                db.session.rollback()
+                return jsonify({'error':'Adjunta la ficha de sustento en PDF antes de documentar.'}),409
+            if not fotos_sustento and not pdf_sustento:
                 db.session.rollback()
                 return jsonify({'error':'Adjunta al menos una foto en la ficha de sustento antes de documentar.'}),409
+            d['_SUSTENTO_MODO'] = 'pdf' if datos.get('modo_pdf') else 'ficha'
             momento_op = op_ahora()
             usuario_op = audit_user() or ''
             reporte_anterior = d.get('OP_REPORTE') if isinstance(d.get('OP_REPORTE'), dict) else {}
@@ -2141,6 +2152,7 @@ def _guardar_sustento(datos, finalizar=False):
                 'fecha': str(nuevo.get('FIN EJECUCION') or reporte_anterior.get('fecha') or '').strip()[:10] or momento_op[:10],
                 'comentario': str(nuevo.get('_BITACORA_CIERRE') or reporte_anterior.get('comentario') or '').strip()[:1500],
                 'fotos': fotos_sustento, 'registrado_en': momento_op, 'usuario': usuario_op,
+                'pdf': pdf_sustento,
             })
             d['OP_ESTADO']='documentado'
             d['OP_ESTATUS']='Conforme'
@@ -2245,6 +2257,25 @@ def sustento_ubicacion_subir(item=False):
     else:ficha['location_picture']=url
     cot.data_json=safe_json_dumps(d);db.session.commit()
     return jsonify(success=True,url=url,photos=ficha.get('item_photos',{}).get(item_key,[]))
+
+
+@bp.route('/api/cotizacion/sustento/pdf/eliminar', methods=['POST'])
+@login_required
+def sustento_pdf_eliminar():
+    """Quita la ficha en PDF adjuntada por error (el archivo queda guardado, pero deja de contar)."""
+    if not _puede_cotizaciones(): return jsonify(error='Sin permisos.'),403
+    p=_cot_proyecto()
+    datos=request.get_json(silent=True) or {}
+    cot=NucleusData.query.filter_by(proyecto_id=p.id,key_value=str(datos.get('key') or '').strip()).with_for_update().first() if p else None
+    if not cot: return jsonify(error='Cotización no encontrada.'),404
+    d=json.loads(cot.data_json or '{}')
+    if not d.get('_SUSTENTO_PDF'): return jsonify(error='No hay PDF adjunto.'),404
+    if str(d.get('OP_ESTADO') or '').strip() == 'documentado': return jsonify(error='El caso ya está documentado; no se puede quitar el PDF.'),409
+    db.session.add(NucleusHistory(proyecto_id=p.id,key_value=cot.key_value,data_json=cot.data_json))
+    d.pop('_SUSTENTO_PDF',None); d.pop('_SUSTENTO_MODO',None)
+    cot.data_json=safe_json_dumps(d)
+    db.session.commit()
+    return jsonify(success=True,newData=d)
 
 
 @bp.route('/api/cotizacion/sustento/foto/eliminar', methods=['POST'])

@@ -445,6 +445,7 @@ def fila_operacion(rid, key, datos):
         'extorno_foto': str(datos.get('OP_EXTORNO_FOTO') or '').strip(),
         'extorno_comentario': str(datos.get('OP_EXTORNO_COMENTARIO') or '').strip(),
         'comprobante_foto': str(datos.get('OP_COMPROBANTE_FOTO') or '').strip(),
+        'tiene_facturas': bool(datos.get('_PROVEEDOR_REGISTROS') or datos.get('_PROVEEDOR_FACTURAS')),
         'bitacora': bitacora_operacion(datos),
         'reporte': reporte,
         'actualizado': str(datos.get('OP_ACTUALIZADO') or '').strip(),

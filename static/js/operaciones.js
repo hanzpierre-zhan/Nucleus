@@ -452,6 +452,7 @@
   function accionesRegular(c, modal) {
     const lista = [['Descargar cotización (PDF)', 'cn-azul', 'fa-file-pdf', () => descargarCotizacion(c)]];
     if (tab === 'culminado') lista.push(['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]);
+    if (tab === 'culminado') lista.push(['Descargar facturas', 'cn-azul', 'fa-file-arrow-down', () => descargarFacturas(c)]);
     if (!puedeGestionar) return lista;
     if (tab === 'pdt_programar') {
       lista.push(['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)]);
@@ -801,6 +802,13 @@
 
   function extornar(c) { mostrarExtorno(c); }
 
+  async function descargarFacturas(c) {
+    const url = '/api/operaciones/' + encodeURIComponent(c.key) + '/facturas';
+    const r = await fetch(url);
+    if (!r.ok) { const j = await leerJson(r); avisar(j.error || 'No se pudieron descargar las facturas.'); return; }
+    window.location.assign(url);
+  }
+
   function fichaSustento(c) {
     if (!window.NucleusFichaSustento) { avisar('No se pudo cargar la ficha de sustento.'); return; }
     window.NucleusFichaSustento.abrir(c, {
@@ -858,6 +866,7 @@
     }
     if (c.estado === 'culminado') {
       const lista = [bajar(), ['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]];
+      lista.push(['Descargar facturas', 'cn-azul', 'fa-file-arrow-down', () => descargarFacturas(c)]);
       if (puedeGestionar) lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
       return lista;
     }
@@ -1079,8 +1088,6 @@
       sel.append(check); fila.append(sel);
       const controles = el('span', 'cc-acciones-rapidas cc-col-acciones');
       controles.append(...accionesDe(c).map(a => botonRedondo(a)));
-      const chipT = chipTiempo(c);
-      if (chipT) controles.append(chipT);
       fila.append(controles);
       for (const id of columnasVisibles()) fila.append(COLS[id].celda(c));
       lista.append(fila);

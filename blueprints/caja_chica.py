@@ -220,11 +220,8 @@ def _datos_portal():
     if not isinstance(datos, dict):
         raise ValueError('Los datos de la solicitud no son válidos.')
     cuenta = str(datos.get('cuenta') or '').strip()
-    if str(datos.get('banco') or '').strip() == 'Interbank':
-        if not re.fullmatch(r'[0-9]{13}', cuenta):
-            raise ValueError('Ingresa el número de cuenta Interbank de 13 dígitos.')
-    elif not re.fullmatch(r'[0-9]{20}', cuenta):
-        raise ValueError('Ingresa el CCI de 20 dígitos.')
+    if not re.fullmatch(r'[0-9]{13,14}|[0-9]{20}', cuenta):
+        raise ValueError('Ingresa el número de cuenta (13 o 14 dígitos) o el CCI (20 dígitos).')
     datos['cuenta'] = cuenta
     if g.tecnico.get('asignado'):
         # El asignado elige Caja Chica o Compras y se aprueba a sí mismo.

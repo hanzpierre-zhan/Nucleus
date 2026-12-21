@@ -3,6 +3,7 @@ import io
 import json
 import os
 import uuid
+import zipfile
 
 from flask import Blueprint, abort, current_app, jsonify, render_template, request, send_file, session
 from werkzeug.utils import secure_filename
@@ -209,6 +210,47 @@ def comprobante(key):
     except ValueError as exc:
         return jsonify(error=str(exc)), 409
     return jsonify(success=True, caso=caso, url=url)
+
+
+@bp.get('/api/operaciones/<path:key>/facturas')
+@login_required
+def facturas_zip(key):
+    _acceso()
+    try:
+        _, _, datos = op._fila(key)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 404
+    from blueprints.refacturable import _expediente_copiar, _expediente_extension, _expediente_fuente
+    from models import Proyecto
+    registros = datos.get('_PROVEEDOR_REGISTROS') if isinstance(datos.get('_PROVEEDOR_REGISTROS'), list) else []
+    urls = [r.get('url') for r in registros if isinstance(r, dict) and r.get('url')]
+    urls = list(dict.fromkeys(urls or [u for u in (datos.get('_PROVEEDOR_FACTURAS') or []) if isinstance(u, str) and u]))
+    if not urls:
+        return jsonify(error='Este caso no tiene facturas subidas.'), 404
+    proyecto = Proyecto.query.filter_by(nombre='Cotizaciones').first()
+    salida = io.BytesIO()
+    estado = [0]
+    try:
+        with zipfile.ZipFile(salida, 'w', zipfile.ZIP_DEFLATED) as zf:
+            for n, url in enumerate(urls, 1):
+                try:
+                    fuente = _expediente_fuente(url, 'cotizacion/correo', proyecto)
+                except Exception:
+                    continue
+                try:
+                    _expediente_copiar(zf, fuente, 'factura_%02d%s' % (n, _expediente_extension(url, '.pdf')),
+                                       estado, 250 * 1024 * 1024)
+                except OverflowError:
+                    return jsonify(error='Las facturas superan el tamaño máximo de descarga.'), 413
+                except Exception:
+                    continue
+                finally:
+                    fuente.close()
+    except OverflowError:
+        return jsonify(error='Las facturas superan el tamaño máximo de descarga.'), 413
+    salida.seek(0)
+    return send_file(salida, as_attachment=True, download_name='Facturas_%s.zip' % secure_filename(key),
+                     mimetype='application/zip')
 
 
 @bp.post('/api/operaciones/<path:key>/reporte')

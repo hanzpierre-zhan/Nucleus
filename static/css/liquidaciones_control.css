@@ -189,6 +189,19 @@ body.dark-mode .lqc-tabla td:first-child { background: #0f172a; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
+.lqc-ajustes-menu { min-width: 230px; }
+.lqc-ajustes-menu > button { display: flex; align-items: center; gap: 8px; width: 100%; }
+.lqc-ajustes-menu > button:disabled { opacity: .45; cursor: default; }
+.lqc-ajustes-menu .lqc-columnas-panel { max-height: 55vh; overflow: auto; padding: 4px 8px; }
+.lqc-ajustes-menu .lqc-columnas-panel[hidden] { display: none; }
+.lqc-filtros { display: flex; flex-direction: column; gap: 8px; }
+.lqc-filtro-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.lqc-filtro-etiqueta { min-width: 130px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ios-secondary); }
+.lqc-avance-caja { display: inline-flex; align-items: center; gap: 8px; min-width: 170px; }
+.lqc-avance { position: relative; flex: 1; height: 12px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+.lqc-avance-relleno { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, #f59e0b, #d97706); transition: width .3s ease; }
+.lqc-avance-completo .lqc-avance-relleno { background: linear-gradient(90deg, #22c55e, #15803d); }
+.lqc-avance-texto { min-width: 42px; text-align: right; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .lqc-estados { display: flex; flex-wrap: wrap; gap: 8px; }
 .lqc-estado-tab {
   display: inline-flex; align-items: center; gap: 8px;

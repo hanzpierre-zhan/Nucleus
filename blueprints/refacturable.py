@@ -455,6 +455,14 @@ def _control_registros(origen_ids=None):
         nombre_adjunto = urlsplit(adjunto).path.rsplit('/', 1)[-1]
         asuntos = datos.get('_ADJUNTOS_ASUNTOS') or {}
         vinculadas = depositos.get(str(r['cotizacion']).strip().upper(), [])
+        from services.operaciones_modulo import bitacora_operacion, estatus_operacion
+        correos_ppto = (1 if r.get('correo_cliente') else 0) + sum(
+            1 for e in (datos.get('_EVIDENCIAS_LIQUIDACION') or [])
+            if isinstance(e, dict) and _expediente_extension(str(e.get('url') or ''), '') in ('.msg', '.eml'))
+        comprobantes = sum(1 for f in facturas_detalle if f['adjunto'])
+        reporte_presente = bool(fotos or datos.get('_SUSTENTO_PDF'))
+        entregados = [1 if reporte_presente else 0, 1 if comprobantes else 0, 1 if r.get('cotizacion_generada') else 0,
+                      1 if correos_ppto else 0]
         filas.append({
             'id': r['id'],
             'expense': r.get('numero_expense') or '',
@@ -496,11 +504,17 @@ def _control_registros(origen_ids=None):
             'fee': _importe(fee),
             'total_fee': _importe(total),
             'reporte_fotografico': reporte,
-            'comprobante': '',
+            'reporte_si': 1 if reporte_presente else 0,
+            'comprobante': comprobantes,
             'cotizacion': 1 if r.get('cotizacion_generada') else 0,
-            'correo_ppto': 1 if r.get('correo_cliente') else 0,
+            'correo_ppto': correos_ppto,
             'correo_reporte': 1 if datos.get('ADJUNTO CORREO VALIDACION REPORTE') else 0,
-            'documentacion': r.get('avance', 0),
+            'documentacion': round(sum(entregados) * 100 / len(entregados)),
+            'responsable': str(datos.get('OP_RESPONSABLE') or '').strip(),
+            'gestor_culmino': nombre_usuario(datos.get('OP_CULMINADO_POR') or ''),
+            'estatus_op': estatus_operacion(datos),
+            'bitacora': ' | '.join(' · '.join(x for x in (e['fecha'], e['accion'], e['usuario'], e['detalle']) if x)
+                                   for e in bitacora_operacion(datos)),
             'aplicabilidad': {campo: '1' if estado == 'No aplica' else '0'
                               for campo, estado in r['documentos'].items()},
             'status': r.get('estado_liquidacion') or 'Pendiente',

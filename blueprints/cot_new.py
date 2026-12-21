@@ -719,7 +719,17 @@ def pagar():
         return jsonify(error='Adjunta la foto del pago.'), 400
     usuario = _usuario()
     datos.pop('_PAGO_PENDIENTE', None)
+    from blueprints.refacturable import _monto as _monto_entrada, _importe
+    monto_depositado = None
+    if str(entrada.get('monto') or '').strip():
+        monto_depositado = _monto_entrada(entrada.get('monto'))
+        if monto_depositado is None or monto_depositado <= 0:
+            return jsonify(error='Escribe el monto a depositar (mayor a 0).'), 400
     datos.update({'FOTO PAGO': foto, 'PAGADO POR': usuario, 'MONTO PAGADO': _monto(datos) or ''})
+    if monto_depositado is not None:
+        datos['MONTO PAGADO'] = _importe(monto_depositado)
+        if tipo_atencion(datos) == 'Tránsito':
+            datos['MONTO TRANSITO'] = _importe(monto_depositado)
     if tipo_atencion(datos) == 'Tránsito':
         # Se paga lo definido para Tránsito; la provisión (20 % de ese monto) pasa luego a proveedor.
         from services.cotizacion_transito import monto_transito, provision

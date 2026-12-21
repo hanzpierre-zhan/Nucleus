@@ -376,10 +376,8 @@ def preparar_desde_cotizacion(cot_key, numero, cliente, motivo, site, wo, total,
     banco = str(datos.get('banco') or '').strip()
     _exigir(banco in BANCOS, 'Selecciona un banco válido para el depósito de Caja Chica.')
     cuenta = re.sub(r'\s', '', str(datos.get('cuenta') or ''))
-    if banco == 'Interbank':
-        _exigir(re.fullmatch(r'[0-9]{13}', cuenta), 'Ingresa el número de cuenta Interbank de 13 dígitos.')
-    else:
-        _exigir(re.fullmatch(r'[0-9]{20}', cuenta), 'Ingresa el CCI de 20 dígitos.')
+    _exigir(re.fullmatch(r'[0-9]{13,14}|[0-9]{20}', cuenta),
+            'Ingresa el número de cuenta (13 o 14 dígitos) o el CCI (20 dígitos).')
     titular = (str(datos.get('titular') or '').strip() or supervisor)[:150]
     solicitante = (str(datos.get('solicitante') or '').strip() or supervisor)[:150]
     from models import Usuario

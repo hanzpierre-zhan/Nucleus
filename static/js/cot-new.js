@@ -161,7 +161,7 @@
     finEjecucion: {titulo: 'Fin de ejecución', ancho: 'minmax(155px, .9fr)', tabs: T_OPERACION, texto: c => fechaTexto(c.fin_ejecucion), orden: c => fechaValor(c.fin_ejecucion)},
     sustento: {titulo: 'Sustento', ancho: 'minmax(120px, .8fr)', tabs: [], texto: c => c._SUSTENTO_APROBADO ? 'Aprobado' : 'Por revisar',
                celda: c => chipTexto(c._SUSTENTO_APROBADO ? 'Aprobado' : 'Por revisar', c._SUSTENTO_APROBADO ? 'cn-a-caja' : 'cn-p-pendiente')},
-    fotoDeposito: {titulo: 'Foto depósito', ancho: 'minmax(110px, .7fr)', tabs: [], texto: c => fotosDeposito(c).length ? fotosDeposito(c).length + ' foto(s)' : '—',
+    fotoDeposito: {titulo: 'Foto depósito', ancho: 'minmax(110px, .7fr)', tabs: ['proveedor', 'oc'], texto: c => fotosDeposito(c).length ? fotosDeposito(c).length + ' foto(s)' : '—',
                    celda: c => {
                      const fotos = fotosDeposito(c); if (!fotos.length) return el('span', null, '—');
                      const caja = el('span', 'cn-fotos-deposito');
@@ -958,7 +958,8 @@
     const esProveedor = atencion(c) === 'Proveedor';
     const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-money-bill-wave'), el('span', null, esProveedor ? 'Voucher de depósito' : 'Pago')); caja.append(h);
     const esTransito = atencion(c) === 'Tránsito', aPagar = esTransito ? (num(c['MONTO TRANSITO']) || num(c.monto)) : num(c.monto);
-    const monto = el('div', 'cn-total'); monto.append(el('span', null, 'Monto a pagar · ' + (atencion(c) || '')), el('strong', null, dinero(aPagar)));
+    const monto = el('div', 'cn-total'); monto.append(el('span', null, 'Monto solicitado · ' + (atencion(c) || '')), el('strong', null, dinero(aPagar)));
+    const montoDepositar = Object.assign(el('input'), {type: 'text', inputMode: 'decimal', placeholder: '0.00', value: aPagar ? aPagar.toFixed(2) : ''});
     // Solo la captura (imagen) del depósito; no se acepta PDF.
     const foto = zonaArchivo(esProveedor ? 'Voucher de depósito' : 'Captura del depósito', 'Toca para elegirla, arrástrala aquí o pégala con Ctrl+V', 'image/png,image/jpeg,image/webp', true);
     const pegar = e => { if (dialogo.open && foto.isConnected) foto.usar(e.clipboardData?.files); };
@@ -966,6 +967,7 @@
     dialogo.addEventListener('close', () => document.removeEventListener('paste', pegar), {once: true});
     const tras = atencion(c) === 'Tránsito' ? ' y pasa a Tránsito hasta encontrar proveedor' : '';
     caja.append(monto);
+    campo(caja, 'Monto a depositar (S/)', montoDepositar);
     caja.append(foto, el('p', 'cc-nota', esProveedor
       ? 'La fecha y hora del depósito se registran solas al confirmar. El caso pasará a la pestaña OC para completar Factura, OC, total y adjuntos.'
       : 'La fecha y hora del pago se registran solas al confirmar. Sale de Caja chica' + (esTransito ? tras + '.' : ' y pasa a Atendido.')));
@@ -974,7 +976,8 @@
     ventana((esProveedor ? 'Voucher de depósito' : 'Registrar pago') + ' · ' + (c['N° COTIZACION'] || c.key), izquierda, derecha, [...botonCorreo(c), [esProveedor ? 'Confirmar depósito' : 'Confirmar pago', 'cn-verde', 'fa-check', conErrorEn(error, async () => {
       if (!foto.input.files.length) throw Error('Adjunta la captura del depósito.');
       const subido = await subir('/api/cotizacion/subir_pago', c.key, foto.input.files[0]);
-      const r = await fetch('/api/cot-new/pagar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key, foto: subido.url})});
+      if (!montoDepositar.value.trim()) throw Error('Escribe el monto a depositar.');
+      const r = await fetch('/api/cot-new/pagar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key, foto: subido.url, monto: montoDepositar.value.trim()})});
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw Error(j.error || 'No se pudo registrar el pago.');
       dialogo.close(); await cargar();
