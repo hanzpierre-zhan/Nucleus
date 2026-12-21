@@ -181,6 +181,34 @@ def pestanas_de(datos):
     return pestanas
 
 
+def etapa_regularizacion(datos):
+    """Etapa pendiente de un caso regularizable, calculada por sus datos (no por el ESTADO).
+    Al regularizar una etapa pasa a la siguiente y deja de mostrarse en la anterior."""
+    tipo = tipo_atencion(datos)
+    pago = bool(str(datos.get('FECHA PAGO') or '').strip())
+    vinculo = datos.get('_CAJA_CHICA_SOLICITUD')
+    vinculo_id = isinstance(vinculo, dict) and bool(vinculo.get('id'))
+    archivado = vinculo_id and str(vinculo.get('estado') or '').strip().upper() == 'ARCHIVADO'
+    a_proveedor = bool(datos.get('_TRANSITO_A_PROVEEDOR'))
+    if tipo == 'Proveedor':
+        if not pago:
+            return 'proveedor'
+        return 'atendido' if documentos_proveedor(datos) else 'oc'
+    if tipo == 'Tránsito':
+        if not pago:
+            return 'cajachica'
+        if not a_proveedor:
+            if vinculo_id:
+                return 'atendido' if archivado else 'cajachica'
+            return 'transito'
+        return 'atendido' if documentos_proveedor(datos) else 'oc'
+    if tipo == 'Caja Chica':
+        if vinculo_id:
+            return 'atendido' if archivado else 'cajachica'
+        return 'atendido' if pago else 'cajachica'
+    return 'atendido'
+
+
 def _monto(datos):
     from services.rendicion_presupuesto_cotizacion import monto_cotizacion
     return monto_cotizacion(datos.get('SUB TOTAL + FEE'), datos.get('ITEMS_JSON'))
@@ -234,6 +262,12 @@ def _filas():
         fila.pop('ITEMS_JSON', None)
         fila['concepto_tipo'], fila['concepto_subtipo'] = clasificar(datos, fila['items'])
         pestanas = pestanas_de(datos)
+        regularizable = reg.regularizable_cotizacion(datos, modo_regularizacion)
+        if regularizable:
+            # En modo regularización solo queda en la pestaña de su etapa pendiente.
+            pestanas = [etapa_regularizacion(datos)]
+            if falta_wo_site(datos):
+                pestanas.append('pendientes')
         fila.update(estado_pago=estado_pago(datos), estado_operativo=estado_operativo(datos),
                     documentos_ok=documentos_proveedor(datos))
         inicio, fin = fechas_ejecucion(datos)
@@ -242,7 +276,7 @@ def _filas():
                     familia=familia_cotizacion(datos) or str(datos.get('CLIENTE') or '').strip().upper(),
                     transito=transito.get(key),
                     vinculo_cc=datos.get('_CAJA_CHICA_SOLICITUD') if isinstance(datos.get('_CAJA_CHICA_SOLICITUD'), dict) else None,
-                    regularizable=reg.regularizable_cotizacion(datos, modo_regularizacion),
+                    regularizable=regularizable,
                     depositos_cc=depositos.get(str(datos.get('N° COTIZACION') or key or '').strip().upper(), []))
         fila['SUPERVISOR'] = supervisor_homologado(fila['SUPERVISOR'], fila['familia'])
         filas.append(fila)

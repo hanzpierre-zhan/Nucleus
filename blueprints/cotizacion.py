@@ -2128,6 +2128,13 @@ def _guardar_sustento(datos, finalizar=False):
         if wo_definida.casefold() != wo.casefold(): ejecucion.pop(wo.casefold(), None)
         ejecucion[wo_definida.casefold()] = {'inicio': str(nuevo.get('INICIO EJECUCION') or '').strip(),
                                              'fin': str(nuevo.get('FIN EJECUCION') or '').strip()}
+    # Las fechas de la ficha también actualizan la programación / culminación de Operaciones.
+    from blueprints.cot_new import fechas_ejecucion as _fechas_ejecucion
+    _inicio, _fin = _fechas_ejecucion(d)
+    if _inicio:
+        d['OP_FECHA_PROGRAMADA'] = str(_inicio)[:10]
+    if _fin:
+        d['OP_FECHA_FIN'] = str(_fin)[:10]
     if cambios or finalizar:
         usuario = audit_user()
         if usuario:

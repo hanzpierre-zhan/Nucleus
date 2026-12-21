@@ -227,8 +227,10 @@ def _registros(origen_ids=None, resumen=False, fuentes_control=None):
             'tipo_gasto': datos.get('TIPO GASTO APROBACION') or '',
             'gestor': datos.get('SOLICITADO POR') or datos.get('GESTOR') or '',
             'correlativo': numeros[registro.id],
-            'fecha_inicio': min(inicios) if inicios else (datos.get('FECHA INICIO OBRA') or ''),
-            'fecha_fin': max(finales) if finales else (datos.get('FECHA FIN OBRA') or ''),
+            'fecha_inicio': min(inicios) if inicios else str(datos.get('INICIO EJECUCION') or datos.get('OP_FECHA_PROGRAMADA')
+                                                              or datos.get('FECHA INICIO OBRA') or '').strip()[:10],
+            'fecha_fin': max(finales) if finales else str(datos.get('FIN EJECUCION') or datos.get('OP_FECHA_FIN')
+                                                          or datos.get('FECHA FIN OBRA') or '').strip()[:10],
             'estatus': ejecucion,
             'nombre_proyecto': nombre_proyecto,
             'factura_proveedor': _url_documento(datos.get('ADJUNTO FACTURA PROVEEDOR')),

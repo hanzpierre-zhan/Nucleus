@@ -136,6 +136,14 @@ def efectivos(cot,wo,unico):
                 # para que el campo datetime-local no quede vacío.
                 if len(valor)==10:valor+=' 00:00:00'
                 out[destino]=valor
+    # La fecha puesta en Operaciones (programación / culminación) también llena la ficha.
+    for fuente, destino in [('OP_FECHA_PROGRAMADA', 'INICIO EJECUCION'), ('OP_FECHA_FIN', 'FIN EJECUCION')]:
+        if not out.get(destino) and cot.get(fuente):
+            valor = str(cot.get(fuente) or '').strip()
+            if len(valor) == 10:
+                valor += ' 00:00:00'
+            if valor:
+                out[destino] = valor
     return out
 
 def actualizar_slot(pid,key,tipo,indice,url):

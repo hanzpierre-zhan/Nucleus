@@ -22,6 +22,9 @@
   const configuracion = JSON.parse($('cc-revision-config').textContent);
   const botonPendientes = $('cc-solo-pendientes');
   let soloPendientes = false;
+  let ocultarAnteriores = false;
+  try { ocultarAnteriores = localStorage.getItem('cc-ocultar-anteriores') === '1'; } catch (_) {}
+  const esAnteriorNoviembre = s => String(s.creado || '') < '2026-11-01';
   const tienePendientes = sol => sol.etapas.includes('pendientes');
   let solicitudes = [], tab = 'validacion', solicitudAbierta = null;
   try { tab = localStorage.getItem('cc-tab') || tab; } catch (_) {}
@@ -1403,13 +1406,12 @@
       b.lastChild.textContent = solicitudes.filter(s => !b.dataset.valor || s.proyecto === b.dataset.valor).length;
     });
   }
-  const botonHistoricos = $('cc-ocultar-historicos');
   const botonLote = $('cc-solo-lote-entel');
   const activo = boton => boton.getAttribute('aria-pressed') === 'true';
   const delProyecto = () => solicitudes.filter(s => (!selectorProyecto.value || s.proyecto === selectorProyecto.value)
-    && (!activo(botonHistoricos) || !s.historico_entel)
+    && (!ocultarAnteriores || !esAnteriorNoviembre(s))
     && (!activo(botonLote) || s.lote_entel_2026));
-  for (const boton of [botonHistoricos, botonLote]) boton.addEventListener('click', () => {
+  for (const boton of [botonLote]) boton.addEventListener('click', () => {
     boton.setAttribute('aria-pressed', String(!activo(boton)));
     seleccionadas.clear();
     pintar();
@@ -1763,7 +1765,6 @@
     }
   }
   function pintar() {
-    botonHistoricos.hidden = !solicitudes.some(s => s.historico_entel);
     botonLote.hidden = !solicitudes.some(s => s.lote_entel_2026);
     pintarProyecto();
     document.querySelectorAll('.cc-tab').forEach(b => { b.classList.toggle('activa', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
@@ -1843,6 +1844,12 @@
   // plantilla y su caso aquí.
   const ajustes = $('cc-ajustes-btn'), menu = $('cc-ajustes-menu');
   const cerrarMenu = () => { menu.hidden = true; ajustes.setAttribute('aria-expanded', 'false'); };
+  function actualizarAnteriores() {
+    const txt = $('cc-anteriores-txt');
+    if (txt) txt.textContent = ocultarAnteriores ? 'Mostrar casos anteriores a noviembre' : 'Ocultar casos anteriores a noviembre';
+    const opcion = document.querySelector('#cc-ajustes-menu [data-accion="anteriores"]');
+    if (opcion) opcion.classList.toggle('activo', ocultarAnteriores);
+  }
   ajustes.addEventListener('click', e => {
     e.stopPropagation();
     const abrir = menu.hidden; menu.hidden = !abrir; ajustes.setAttribute('aria-expanded', String(abrir));
@@ -1855,8 +1862,17 @@
       location.assign(opcion.dataset.url);
       return;
     }
+    if (opcion.dataset.accion === 'anteriores') {
+      ocultarAnteriores = !ocultarAnteriores;
+      try { localStorage.setItem('cc-ocultar-anteriores', ocultarAnteriores ? '1' : '0'); } catch (_) {}
+      actualizarAnteriores();
+      seleccionadas.clear();
+      pintar();
+      avisar(ocultarAnteriores ? 'Se ocultaron los casos anteriores a noviembre.' : 'Se muestran todos los casos, incluidos los anteriores a noviembre.');
+      return;
+    }
     if (opcion.dataset.accion === 'limpiar') {
-      for (const boton of [botonHistoricos, botonLote]) boton.setAttribute('aria-pressed', 'false');
+      botonLote.setAttribute('aria-pressed', 'false');
       filtros = {}; busquedas = {}; orden = null; soloPendientes = false; $('cc-buscar').value = ''; selectorProyecto.value = ''; $('cc-filtro').hidden = true;
     } else if (opcion.dataset.accion === 'restablecer') {
       columnas = Object.keys(COLUMNAS); anchos = {}; guardar();
@@ -1865,6 +1881,7 @@
   });
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) cerrarMenu(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { cerrarMenu(); ajustes.focus(); } });
+  actualizarAnteriores();
   pintarEncabezado();
   cargar();
 })();

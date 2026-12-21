@@ -17,6 +17,8 @@
   const NOMBRE_TAB = {pdt_presupuesto: 'Pdt. de Presupuesto', pdt_programar: 'Pdt. Programar', en_ejecucion: 'En Ejecución', culminado: 'Culminado', documentado: 'Documentado', extorno: 'Extorno'};
   let casos = [], supervisores = {}, estatusCatalogo = [], tab = TABS[0] || 'pdt_presupuesto', busqueda = '', cliente = '';
   let modoRegularizacion = false;
+  let ocultarAnteriores = false;
+  try { ocultarAnteriores = localStorage.getItem('op-ocultar-anteriores') === '1'; } catch (_) {}
   const ETAPAS_ESPEJO = ['pdt_programar', 'en_ejecucion', 'culminado'];
   const enPestana = (c, pestana) => {
     const espejo = modoRegularizacion && c.regularizable && ETAPAS_ESPEJO.includes(c.estado);
@@ -40,6 +42,11 @@
     if (!m) return null;
     return new Date(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0));
   }
+  const CORTE_ANTIGUOS = new Date(2026, 10, 1).getTime();
+  const esAnteriorNoviembre = c => {
+    const f = fechaValor(c.fecha_cotizacion || c.fecha_aprobacion);
+    return !!f && f.getTime() < CORTE_ANTIGUOS;
+  };
   function fechaTexto(t) {
     const v = fechaValor(t);
     return v ? v.toLocaleDateString('es-PE') : (t || '-');
@@ -585,6 +592,12 @@
     const opcion = document.querySelector('#op-ajustes-menu [data-accion="regularizacion"]');
     if (opcion) opcion.classList.toggle('activo', modoRegularizacion);
   }
+  function actualizarAnteriores() {
+    const txt = $('op-anteriores-txt');
+    if (txt) txt.textContent = ocultarAnteriores ? 'Mostrar casos anteriores a noviembre' : 'Ocultar casos anteriores a noviembre';
+    const opcion = document.querySelector('#op-ajustes-menu [data-accion="anteriores"]');
+    if (opcion) opcion.classList.toggle('activo', ocultarAnteriores);
+  }
 
   async function recargar() {
     const r = await fetch('/api/operaciones/lista');
@@ -595,7 +608,10 @@
     estatusCatalogo = Array.isArray(j.estatus) ? j.estatus : estatusCatalogo;
     modoRegularizacion = !!j.regularizacion;
     actualizarRegularizacion();
-    for (const k of [...seleccionadas]) if (!casos.some(c => c.key === k)) seleccionadas.delete(k);
+    for (const k of [...seleccionadas]) {
+      const c = casos.find(x => x.key === k);
+      if (!c || (ocultarAnteriores && esAnteriorNoviembre(c))) seleccionadas.delete(k);
+    }
     pintar();
   }
 
@@ -933,7 +949,8 @@
     } catch (e) { avisar(e.message); }
   }
 
-  const delCliente = () => casos.filter(c => !cliente || c.cliente === cliente);
+  const delCliente = () => casos.filter(c => (!cliente || c.cliente === cliente)
+    && (!ocultarAnteriores || !esAnteriorNoviembre(c)));
   function filasBase(excepto) {
     const q = plano(busqueda.trim());
     const cols = columnasVisibles();
@@ -1073,7 +1090,8 @@
     if (pill) pill.classList.toggle('activo', !!cliente);
     opcionesCliente.forEach(b => {
       b.setAttribute('aria-selected', String(b.dataset.valor === cliente));
-      b.lastChild.textContent = casos.filter(c => !b.dataset.valor || c.cliente === b.dataset.valor).length;
+      b.lastChild.textContent = casos.filter(c => (!b.dataset.valor || c.cliente === b.dataset.valor)
+        && (!ocultarAnteriores || !esAnteriorNoviembre(c))).length;
     });
   }
 
@@ -1156,7 +1174,8 @@
   menuExportar.querySelectorAll('.cc-exportar-opcion').forEach(o => o.addEventListener('click', async () => {
     cerrarExportar();
     const alcance = o.dataset.alcance;
-    const ids = alcance === 'seleccion' ? casos.filter(c => seleccionadas.has(c.key)).map(c => c.id)
+    const ids = alcance === 'seleccion' ? casos.filter(c => seleccionadas.has(c.key)
+        && (!ocultarAnteriores || !esAnteriorNoviembre(c))).map(c => c.id)
       : (alcance === 'todo' ? delCliente() : visibles()).map(c => c.id);
     if (!ids.length) { avisar('No hay casos para exportar.'); return; }
     excel.disabled = true; excel.setAttribute('aria-busy', 'true');
@@ -1188,6 +1207,15 @@
         await recargar();
         avisar(modoRegularizacion ? 'Modo regularización ACTIVADO para casos del 01/11/2026 al 15/12/2026. Casos pasados a Pdt. Programar: ' + (j.liberados || 0) + '.' : 'Modo regularización desactivado.');
       } catch (err) { avisar(err.message); }
+      return;
+    }
+    if (accion === 'anteriores') {
+      ocultarAnteriores = !ocultarAnteriores;
+      try { localStorage.setItem('op-ocultar-anteriores', ocultarAnteriores ? '1' : '0'); } catch (_) {}
+      actualizarAnteriores();
+      seleccionadas.clear();
+      pintar();
+      avisar(ocultarAnteriores ? 'Se ocultaron los casos anteriores a noviembre.' : 'Se muestran todos los casos, incluidos los anteriores a noviembre.');
       return;
     }
     if (accion === 'extorno') {
@@ -1234,5 +1262,6 @@
   }
   aplicarVistaExtorno();
   pintarEncabezado();
+  actualizarAnteriores();
   iniciar();
 })();

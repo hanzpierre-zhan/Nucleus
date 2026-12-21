@@ -52,7 +52,6 @@
             title="Filtrar las solicitudes con CM o site pendiente en la etapa actual">
       <i class="fa-solid fa-filter" aria-hidden="true"></i> CM / Site pendiente <span class="cc-cuenta">0</span>
     </button>
-    <button type="button" id="cc-ocultar-historicos" class="cc-solo-pendientes" aria-pressed="false" hidden>Quitar Jul - Ago - Sep</button>
     <button type="button" id="cc-solo-lote-entel" class="cc-solo-pendientes" aria-pressed="false" hidden>Solo casos del Excel</button>
     <div class="cc-exportar">
       <button type="button" id="cc-excel" class="cc-excel" disabled aria-haspopup="menu" aria-expanded="false" aria-controls="cc-exportar-menu"
@@ -88,6 +87,7 @@
         {% if ve_catalogo %}
         <button type="button" role="menuitem" data-accion="catalogo" data-url="{{ url_for('caja_chica.gestion_catalogo') }}"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Conceptos de gasto</button>
         {% endif %}
+        <button type="button" role="menuitem" data-accion="anteriores"><i class="fa-solid fa-calendar-minus" aria-hidden="true"></i> <span id="cc-anteriores-txt">Ocultar casos anteriores a noviembre</span></button>
         <button type="button" role="menuitem" data-accion="limpiar"><i class="fa-solid fa-filter-circle-xmark" aria-hidden="true"></i> Limpiar filtros y búsquedas</button>
         <button type="button" role="menuitem" data-accion="restablecer"><i class="fa-solid fa-table-columns" aria-hidden="true"></i> Restablecer columnas</button>
       </div>
@@ -125,7 +125,5 @@
     <small>Puede tardar unos segundos. No cierres la página.</small>
   </div>
 </div>
-<script src="/static/js/caja-chica.js?v=130" defer></script>
+<script src="/static/js/caja-chica.js?v=131" defer></script>
 {% endblock %}
-
-

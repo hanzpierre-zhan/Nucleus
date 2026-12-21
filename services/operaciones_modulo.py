@@ -69,6 +69,35 @@ def ahora():
     return (datetime.utcnow() - timedelta(hours=5)).strftime('%Y-%m-%d %H:%M:%S')
 
 
+def _fecha_hora_ejecucion(valor):
+    """Fecha de Operaciones (YYYY-MM-DD) en formato de la ficha (YYYY-MM-DD HH:MM:SS)."""
+    texto = str(valor or '').strip().replace('T', ' ')
+    if len(texto) == 10:
+        texto += ' 00:00:00'
+    return texto
+
+
+def _guardar_fecha_ejecucion(datos, campo, valor):
+    """Copia la fecha de programación / culminación al detalle por WO y a la ficha."""
+    if campo == 'inicio':
+        datos['INICIO EJECUCION'] = valor
+        datos['FECHA INICIO OBRA'] = valor[:10]
+    else:
+        datos['FIN EJECUCION'] = valor
+        datos['FECHA FIN OBRA'] = valor[:10]
+    ejecucion = datos.get('_EJECUCION_WO')
+    if not isinstance(ejecucion, dict):
+        ejecucion = {}
+    for wo in (x.strip() for x in re.split(r'[,;|\n]+', str(datos.get('NUMERO WO') or '')) if x.strip()):
+        registro = ejecucion.get(wo.casefold())
+        if not isinstance(registro, dict):
+            registro = {}
+        registro[campo] = valor
+        ejecucion[wo.casefold()] = registro
+    if ejecucion:
+        datos['_EJECUCION_WO'] = ejecucion
+
+
 def proyecto_cotizaciones():
     return Proyecto.query.filter_by(nombre='Cotizaciones').first()
 
@@ -413,6 +442,7 @@ def fila_operacion(rid, key, datos):
         'refacturable': es_refacturable(datos),
         'interaccion': tipo_atencion(datos),
         'monto': str(_monto(datos) or '0.00'),
+        'fecha_cotizacion': str(datos.get('FECHA') or '').strip(),
         'fecha_aprobacion': str(datos.get('FECHA APROBACION') or '').strip(),
         'fecha_pago': str(datos.get('FECHA PAGO') or '').strip(),
         'foto_pago': foto_deposito(datos),
@@ -428,14 +458,14 @@ def fila_operacion(rid, key, datos):
         'subestado': subestado_operacion(datos, estado),
         'pestanas': [estado],
         'pendiente_wo_site': falta_wo_site(datos),
-        'fecha_programada': str(datos.get('OP_FECHA_PROGRAMADA') or '').strip(),
+        'fecha_programada': str(datos.get('OP_FECHA_PROGRAMADA') or datos.get('INICIO EJECUCION') or datos.get('FECHA INICIO OBRA') or '').strip(),
         'fecha_fin_programada': str(datos.get('OP_FECHA_FIN_PROGRAMADA') or '').strip(),
         'responsable': str(datos.get('OP_RESPONSABLE') or '').strip(),
         'observacion': str(datos.get('OP_OBSERVACION') or '').strip(),
         'casuistica': str(datos.get('OP_CASUISTICA') or '').strip(),
         'reprogramaciones': datos.get('OP_REPROGRAMACIONES') if isinstance(datos.get('OP_REPROGRAMACIONES'), list) else [],
         'fecha_inicio': str(datos.get('OP_FECHA_INICIO') or '').strip(),
-        'fecha_fin': str(datos.get('OP_FECHA_FIN') or '').strip(),
+        'fecha_fin': str(datos.get('OP_FECHA_FIN') or datos.get('FIN EJECUCION') or datos.get('FECHA FIN OBRA') or '').strip(),
         'motivo_anulacion': str(datos.get('OP_MOTIVO_ANULACION') or '').strip(),
         'anulado_en': str(datos.get('OP_ANULADO_EN') or '').strip(),
         'anulado_por': str(datos.get('OP_ANULADO_POR') or '').strip(),
@@ -531,6 +561,7 @@ def accion_operacion(key, accion, datos_entrada=None, usuario='Desconocido'):
             'OP_RESPONSABLE': responsable,
             'OP_OBSERVACION': str(comentario).strip()[:1000],
         })
+        _guardar_fecha_ejecucion(datos, 'inicio', _fecha_hora_ejecucion(fecha_inicio))
     elif accion == 'reprogramar':
         if estado != 'en_ejecucion' and not regular:
             raise ValueError('Solo se reprograma un caso en En Ejecución.')
@@ -552,6 +583,7 @@ def accion_operacion(key, accion, datos_entrada=None, usuario='Desconocido'):
         datos.pop('OP_FECHA_FIN_PROGRAMADA', None)
         datos.update({'OP_FECHA_PROGRAMADA': fecha_inicio, 'OP_CASUISTICA': casuistica,
                       'OP_ESTATUS': casuistica, 'OP_OBSERVACION': comentario})
+        _guardar_fecha_ejecucion(datos, 'inicio', _fecha_hora_ejecucion(fecha_inicio))
     elif accion == 'editar_wo_site':
         if estado not in ('pdt_programar', 'en_ejecucion') and not regular:
             raise ValueError('Solo se edita el WO y el site en Pdt. Programar o En Ejecución.')
@@ -579,6 +611,7 @@ def accion_operacion(key, accion, datos_entrada=None, usuario='Desconocido'):
         datos.update({'OP_ESTADO': 'culminado', 'OP_SUBESTADO': '', 'OP_FECHA_FIN': fecha_fin,
                       'OP_ESTATUS': 'Pendiente de evidencia',
                       'OP_CULMINADO_EN': momento, 'OP_CULMINADO_POR': usuario})
+        _guardar_fecha_ejecucion(datos, 'fin', _fecha_hora_ejecucion(fecha_fin))
     elif accion == 'actualizar_estatus':
         if estado not in ('en_ejecucion', 'culminado') and not regular:
             raise ValueError('Solo se puede registrar bitácora en En Ejecución o Culminado.')

@@ -46,21 +46,17 @@
   const nombreDe = u => usuarios[String(u || '').trim().toLowerCase()] || u;
   const TAB_COTIZACIONES = 'cotizaciones';
   const etapasCotizacion = ['registro', 'cliente'];
-  const DESDE_PROVEEDOR_OC = new Date(2026, 10, 1).getTime();
-  const visibleProveedorOc = c => (fechaValor(c.FECHA) || 0) >= DESDE_PROVEEDOR_OC;
   const botonPendientes = $('cn-solo-pendientes');
   const botonCargadas = $('cn-facturas-cargadas');
   let soloPendientes = false;
   let soloCargadas = false;
   let cotizaciones = [], tab = TAB_COTIZACIONES, cliente = '', orden = null, filtros = {}, busquedas = {};
   let modoRegularizacion = false;
+  let ocultarAnteriores = false;
+  try { ocultarAnteriores = localStorage.getItem('cn-ocultar-anteriores') === '1'; } catch (_) {}
   try { tab = localStorage.getItem('cn-tab') || tab; } catch (_) {}
   if (!Object.hasOwn(NOMBRE_TAB, tab)) tab = TAB_COTIZACIONES;
   const enPestana = (c, pestana) => {
-    if ((pestana === 'proveedor' || pestana === 'oc') && !visibleProveedorOc(c)) return false;
-    if (modoRegularizacion && c.regularizable && !c.pestanas.includes('cancelado')) {
-      return pestana === 'cancelado' ? false : true;
-    }
     return pestana === TAB_COTIZACIONES
       ? etapasCotizacion.includes(c.pestanas[0]) : c.pestanas.includes(pestana);
   };
@@ -73,6 +69,8 @@
     m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
     return m ? new Date(+m[3], m[2] - 1, +m[1]).getTime() : 0;
   }
+  const CORTE_ANTIGUOS = new Date(2026, 10, 1).getTime();
+  const esAnteriorNoviembre = c => { const f = fechaValor(c.FECHA); return !!f && f < CORTE_ANTIGUOS; };
   // Cómo se atiende la cotización aprobada: Caja chica, Proveedor o Tránsito.
   const atencion = c => ({'caja chica': 'Caja chica', proveedor: 'Proveedor', transito: 'Tránsito', 'tránsito': 'Tránsito'})[String(c['TIPO GASTO APROBACION'] || '').trim().toLowerCase()] || '';
   // Estados independientes de la pestaña: corren desde que el cliente aprueba.
@@ -362,7 +360,8 @@
   }
   document.addEventListener('click', e => { const c = $('cn-filtro'); if (!c.hidden && !c.contains(e.target)) c.hidden = true; });
 
-  const delCliente = () => cotizaciones.filter(c => !cliente || c.familia === cliente);
+  const delCliente = () => cotizaciones.filter(c => (!cliente || c.familia === cliente)
+    && (!ocultarAnteriores || !esAnteriorNoviembre(c)));
   // Proveedor: casos con factura, OC y subtotal ya cargados (salen de la pestaña al completarse).
   const cargadoProveedor = c => usaDocumentos(c) && !!c.documentos_ok && !c.pestanas.includes('cancelado');
   function base(excepto) {
@@ -983,7 +982,9 @@
       const r = await fetch('/api/cot-new/pagar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key, foto: subido.url, monto: montoTexto})});
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw Error(j.error || 'No se pudo registrar el pago.');
-      dialogo.close(); await cargar();
+      dialogo.close();
+      if (esProveedor) seleccionarPestana('oc');
+      await cargar();
       avisar(esProveedor
         ? 'Depósito registrado: ' + (c['N° COTIZACION'] || c.key) + '. Pasó a la pestaña OC.'
         : 'Pago registrado: ' + (c['N° COTIZACION'] || c.key) + ' salió de Caja chica' + (atencion(c) === 'Tránsito' ? ' y pasó a Tránsito.' : ' y pasó a Atendido.'));
@@ -2020,7 +2021,8 @@
     botonCliente.closest('.cc-proyecto-pill').classList.toggle('activo', !!cliente);
     opcionesCliente.forEach(b => {
       b.setAttribute('aria-selected', String(b.dataset.valor === cliente));
-      b.lastChild.textContent = cotizaciones.filter(c => !b.dataset.valor || c.familia === b.dataset.valor).length;
+      b.lastChild.textContent = cotizaciones.filter(c => (!b.dataset.valor || c.familia === b.dataset.valor)
+        && (!ocultarAnteriores || !esAnteriorNoviembre(c))).length;
     });
   }
 
@@ -2061,6 +2063,12 @@
     const opcion = document.querySelector('#cn-ajustes-menu [data-accion="regularizacion"]');
     if (opcion) opcion.classList.toggle('activo', modoRegularizacion);
   }
+  function actualizarAnteriores() {
+    const txt = $('cn-anteriores-txt');
+    if (txt) txt.textContent = ocultarAnteriores ? 'Mostrar casos anteriores a noviembre' : 'Ocultar casos anteriores a noviembre';
+    const opcion = document.querySelector('#cn-ajustes-menu [data-accion="anteriores"]');
+    if (opcion) opcion.classList.toggle('activo', ocultarAnteriores);
+  }
   const ajustes = $('cn-ajustes-btn'), menu = $('cn-ajustes-menu');
   const cerrarMenu = () => { menu.hidden = true; ajustes.setAttribute('aria-expanded', 'false'); };
   ajustes.addEventListener('click', e => { e.stopPropagation(); const abrir = menu.hidden; menu.hidden = !abrir; ajustes.setAttribute('aria-expanded', String(abrir)); });
@@ -2079,6 +2087,15 @@
         await cargar();
         avisar(modoRegularizacion ? 'Modo regularización ACTIVADO para casos del 01/11/2026 al 15/12/2026.' : 'Modo regularización desactivado.');
       } catch (err) { avisar(err.message); }
+      return;
+    }
+    if (a === 'anteriores') {
+      ocultarAnteriores = !ocultarAnteriores;
+      try { localStorage.setItem('cn-ocultar-anteriores', ocultarAnteriores ? '1' : '0'); } catch (_) {}
+      actualizarAnteriores();
+      seleccionadas.clear();
+      pintar();
+      avisar(ocultarAnteriores ? 'Se ocultaron los casos anteriores a noviembre.' : 'Se muestran todos los casos, incluidos los anteriores a noviembre.');
       return;
     }
     if (a === 'pdfs') return $('cn-pdfs').showModal();
@@ -2156,5 +2173,6 @@
     }
   }
   pintarEncabezado();
+  actualizarAnteriores();
   cargar();
 })();
