@@ -2,13 +2,9 @@
 {% block title %}Liquidaciones · Nucleus{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/analytics-comun.css', v=10) }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard-liquidaciones.css', v=5) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard-liquidaciones.css', v=6) }}">
 {% from '_dashboard_header.html' import dashboard_header with context %}
 {% set d = dashboard %}
-{% set r = d.resumen %}
-{% set tot = r.total %}
-{% set ns = namespace(mes_label=d.mes) %}
-{% for valor, rotulo in d.meses %}{% if valor == d.mes %}{% set ns.mes_label = rotulo %}{% endif %}{% endfor %}
 {% macro soles(monto) -%}S/ {{ '{:,.2f}'.format(monto or 0) }}{%- endmacro %}
 {% macro pct(parte, base) -%}{{ ((parte / base * 100) if base else 0)|round(1) }} %{%- endmacro %}
 <section class="di-page dl-page" aria-label="Liquidaciones">
@@ -57,19 +53,6 @@
     </form>
   {% endcall %}
 
-  <p class="dl-historia" id="dl-historia">
-    {% if tot.n %}
-    <strong>{{ ns.mes_label }}:</strong> {{ soles(tot.monto) }} en {{ tot.n }} {{ 'caso' if tot.n == 1 else 'casos' }}.
-    {% set tramite = r.por_etapa['tramite'] %}{% set listo = r.por_etapa['listo'] %}{% set pendiente = r.por_etapa['pendiente'] %}
-    {{ soles(pendiente.monto) }} por preparar · {{ soles(tramite.monto) }} en trámite · {{ soles(listo.monto) }} listo.
-    {% if r.top_cliente %}Mayor cliente: <strong>{{ r.top_cliente.nombre }}</strong> ({{ pct(r.top_cliente.monto, tot.monto) }}).{% endif %}
-    {% if r.top_casuistica %}Principal casuística: <strong>{{ r.top_casuistica.nombre }}</strong>.{% endif %}
-    {% if r.top_dia %}Día pico: <strong>{{ r.top_dia.fecha[8:10] }}/{{ r.top_dia.fecha[5:7] }}</strong> ({{ soles(r.top_dia.monto) }}).{% endif %}
-    {% else %}
-    <strong>{{ ns.mes_label }}:</strong> sin liquidaciones para esta selección.
-    {% endif %}
-  </p>
-
   <div class="dl-indicadores">
     <div class="dl-indicador dl-total">
       <span class="dl-etiqueta">Total</span>
@@ -78,7 +61,7 @@
     </div>
     {% for clave, etiqueta in d.etapas.items() %}
     {% set valor = d.totales[clave] %}
-    <a class="dl-indicador dl-{{ clave }}" href="{{ url_for('pages.analytics_liquidaciones', mes=d.mes, proyecto=d.proyecto, casuistica=d.casuistica, subtipo=d.subtipo, estado=d.estado, etapa=clave) }}#dl-diario"
+    <a class="dl-indicador dl-{{ clave }}" href="{{ url_for('pages.analytics_liquidaciones', mes=d.mes, proyecto=d.proyecto, casuistica=d.casuistica, subtipo=d.subtipo, estado=d.estado, etapa=clave) }}#dl-graficos"
        title="{{ etiqueta }}"
        {% if d.etapa == clave %}aria-current="true"{% endif %}>
       <span class="dl-etiqueta">{{ etiqueta }}</span>
@@ -89,22 +72,22 @@
   </div>
   {% if d.etapa %}
   <p class="dl-filtro-activo">Filtrado por etapa: <strong>{{ d.etapas[d.etapa] }}</strong>
-    · <a href="{{ url_for('pages.analytics_liquidaciones', mes=d.mes, proyecto=d.proyecto, casuistica=d.casuistica, subtipo=d.subtipo, estado=d.estado) }}#dl-diario">Ver todo</a>
+    · <a href="{{ url_for('pages.analytics_liquidaciones', mes=d.mes, proyecto=d.proyecto, casuistica=d.casuistica, subtipo=d.subtipo, estado=d.estado) }}#dl-graficos">Ver todo</a>
   </p>
   {% endif %}
 
-  <div class="dl-graficos">
+  <div class="dl-graficos" id="dl-graficos">
     <article class="dl-grafico dl-grafico-ancho">
       <header><h3>Monto por día</h3><p>Línea: monto del día · punteada: acumulado</p></header>
-      <div class="dl-canvas dl-canvas-alto"><canvas id="dl-chart-dias" role="img" aria-label="Monto liquidado por día y acumulado del mes"></canvas></div>
+      <div class="dl-canvas"><canvas id="dl-chart-dias" role="img" aria-label="Monto liquidado por día y acumulado del mes"></canvas></div>
     </article>
     <article class="dl-grafico">
       <header><h3>Etapas</h3><p>Distribución del monto</p></header>
-      <div class="dl-canvas dl-canvas-alto"><canvas id="dl-chart-etapas" role="img" aria-label="Distribución del monto por etapa"></canvas></div>
+      <div class="dl-canvas"><canvas id="dl-chart-etapas" role="img" aria-label="Distribución del monto por etapa"></canvas></div>
     </article>
     <article class="dl-grafico">
-      <header><h3>Clientes y etapa</h3><p>Monto por cliente</p></header>
-      <div class="dl-canvas"><canvas id="dl-chart-clientes" role="img" aria-label="Monto por cliente y etapa"></canvas></div>
+      <header><h3>Monto por proyecto</h3><p>Total por cliente</p></header>
+      <div class="dl-canvas"><canvas id="dl-chart-proyectos" role="img" aria-label="Monto por proyecto"></canvas></div>
     </article>
     <article class="dl-grafico">
       <header><h3>Casuística</h3><p>Monto por tipo</p></header>
@@ -115,60 +98,7 @@
       <div class="dl-canvas"><canvas id="dl-chart-estados" role="img" aria-label="Monto por estado de liquidación"></canvas></div>
     </article>
   </div>
-
-  <section id="dl-diario" class="dl-panel dl-panel-diario" aria-labelledby="dl-diario-titulo">
-    <header class="dl-detalle-barra">
-      <h2 id="dl-diario-titulo">Desglose diario por cliente</h2>
-      {% if d.graficos.motivos %}
-      <span class="dl-faltantes" title="Casos pendientes por motivo">
-        <strong>Qué falta:</strong>
-        {% for m in d.graficos.motivos[:3] %}{{ m.nombre }} ({{ m.n }}){% if not loop.last %} · {% endif %}{% endfor %}
-      </span>
-      {% endif %}
-      <a class="dl-accion" href="{{ url_for('liquidaciones.index', periodo=d.mes) }}">Abrir Liquidaciones</a>
-    </header>
-    {% set diario = d.diario %}
-    {% if diario.filas %}
-    <div class="dl-tabla dl-tabla-diario" tabindex="0" role="region" aria-label="Tabla de desglose diario por cliente">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Día</th>
-            {% for cliente in diario.clientes %}<th scope="col" class="dl-num-cab">{{ cliente }}</th>{% endfor %}
-            <th scope="col" class="dl-num-cab">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for fila in diario.filas %}
-          <tr>
-            <th scope="row">{{ fila.etiqueta }}</th>
-            {% for cliente in diario.clientes %}
-            {% set celda = fila.por_cliente[cliente] %}
-            <td class="dl-celda-num">
-              {% if celda.n %}<strong>{{ celda.n }}</strong><small>{{ soles(celda.monto) }}</small>{% else %}<span class="dl-cero">—</span>{% endif %}
-            </td>
-            {% endfor %}
-            <td class="dl-celda-num dl-celda-total"><strong>{{ fila.n }}</strong><small>{{ soles(fila.monto) }}</small></td>
-          </tr>
-          {% endfor %}
-        </tbody>
-        <tfoot>
-          <tr>
-            <th scope="row">Total</th>
-            {% for cliente in diario.clientes %}
-            {% set celda = diario.por_cliente[cliente] %}
-            <td class="dl-celda-num"><strong>{{ celda.n }}</strong><small>{{ soles(celda.monto) }}</small></td>
-            {% endfor %}
-            <td class="dl-celda-num dl-celda-total"><strong>{{ diario.total.n }}</strong><small>{{ soles(diario.total.monto) }}</small></td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>
-    {% else %}
-    <p class="dl-vacio">No hay liquidaciones para esta selección.</p>
-    {% endif %}
-  </section>
 </section>
 <script id="dl-datos" type="application/json">{{ d.graficos|tojson }}</script>
-<script src="{{ url_for('static', filename='js/dashboard-liquidaciones.js', v=3) }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard-liquidaciones.js', v=4) }}"></script>
 {% endblock %}

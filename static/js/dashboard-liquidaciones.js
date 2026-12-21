@@ -70,8 +70,13 @@
             const v = num(ch.data.datasets[i].data[j]);
             if (!v) return;
             c.fillStyle = op.color ? op.color(v) : t.texto;
-            c.textAlign = 'left'; c.textBaseline = 'middle';
-            c.fillText(op.valor(v, j), b.x + 6, b.y);
+            if (horizontal) {
+              c.textAlign = 'left'; c.textBaseline = 'middle';
+              c.fillText(op.valor(v, j), b.x + 6, b.y);
+            } else {
+              c.textAlign = 'center'; c.textBaseline = 'bottom';
+              c.fillText(op.valor(v, j), b.x, b.y - 4);
+            }
           });
         });
       }
@@ -100,9 +105,14 @@
     charts[id]?.destroy();
     const t = tema();
     const horizontal = config.options?.indexAxis === 'y';
+    const ticksX = {color: t.suave, font: {size: 9.5}};
+    const ticksY = {color: t.suave, font: {size: 9.5}};
+    // En barras horizontales el eje Y es de categorías: no lleva callback numérico.
+    if (horizontal) ticksX.callback = v => corto(v);
+    else ticksY.callback = v => corto(v);
     const base = {
       responsive: true, maintainAspectRatio: false, animation: false,
-      layout: {padding: {top: 6, right: horizontal ? 64 : 8, left: 2, bottom: 0}},
+      layout: {padding: {top: horizontal ? 6 : 16, right: horizontal ? 74 : 8, left: 2, bottom: 0}},
       plugins: {
         legend: {position: 'top', align: 'start',
           labels: {color: t.suave, boxWidth: 8, boxHeight: 8, boxPadding: 3, padding: 6, font: {size: 9.5}, usePointStyle: true}},
@@ -113,10 +123,8 @@
         },
       },
       scales: {
-        x: {stacked: config.type === 'bar', grid: {display: horizontal, color: t.linea},
-          ticks: {color: t.suave, font: {size: 9.5}, callback: horizontal ? v => corto(v) : undefined}},
-        y: {stacked: config.type === 'bar', beginAtZero: true, grid: {display: !horizontal, color: t.linea},
-          ticks: {color: t.suave, font: {size: 9.5}, callback: horizontal ? undefined : v => corto(v)}},
+        x: {stacked: config.type === 'bar', grid: {display: horizontal, color: t.linea}, ticks: ticksX},
+        y: {stacked: config.type === 'bar', beginAtZero: true, grid: {display: !horizontal, color: t.linea}, ticks: ticksY},
       },
     };
     const o = config.options || {};
@@ -196,24 +204,32 @@
     });
   }
 
-  function graficoClientes() {
+  function graficoProyectos() {
     const clientes = G.por_cliente || [];
-    const orden = ['pendiente', 'tramite', 'listo'];
-    const datasets = orden.map(clave => ({
-      label: ETAPA[clave].nombre,
-      backgroundColor: ETAPA[clave].color,
-      borderRadius: 2,
-      maxBarThickness: 16,
-      data: clientes.map(c => num(c.etapas?.[clave]?.monto)),
-    })).filter(ds => ds.data.some(Boolean));
-    pintar('dl-chart-clientes', {
+    const total = clientes.reduce((s, c) => s + num(c.monto), 0);
+    pintar('dl-chart-proyectos', {
       type: 'bar',
-      data: {labels: clientes.map(c => c.nombre), datasets},
+      data: {
+        labels: clientes.map(c => c.nombre),
+        datasets: [{
+          label: 'Monto', data: clientes.map(c => num(c.monto)),
+          backgroundColor: clientes.map((c, i) => colorCliente(c.nombre, i)),
+          borderRadius: 4, maxBarThickness: 48,
+        }],
+      },
       options: {
-        indexAxis: 'y',
-        plugins: {dlEtiquetas: {total: total => soles(total)},
-          tooltip: {callbacks: {label: ctx => `${ctx.dataset.label}: ${soles(ctx.raw)}`}}},
-        scales: {x: {stacked: true, ticks: {callback: v => corto(v)}}, y: {stacked: true, grid: {display: false}}},
+        plugins: {
+          legend: {display: false},
+          dlEtiquetas: {valor: v => `${soles(v)} · ${total ? Math.round(v / total * 1000) / 10 : 0} %`},
+          tooltip: {callbacks: {label: ctx => {
+            const c = clientes[ctx.dataIndex] || {};
+            return `${soles(ctx.raw)} · ${c.n || 0} ${c.n === 1 ? 'caso' : 'casos'}`;
+          }}},
+        },
+        scales: {
+          x: {grid: {display: false}, ticks: {color: tema().suave, font: {size: 10, weight: '600'}}},
+          y: {beginAtZero: true, ticks: {color: tema().suave, font: {size: 9.5}, callback: v => corto(v)}},
+        },
       },
     }, []);
   }
@@ -269,7 +285,7 @@
           dlEtiquetas: {valor: v => soles(v)},
           tooltip: {callbacks: {label: ctx => soles(ctx.raw)}},
         },
-        scales: {x: {grid: {color: tema().linea}, ticks: {callback: v => corto(v)}}, y: {grid: {display: false}}},
+        scales: {x: {grid: {color: tema().linea}, ticks: {color: tema().suave, font: {size: 9.5}, callback: v => corto(v)}}, y: {grid: {display: false}}},
       },
     }, []);
   }
@@ -281,7 +297,7 @@
 
   function pintarTodo() {
     graficoDias();
-    graficoClientes();
+    graficoProyectos();
     graficoEtapas();
     graficoBarras('dl-chart-casuistica', G.por_casuistica || [], {tope: 5, label: 'Monto', recorte: t => recorta(t, 20)});
     graficoEstados();

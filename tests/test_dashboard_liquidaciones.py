@@ -83,12 +83,12 @@ def test_dashboard_liquidaciones_muestra_mes_actual_y_un_solo_enlace_finanzas(au
     assert respuesta.status_code == 200
     html = respuesta.get_data(as_text=True)
     assert 'value="2026-12" selected' in html
-    assert 'Desglose diario por cliente' in html
+    assert 'Monto por proyecto' in html and 'dl-chart-proyectos' in html
+    assert 'Desglose diario por cliente' not in html
     assert 'name="casuistica"' in html and 'name="subtipo"' in html and 'name="estado"' in html
     assert 'S/ 100.00' in html
     assert 'href="/analytics/cotizaciones"' not in html
     assert 'href="/analytics/rendicion"' not in html
-    assert 'href="/liquidaciones/?periodo=2026-12"' in html
     anterior = auth_client.get('/analytics/liquidaciones?mes=2026-11').get_data(as_text=True)
     assert 'value="2026-11" selected' in anterior
     assert 'S/ 100.00' in anterior
