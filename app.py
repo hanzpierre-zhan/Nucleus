@@ -217,6 +217,14 @@ def create_app(config_object=None):
 
         startup_stage('Configurando Operaciones')
         instalar_operaciones_modulo()
+        from migrations.regularizacion_extra import instalar as instalar_regularizacion_extra
+
+        try:
+            liberados = instalar_regularizacion_extra()
+            if liberados:
+                app.logger.warning('[startup] Casos HW de regularización liberados a Pdt. Programar: %s', liberados)
+        except Exception:
+            app.logger.exception('[startup] No se pudieron liberar los casos HW de regularización')
 
     startup_stage('Aplicación lista')
     return app

@@ -100,8 +100,9 @@ def fecha_operacion(datos):
     return datos.get('FECHA APROBACION') or datos.get('FECHA')
 
 
-def liberar_casos_operaciones(usuario='Desconocido', limite_inicio=None, limite_fin=None):
-    """Al activar el modo en Operaciones, los casos antiguos en Pdt. de Presupuesto pasan a Pdt. Programar."""
+def liberar_casos_operaciones(usuario='Desconocido', limite_inicio=None, limite_fin=None, solo_excepcion=False):
+    """Al activar el modo en Operaciones, los casos antiguos en Pdt. de Presupuesto pasan a Pdt. Programar.
+    Incluye los casos de CASOS_OPERACIONES_EXTRA fuera del rango de fechas."""
     from models import NucleusData, NucleusHistory
     from services import operaciones_modulo as op
     from services.utilidades import safe_json_dumps
@@ -120,7 +121,10 @@ def liberar_casos_operaciones(usuario='Desconocido', limite_inicio=None, limite_
             datos = json.loads(fila.data_json or '{}')
         except (TypeError, ValueError):
             continue
-        if not en_rango_limites(fecha_operacion(datos)):
+        excepcion = excepcion_operacion(datos)
+        if solo_excepcion and not excepcion:
+            continue
+        if not (en_rango_limites(fecha_operacion(datos)) or excepcion):
             continue
         if op.estado_operacion(datos) != 'pdt_presupuesto':
             continue

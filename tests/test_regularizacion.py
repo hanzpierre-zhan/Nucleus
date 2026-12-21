@@ -121,3 +121,35 @@ def test_operaciones_regularizacion_libera_a_programar_y_permite_ficha(app, auth
             reg.activar('Operaciones', False)
             NucleusData.query.filter_by(id=rid).delete(synchronize_session=False)
             db.session.commit()
+
+
+def test_casos_hw_extra_salen_de_pdt_presupuesto_y_quedan_regularizables(app):
+    from services import operaciones_modulo as op
+    with app.app_context():
+        pid = Proyecto.query.filter_by(nombre='Cotizaciones').one().id
+        datos = {
+            'FECHA': '2026-09-15', 'FECHA APROBACION': '2026-09-16 10:00:00',
+            'N° COTIZACION': 'HW-2026-0000212', 'CLIENTE': 'CLARO', 'ESTADO COTIZACION': 'Aprobado',
+            'TIPO GASTO APROBACION': 'Caja Chica', 'NUMERO WO': 'WO-HW', 'NOMBRE SITE': 'SITE HW',
+            'SUB TOTAL + FEE': '100.00', 'ITEMS_JSON': '[]',
+        }
+        fila = NucleusData(proyecto_id=pid, key_value='TEST-REG-HW', data_json=json.dumps(datos))
+        db.session.add(fila); db.session.commit(); rid = fila.id
+    try:
+        with app.app_context():
+            assert op.estado_operacion(datos) == 'pdt_presupuesto'
+            reg.activar('Operaciones', True)
+            assert reg.liberar_casos_operaciones('Test', solo_excepcion=True) == 1
+            guardado = json.loads(db.session.get(NucleusData, rid).data_json)
+            assert guardado['OP_ESTADO'] == 'pdt_programar'
+            assert any(m.get('accion') == 'regularizacion: pasa a Pdt. Programar'
+                       for m in guardado.get('_MOVIMIENTOS_OPERACION', []))
+            caso = next(x for x in op.listar_operaciones() if x['key'] == 'TEST-REG-HW')
+            assert caso['estado'] == 'pdt_programar' and caso['regularizable'] is True
+            # Repetir no duplica movimientos.
+            assert reg.liberar_casos_operaciones('Test', solo_excepcion=True) == 0
+    finally:
+        with app.app_context():
+            reg.activar('Operaciones', False)
+            NucleusData.query.filter_by(id=rid).delete(synchronize_session=False)
+            db.session.commit()
