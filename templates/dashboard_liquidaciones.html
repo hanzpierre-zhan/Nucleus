@@ -2,7 +2,7 @@
 {% block title %}Liquidaciones · Nucleus{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/analytics-comun.css', v=10) }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard-liquidaciones.css', v=6) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard-liquidaciones.css', v=7) }}">
 {% from '_dashboard_header.html' import dashboard_header with context %}
 {% set d = dashboard %}
 {% macro soles(monto) -%}S/ {{ '{:,.2f}'.format(monto or 0) }}{%- endmacro %}
@@ -57,7 +57,7 @@
     <div class="dl-indicador dl-total">
       <span class="dl-etiqueta">Total</span>
       <strong class="dl-numero">{{ soles(d.total.monto) }}</strong>
-      <small class="dl-pie">{{ d.total.n }} {{ 'caso' if d.total.n == 1 else 'casos' }}</small>
+      <small class="dl-pie"><strong>{{ d.total.n }} {{ 'caso' if d.total.n == 1 else 'casos' }}</strong> en total</small>
     </div>
     {% for clave, etiqueta in d.etapas.items() %}
     {% set valor = d.totales[clave] %}
@@ -66,7 +66,7 @@
        {% if d.etapa == clave %}aria-current="true"{% endif %}>
       <span class="dl-etiqueta">{{ etiqueta }}</span>
       <strong class="dl-numero">{{ soles(valor.monto) }}</strong>
-      <small class="dl-pie">{{ valor.n }} {{ 'caso' if valor.n == 1 else 'casos' }} · {{ pct(valor.monto, d.total.monto) }} %</small>
+      <small class="dl-pie"><strong>{{ valor.n }} {{ 'caso' if valor.n == 1 else 'casos' }}</strong> · {{ pct(valor.monto, d.total.monto) }} % del monto · {{ pct(valor.n, d.total.n) }} % de casos</small>
     </a>
     {% endfor %}
   </div>

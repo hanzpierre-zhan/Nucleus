@@ -33,15 +33,16 @@
 .dl-pendiente { --dl-acento: #8a4209; --dl-fondo: #fff1cc; }
 .dl-total { --dl-acento: #475569; --dl-fondo: #eef2f7; }
 .dl-indicador {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 6px;
-  padding: 6px 10px; border: 1px solid var(--dl-linea); border-inline-start: 3px solid var(--dl-acento);
+  display: flex; flex-direction: column; gap: 1px; align-items: flex-start;
+  padding: 5px 10px 6px; border: 1px solid var(--dl-linea); border-inline-start: 3px solid var(--dl-acento);
   border-radius: 8px; background: var(--dl-panel); color: inherit; text-decoration: none;
   min-width: 0; overflow: hidden;
 }
 a.dl-indicador:hover, .dl-indicador[aria-current="true"] { border-color: var(--dl-acento); }
-.dl-indicador .dl-etiqueta { font-size: .7rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dl-indicador .dl-numero { grid-row: span 2; font-size: clamp(.95rem, 1.5vw, 1.25rem); line-height: 1.1; letter-spacing: -.3px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dl-indicador .dl-pie { font-size: .65rem; font-weight: 600; color: var(--ios-secondary, #435570); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-indicador .dl-etiqueta { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-indicador .dl-numero { font-size: clamp(1rem, 1.55vw, 1.3rem); line-height: 1.1; letter-spacing: -.3px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dl-indicador .dl-pie { font-size: .66rem; font-weight: 600; color: var(--ios-secondary, #435570); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.dl-indicador .dl-pie strong { color: var(--ios-label, #16253b); font-weight: 800; font-size: .72rem; }
 .dl-filtro-activo { margin: 0; font-size: .7rem; color: var(--ios-secondary, #435570); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dl-filtro-activo a { color: inherit; font-weight: 650; }
 
