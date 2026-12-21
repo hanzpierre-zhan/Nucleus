@@ -23,7 +23,7 @@ COTIZACIONES_FUERA = {'cancelado', 'cancelada', 'anulado', 'anulada', 'rechazado
 
 
 def periodo_produccion(fila):
-    for valor in (fila.get('periodo_ejecucion'), fila.get('fecha_fin'), fila.get('fecha_inicio')):
+    for valor in (fila.get('mes_cierre'), fila.get('periodo_ejecucion'), fila.get('fecha_fin'), fila.get('fecha_inicio')):
         texto = str(valor or '')[:7]
         if len(texto) != 7:
             continue

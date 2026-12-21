@@ -39,6 +39,17 @@ def test_liquidaciones_agrupa_por_estado_y_periodo_de_produccion():
     assert pendientes['cantidad'] == 2 and pendientes['totales'] == d['totales']
 
 
+def test_mes_cierre_manda_sobre_fechas_de_ejecucion():
+    filas = [
+        caso('CIERRE-OCT', mes_cierre='2026-10', periodo_ejecucion='', fecha_fin='2026-09-30'),
+        caso('SIN-CIERRE', mes_cierre='', periodo_ejecucion='', fecha_fin='2026-10-15'),
+    ]
+    d = dashboard_liquidaciones.indicadores(filas, mes='2026-10', hoy=date(2026, 12, 6))
+    assert sorted(c['cotizacion'] for c in d['detalle']) == ['CIERRE-OCT', 'SIN-CIERRE']
+    assert d['total'] == {'n': 2, 'monto': Decimal('200.00')}
+    assert dashboard_liquidaciones.periodo_produccion(filas[0]) == '2026-10'
+
+
 def test_dashboard_liquidaciones_muestra_mes_actual_y_un_solo_enlace_finanzas(auth_client, monkeypatch):
     from blueprints import refacturable
 
