@@ -2148,7 +2148,7 @@
         const numero = entradaOficina('text', '', 'N.º boleta o factura');
         const monto = entradaOficina('text', '', 'Monto gastado S/'); monto.inputMode = 'decimal';
         const razon = entradaOficina('text', '', 'Razón social (opcional)');
-        const adjunto = archivoOficina('Adjuntar boleta o factura', 'Haz clic para elegir hasta 5 fotos');
+        const adjunto = archivoOficina('Adjuntar boleta o factura', 'Haz clic para elegir una o más fotos');
         const foto = adjunto.input;
         grid.append(campoOficina('RUC', ruc), campoOficina('Comprobante', numero),
           campoOficina('Monto (S/)', monto), campoOficina('Razón social', razon));

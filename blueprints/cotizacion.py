@@ -975,7 +975,8 @@ EXT_CORREO_BLOQUEADAS = ('.html', '.htm', '.shtml', '.svg', '.js', '.jse',
 def _cot_error_413(e):
     """MAX_CONTENT_LENGTH superado: responde JSON (no HTML) para que el
     frontend pueda mostrar el motivo real en vez de 'Error de red al subir.'."""
-    return jsonify({'error': 'El archivo supera el tamaño máximo permitido (50 MB).'}), 413
+    limite_mb = int((current_app.config.get('MAX_CONTENT_LENGTH') or 0) // (1024 * 1024))
+    return jsonify({'error': f'El archivo supera el tamaño máximo permitido ({limite_mb} MB).'}), 413
 
 
 def _detalle_error(error):
@@ -1358,7 +1359,7 @@ def api_cotizacion_proveedor():
     ocs = _documentos_proveedor(row, 'OC')
     for campo, valores, tipo in [('facturas_proveedor',facturas,'factura'),('ocs_proveedor',ocs,'oc')]:
         recibidos=data.get(campo,[])
-        if not isinstance(recibidos,list) or len(recibidos)>200 or any(not isinstance(u,str) for u in recibidos):
+        if not isinstance(recibidos,list) or any(not isinstance(u,str) for u in recibidos):
             return jsonify(error='Lista de adjuntos inválida.'),400
         prefijo_doc='/api/cotizacion/correo/%d/%s/%s_proveedor_'%(proy.id,secure_filename(key),tipo)
         if any(not u.startswith(prefijo_doc) or any(c in u for c in ('<','>','"',"'",'\\')) for u in recibidos):
@@ -1417,7 +1418,7 @@ def _guardar_registros_proveedor(proy, key, row, registros, montos_oc=None):
     """
     from decimal import Decimal
     from blueprints.refacturable import _monto, _importe
-    if not isinstance(registros, list) or not registros or len(registros) > 50:
+    if not isinstance(registros, list) or not registros:
         return 'Agrega al menos un registro de factura.'
     prefijo = '/api/cotizacion/correo/%d/%s/factura_proveedor_' % (proy.id, secure_filename(key))
     limpios = []
@@ -1427,16 +1428,24 @@ def _guardar_registros_proveedor(proy, key, row, registros, montos_oc=None):
         factura = str(registro.get('factura') or '').strip()[:100]
         oc = str(registro.get('oc') or '').strip()[:100]
         url = str(registro.get('url') or '').strip()
+        urls = registro.get('urls')
+        if isinstance(urls, list):
+            urls = [str(u or '').strip() for u in urls if str(u or '').strip()]
+        else:
+            urls = []
+        if url and url not in urls:
+            urls.insert(0, url)
         importe = _monto(registro.get('subtotal'))
         if not factura or not oc:
             return 'Registro %d: ingresa el número de factura y el número de OC.' % n
         if importe is None or importe < 0:
             return 'Registro %d: ingresa un subtotal válido, mayor o igual a cero.' % n
-        if not url:
+        if not urls:
             return 'Registro %d: adjunta la factura del proveedor.' % n
-        if not url.startswith(prefijo) or any(c in url for c in ('<', '>', '"', "'", '\\')):
+        if any(not u.startswith(prefijo) or any(c in u for c in ('<', '>', '"', "'", '\\')) for u in urls):
             return 'Registro %d: la factura no corresponde a esta cotización.' % n
-        limpios.append({'factura': factura, 'oc': oc, 'subtotal': _importe(importe), 'url': url})
+        limpios.append({'factura': factura, 'oc': oc, 'subtotal': _importe(importe),
+                        'url': urls[0], 'urls': urls})
     if montos_oc is not None:
         ordenes = {r['oc'] for r in limpios}
         if not isinstance(montos_oc, dict) or set(montos_oc) - ordenes:
@@ -1457,7 +1466,7 @@ def _guardar_registros_proveedor(proy, key, row, registros, montos_oc=None):
         'NUMERO OC PROVEEDOR': ', '.join(dict.fromkeys(r['oc'] for r in limpios)),
         'SUBTOTAL FACTURA PROVEEDOR': _importe(total),
         'ADJUNTO FACTURA PROVEEDOR': limpios[0]['url'],
-        '_PROVEEDOR_FACTURAS': list(dict.fromkeys(r['url'] for r in limpios)),
+        '_PROVEEDOR_FACTURAS': list(dict.fromkeys(u for r in limpios for u in r['urls'])),
         '_PROVEEDOR_PARALELO': True,
     })
     return None
@@ -2089,7 +2098,7 @@ def _guardar_sustento(datos, finalizar=False):
         if campo.startswith('_EVIDENCIA_'):
             try: arr=json.loads(valor) if isinstance(valor,str) and valor else (valor or [])
             except (ValueError,TypeError):return jsonify({'error':'Fotos inválidas.'}),400
-            if not isinstance(arr,list) or len(arr)>5 or any(not isinstance(u,str) for u in arr):
+            if not isinstance(arr,list) or any(not isinstance(u,str) for u in arr):
                 return jsonify({'error':'Fotos inválidas.'}),400
             anteriores=json.loads(nuevo.get(campo) or '[]')
             prefijo='/api/evidencia/foto/%s/%s/'%(proyecto.id,secure_filename(fila.key_value))

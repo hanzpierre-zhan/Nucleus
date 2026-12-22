@@ -468,6 +468,23 @@ def test_rendir_varios_comprobantes_con_su_foto_y_evidencias(app, auth_client, t
     assert fila['N.º boleta'] == 'B001-452 / B001-453' and fila['RUC'] == '20123456789 / 20600000001'
     assert fila['Gastado'] == 85
 
+def test_rendir_mas_de_diez_fotos_por_comprobante_y_evidencias(app, auth_client, tecnico):
+    cli, h = tecnico
+    sid = cli.post('/mobile/caja-chica/solicitar', headers=h, json={
+        'proyecto': 'CLARO', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678',
+        'items': [{'tipo_gasto': 'Peajes', 'monto': '100'}]}).json['solicitud']['id']
+    assert auth_client.post('/api/caja-chica/%d/validar' % sid).status_code == 200
+    item = auth_client.post('/api/caja-chica/%d/depositar' % sid, data={'monto': '100', 'foto': foto()}).json['solicitud']['items'][0]
+    datos = {'comp_ruc': ['20123456789'], 'comp_numero': ['F001-12'], 'comp_monto': ['100'],
+             'comp_razon': ['PROVEEDOR SAC'],
+             'comp_foto_0': [foto('b%02d.png' % i) for i in range(12)],
+             'evidencia': [foto('e%02d.png' % i) for i in range(12)]}
+    r = cli.post('/mobile/caja-chica/%d/item/%d/rendir' % (sid, item['id']), headers=h, data=datos)
+    assert r.status_code == 200, r.json
+    rendido = r.json['solicitud']['items'][0]
+    assert len(rendido['fotos']) == 12 and len(rendido['evidencias']) == 12
+
+
 BASE = {'proyecto': 'CLARO', 'motivo': 'x', 'banco': 'BCP', 'cuenta': '00123456789012345678', 'site': 'LA2859', 'wo': 'CM-20260904-00000410',
         'items': [{'tipo_gasto': 'Peajes', 'monto': '20'}]}
 

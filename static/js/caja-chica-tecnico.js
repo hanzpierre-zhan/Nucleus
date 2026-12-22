@@ -99,7 +99,7 @@
     return {casilla, input};
   }
   const aNumero = t => { const v = Number(String(t || '').replace(',', '.').trim()); return Number.isFinite(v) ? v : NaN; };
-  // Rendir un ítem: uno o más comprobantes (RUC, N.º, monto y su foto) y de 1 a 3 fotos de evidencia.
+  // Rendir un ítem: uno o más comprobantes (RUC, N.º, monto y sus fotos) y las fotos de evidencia que hagan falta.
   function formRendir(sol, item) {
     const form = el('form', 'cc-rendir'); form.noValidate = true;
     const saldoMaximo = Number(item.saldo_para_ampliar || 0);
@@ -152,7 +152,7 @@
       campo(fila, 'N.º boleta / factura', 'text', 'B001-000123', 40, 'numero');
       const monto = campo(fila, 'Monto (S/)', 'decimal', '0.00', 12, 'monto');
       caja.append(fila);
-      const foto = casillaFoto('', 'Foto del comprobante', 'Tomar o elegir foto');
+      const foto = casillaFoto('', 'Fotos del comprobante', 'Tomar o elegir una o más fotos', true);
       foto.casilla.classList.add('cc-comp-foto');
       caja.foto = foto.input;
       caja.append(foto.casilla);
@@ -226,7 +226,7 @@
         if (!c.foto.files.length) throw Error(pre + 'adjunta la foto de la boleta o factura.');
         datos.append('comp_ruc', v('ruc')); datos.append('comp_numero', v('numero'));
         datos.append('comp_monto', v('monto')); datos.append('comp_razon', c.razonSocial || '');
-        datos.append('comp_foto_' + i, c.foto.files[0]);
+        for (const archivo of c.foto.files) datos.append('comp_foto_' + i, archivo);
       });
       if (saldoMaximo > 0 && Number(form.dataset.gastado) > saldoMaximo) {
         throw Error('La rendición adicional no puede superar el saldo de ' + dinero(saldoMaximo) + '.');

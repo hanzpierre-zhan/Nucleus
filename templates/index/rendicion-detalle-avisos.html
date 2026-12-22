@@ -2805,14 +2805,18 @@ function cotElegirAdjunto() {
 let _cotProveedorModal = null;
 // Documentos del proveedor: una fila por factura (número, OC, subtotal y archivo).
 function cotRegistrosProveedorIniciales(row) {
+    const normalizar = r => {
+        const urls = Array.isArray(r.urls) ? r.urls.filter(Boolean) : (r.url ? [r.url] : []);
+        return {factura: r.factura || '', oc: r.oc || '', subtotal: r.subtotal ?? '', url: urls[0] || '', urls};
+    };
     const guardados = Array.isArray(row._PROVEEDOR_REGISTROS) ? row._PROVEEDOR_REGISTROS.filter(r => r && typeof r === 'object') : [];
-    if (guardados.length) return guardados.map(r => ({factura: r.factura || '', oc: r.oc || '', subtotal: r.subtotal ?? '', url: r.url || ''}));
+    if (guardados.length) return guardados.map(normalizar);
     // Registros anteriores a la lista: los campos de siempre van en la primera fila
     // y cada archivo adicional queda en su propia fila para completarla.
     const archivos = [...new Set([row['ADJUNTO FACTURA PROVEEDOR'], ...(row._PROVEEDOR_FACTURAS || [])].filter(Boolean))];
     const primera = {factura: row['NUMERO FACTURA PROVEEDOR'] || '', oc: row['NUMERO OC PROVEEDOR'] || '',
                      subtotal: row['SUBTOTAL FACTURA PROVEEDOR'] ?? '', url: archivos[0] || ''};
-    return [primera, ...archivos.slice(1).map(url => ({factura: '', oc: '', subtotal: '', url}))];
+    return [normalizar(primera), ...archivos.slice(1).map(url => normalizar({url}))];
 }
 function cotAbrirProveedor(key) {
     const row = rawData.find(r => r._key === key);
@@ -2840,8 +2844,7 @@ function cotTotalProveedor() {
 }
 function cotAgregarRegistroProveedor() {
     const modal = _cotProveedorModal; if (!modal) return;
-    if (modal.registros.length >= 50) { nucleusAlert('Máximo 50 registros por cotización.'); return; }
-    modal.registros.push({factura: '', oc: '', subtotal: '', url: ''});
+    modal.registros.push({factura: '', oc: '', subtotal: '', url: '', urls: []});
     cotMostrarFactura();
     document.querySelector('#cot-prov-registros .cot-prov-fila:last-child input')?.focus();
 }
@@ -2866,14 +2869,18 @@ function cotMostrarFactura() {
         }
         const caja = el('div', 'cot-prov-archivo-caja'); caja.append(el('label', null, 'Factura (archivo)'));
         const zona = el('div', 'cot-prov-archivo');
-        if (registro.url) {
-            const nombre = nombres[registro.url.split('?')[0].split('/').pop()] || 'Factura ' + (i + 1);
-            const link = el('a', 'cot-prov-doc'); link.href = registro.url; link.download = ''; link.title = nombre;
-            link.append(icono('fa-solid fa-file-circle-check'), el('span', null, nombre));
-            const cambiar = el('button', 'cot-prov-icono'); cambiar.type = 'button'; cambiar.title = 'Reemplazar archivo';
-            cambiar.setAttribute('aria-label', 'Reemplazar archivo del registro ' + (i + 1)); cambiar.append(icono('fa-solid fa-arrow-up-from-bracket'));
+        const urls = Array.isArray(registro.urls) ? registro.urls.filter(Boolean) : (registro.url ? [registro.url] : []);
+        if (urls.length) {
+            urls.forEach((url, k) => {
+                const nombre = nombres[url.split('?')[0].split('/').pop()] || ('Factura ' + (i + 1) + (urls.length > 1 ? ' · ' + (k + 1) : ''));
+                const link = el('a', 'cot-prov-doc'); link.href = url; link.download = ''; link.title = nombre;
+                link.append(icono('fa-solid fa-file-circle-check'), el('span', null, nombre));
+                zona.append(link);
+            });
+            const cambiar = el('button', 'cot-prov-icono'); cambiar.type = 'button'; cambiar.title = 'Reemplazar archivos';
+            cambiar.setAttribute('aria-label', 'Reemplazar archivos del registro ' + (i + 1)); cambiar.append(icono('fa-solid fa-arrow-up-from-bracket'));
             cambiar.onclick = () => cotElegirArchivoProveedor(registro);
-            zona.append(link, cambiar);
+            zona.append(cambiar);
         } else {
             const subir = el('button', 'cot-prov-subir'); subir.type = 'button'; subir.disabled = !!registro.subiendo;
             subir.append(icono(registro.subiendo ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-arrow-up-from-bracket'), registro.subiendo ? ' Subiendo…' : ' Adjuntar');
@@ -2887,7 +2894,7 @@ function cotMostrarFactura() {
         quitar.disabled = modal.registros.length === 1 || !!registro.subiendo;
         quitar.style.visibility = modal.registros.length === 1 ? 'hidden' : '';
         quitar.onclick = async () => {
-            const lleno = registro.factura || registro.oc || registro.subtotal || registro.url;
+            const lleno = registro.factura || registro.oc || registro.subtotal || registro.url || (registro.urls || []).length;
             if (lleno && !await nucleusConfirm('¿Quitar el registro ' + (i + 1) + '? Se aplicará al guardar.')) return;
             modal.registros.splice(modal.registros.indexOf(registro), 1); cotMostrarFactura();
         };
@@ -2896,22 +2903,28 @@ function cotMostrarFactura() {
     cotTotalProveedor();
 }
 function cotElegirArchivoProveedor(registro) {
-    const input = document.createElement('input'); input.type = 'file'; input.hidden = true;
+    const input = document.createElement('input'); input.type = 'file'; input.hidden = true; input.multiple = true;
     input.accept = '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp';
-    input.onchange = () => { const archivo = input.files[0]; input.remove(); if (archivo) cotSubirFacturaRegistro(registro, archivo); };
+    input.onchange = () => { const archivos = [...input.files]; input.remove(); if (archivos.length) cotSubirFacturaRegistro(registro, archivos); };
     document.body.appendChild(input); input.click();
 }
-async function cotSubirFacturaRegistro(registro, archivo) {
+async function cotSubirFacturaRegistro(registro, archivos) {
     const modal = _cotProveedorModal; if (!modal) return;
+    if (!Array.isArray(archivos)) archivos = archivos ? [archivos] : [];
+    if (!archivos.length) return;
     modal.subiendo++; registro.subiendo = true; cotMostrarFactura();
     document.getElementById('cot-proveedor-guardar').disabled = true;
     try {
-        const datos = new FormData(); datos.append('key', modal.key); datos.append('adjunto', archivo);
-        const r = await fetch('/api/cotizacion/subir_factura_proveedor', {method: 'POST', body: datos});
-        const j = await nucleusLeerRespuestaJSON(r); if (!r.ok || !j.success) throw new Error(j.error || 'No se pudo subir la factura.');
-        registro.url = j.url;
-        const fila = rawData.find(x => x._key === modal.key);
-        if (fila) fila._ADJUNTOS_NOMBRES = {...(fila._ADJUNTOS_NOMBRES || {}), [j.url.split('?')[0].split('/').pop()]: archivo.name};
+        const urls = [];
+        for (const archivo of archivos) {
+            const datos = new FormData(); datos.append('key', modal.key); datos.append('adjunto', archivo);
+            const r = await fetch('/api/cotizacion/subir_factura_proveedor', {method: 'POST', body: datos});
+            const j = await nucleusLeerRespuestaJSON(r); if (!r.ok || !j.success) throw new Error(j.error || 'No se pudo subir la factura.');
+            urls.push(j.url);
+            const fila = rawData.find(x => x._key === modal.key);
+            if (fila) fila._ADJUNTOS_NOMBRES = {...(fila._ADJUNTOS_NOMBRES || {}), [j.url.split('?')[0].split('/').pop()]: archivo.name};
+        }
+        registro.urls = urls; registro.url = urls[0] || '';
     } catch (e) { nucleusAlert(e.message); }
     finally {
         modal.subiendo--; delete registro.subiendo;
@@ -2921,12 +2934,16 @@ async function cotSubirFacturaRegistro(registro, archivo) {
 async function cotGuardarProveedor() {
     const modal = _cotProveedorModal; if (!modal) return;
     if (modal.subiendo) {nucleusAlert('Espera a que termine de subir la factura.'); return;}
-    const registros = modal.registros.map(r => ({factura: String(r.factura || '').trim(), oc: String(r.oc || '').trim(), subtotal: String(r.subtotal ?? '').trim(), url: r.url || ''}));
+    const registros = modal.registros.map(r => {
+        const urls = Array.isArray(r.urls) ? r.urls.filter(Boolean) : (r.url ? [r.url] : []);
+        return {factura: String(r.factura || '').trim(), oc: String(r.oc || '').trim(),
+                subtotal: String(r.subtotal ?? '').trim(), url: urls[0] || '', urls};
+    });
     for (const [i, r] of registros.entries()) {
         const n = i + 1;
         if (!r.factura || !r.oc) { nucleusAlert('Registro ' + n + ': ingresa el número de factura y el número de OC.'); return; }
         if (cotImporteProveedor(r.subtotal) === null) { nucleusAlert('Registro ' + n + ': ingresa un subtotal válido.'); return; }
-        if (!r.url) { nucleusAlert('Registro ' + n + ': adjunta la factura del proveedor.'); return; }
+        if (!r.urls.length) { nucleusAlert('Registro ' + n + ': adjunta la factura del proveedor.'); return; }
     }
     const boton = document.getElementById('cot-proveedor-guardar'); boton.disabled = true; boton.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Guardando…';
     try {

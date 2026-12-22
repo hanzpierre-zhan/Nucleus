@@ -429,7 +429,8 @@ def _tiene_ficha_sustento(datos, estado=''):
 
 def _tiene_facturas_adjuntas(datos):
     registros = datos.get('_PROVEEDOR_REGISTROS') if isinstance(datos.get('_PROVEEDOR_REGISTROS'), list) else []
-    urls = [str(r.get('url') or '').strip() for r in registros if isinstance(r, dict) and str(r.get('url') or '').strip()]
+    urls = [str(u).strip() for r in registros if isinstance(r, dict)
+            for u in (r.get('urls') if isinstance(r.get('urls'), list) else [r.get('url')]) if str(u or '').strip()]
     if not urls:
         urls = [str(u).strip() for u in (datos.get('_PROVEEDOR_FACTURAS') or []) if isinstance(u, str) and str(u).strip()]
     return bool(urls)

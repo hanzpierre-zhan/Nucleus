@@ -1386,21 +1386,23 @@
       f.oc.addEventListener('input', actualizarOrdenes);
       f.subtotal = campo(datos, 'Subtotal (S/)', entrada(r.subtotal, 'decimal', '0.00'));
       f.subtotal.addEventListener('input', recalcular);
-      // Adjuntar: botón claro con el nombre del archivo elegido o enlace a la factura ya cargada.
-      f.url = r.url || '';
+      // Adjuntar: botón claro con los archivos elegidos o enlaces a las facturas ya cargadas.
+      f.urls = Array.isArray(r.urls) ? r.urls.filter(Boolean) : (r.url ? [r.url] : []);
       const adjuntar = el('label', 'cn-factura-adjunto');
-      f.archivo = Object.assign(el('input'), {type: 'file', accept: '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp', hidden: true});
+      f.archivo = Object.assign(el('input'), {type: 'file', accept: '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp', multiple: true, hidden: true});
       const texto = el('span'), detalle = el('small');
       const pintar = () => {
-        const elegido = f.archivo.files[0];
-        adjuntar.classList.toggle('lleno', !!(elegido || f.url));
-        texto.textContent = elegido ? elegido.name : f.url ? 'Factura cargada · toca para cambiarla' : 'Adjuntar factura';
-        detalle.textContent = elegido ? 'Se sube al guardar' : f.url ? '' : 'PDF, Word, Excel o imagen';
+        const elegidos = [...f.archivo.files];
+        adjuntar.classList.toggle('lleno', !!(elegidos.length || f.urls.length));
+        texto.textContent = elegidos.length
+          ? (elegidos.length === 1 ? elegidos[0].name : elegidos.length + ' archivos seleccionados')
+          : (f.urls.length ? (f.urls.length === 1 ? 'Factura cargada · toca para cambiarla' : f.urls.length + ' archivos cargados · toca para reemplazarlos') : 'Adjuntar factura');
+        detalle.textContent = elegidos.length ? 'Se suben al guardar' : f.urls.length ? '' : 'PDF, Word, Excel o imagen · puede elegir varios';
       };
       f.archivo.addEventListener('change', pintar);
       adjuntar.append(f.archivo, icono('fa-paperclip'), texto, detalle);
       const pie = el('div', 'cn-factura-pie'); pie.append(adjuntar);
-      if (f.url) { const ver = el('a', 'cn-factura-ver'); ver.href = f.url; ver.target = '_blank'; ver.rel = 'noopener'; ver.title = 'Ver factura'; ver.append(icono('fa-eye')); pie.append(ver); }
+      f.urls.forEach((u, n) => { const ver = el('a', 'cn-factura-ver'); ver.href = u; ver.target = '_blank'; ver.rel = 'noopener'; ver.title = 'Ver archivo ' + (n + 1); ver.append(icono('fa-eye')); pie.append(ver); });
       pintar();
       f.append(cabeza, datos, pie);
       lista.append(f); recalcular(); actualizarOrdenes();
@@ -1418,9 +1420,12 @@
     ventana('Factura y OC · ' + (c['N° COTIZACION'] || c.key), izquierda, derecha, [['Guardar factura y OC', 'cn-verde', 'fa-floppy-disk', conErrorEn(error, async () => {
       const registros = [];
       for (const f of lista.children) {
-        let url = f.url;
-        if (f.archivo.files.length) url = (await subir('/api/cotizacion/subir_factura_proveedor', c.key, f.archivo.files[0])).url;
-        registros.push({factura: f.factura.value.trim(), oc: f.oc.value.trim(), subtotal: f.subtotal.value.trim(), url});
+        let urls = f.urls.slice();
+        if (f.archivo.files.length) {
+          urls = [];
+          for (const archivo of f.archivo.files) urls.push((await subir('/api/cotizacion/subir_factura_proveedor', c.key, archivo)).url);
+        }
+        registros.push({factura: f.factura.value.trim(), oc: f.oc.value.trim(), subtotal: f.subtotal.value.trim(), url: urls[0] || '', urls});
       }
       const montos_oc = Object.fromEntries([...camposOc.querySelectorAll('input')].map(input => [input.dataset.oc, input.value.trim()]));
       const r = await fetch('/api/cotizacion/proveedor', {method: 'POST', headers: {'Content-Type': 'application/json'},

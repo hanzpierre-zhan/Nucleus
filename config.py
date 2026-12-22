@@ -61,7 +61,7 @@ class Config:
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = 'Lax'
     SESSION_COOKIE_SECURE = bool(os.environ.get('RENDER')) or os.environ.get('SESSION_COOKIE_SECURE') == '1'
-    MAX_CONTENT_LENGTH = 100 * 1024 * 1024  # 100 MB
+    MAX_CONTENT_LENGTH = 500 * 1024 * 1024  # 500 MB
     _INSTANCE_DIR = os.path.join(BASE_DIR, 'instance')
     os.makedirs(_INSTANCE_DIR, exist_ok=True)
     EVIDENCIA_DIR = os.path.join(_INSTANCE_DIR, 'evidencia')

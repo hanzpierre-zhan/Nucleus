@@ -219,6 +219,29 @@ def test_proveedor_paralelo_no_cambia_sustento(app, auth_client, cotizacion):
         assert NucleusData.query.filter_by(proyecto_id=pid, key_value=key).count() == 1
 
 
+def test_proveedor_varios_archivos_en_un_registro_y_sin_tope_de_filas(auth_client, cotizacion):
+    pid, key = cotizacion
+    assert auth_client.post('/api/cotizacion/accion', json={'key': key, 'accion': 'conformar_aprobacion'}).status_code == 200
+    urls = []
+    for n in range(12):
+        r = auth_client.post('/api/cotizacion/subir_factura_proveedor', data={
+            'key': key, 'adjunto': (io.BytesIO(b'%PDF-1.4\nFactura'), 'factura-%d.pdf' % n)})
+        assert r.status_code == 200, r.json
+        urls.append(r.json['url'])
+    r = auth_client.post('/api/cotizacion/proveedor', json={
+        'key': key, 'registros': [{'factura': 'F001-12', 'oc': 'OC-12', 'subtotal': '100', 'url': urls[0], 'urls': urls}]})
+    assert r.status_code == 200, r.json
+    datos = r.json['newData']
+    assert datos['_PROVEEDOR_FACTURAS'] == urls
+    assert len(datos['_PROVEEDOR_REGISTROS'][0]['urls']) == 12
+    # Más de 50 filas de facturas: sin tope.
+    filas = [{'factura': 'F-%03d' % n, 'oc': 'OC-12', 'subtotal': '0', 'url': urls[0], 'urls': [urls[0]]}
+             for n in range(55)]
+    r = auth_client.post('/api/cotizacion/proveedor', json={'key': key, 'registros': filas})
+    assert r.status_code == 200, r.json
+    assert len(r.json['newData']['_PROVEEDOR_REGISTROS']) == 55
+
+
 def test_proveedor_varios_registros_y_total(auth_client, cotizacion):
     pid, key = cotizacion
     assert auth_client.post('/api/cotizacion/accion', json={'key': key, 'accion': 'conformar_aprobacion'}).status_code == 200

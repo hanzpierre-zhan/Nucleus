@@ -39,7 +39,7 @@ INICIO_RENDICION = datetime(2026, 11, 1, 5, 0, tzinfo=timezone.utc)  # 00:00 en 
 # Casos anteriores a noviembre habilitados expresamente para rendir.
 RENDICION_HABILITADA = frozenset({'COB-00779', 'COB-00432'})
 MAX_ITEMS = 20
-MAX_FOTOS = 5
+MAX_FOTOS = None  # sin tope: se pueden adjuntar todas las fotos que hagan falta
 MAX_COMPROBANTES = None  # sin tope: el técnico rinde todas las boletas o facturas que tenga
 # SUSTENTO: todo resuelto, la gestión lo revisa y lo archiva. Para el técnico ya terminó.
 ESTADOS_FINALES = ('SUSTENTO', 'ARCHIVADO', 'ANULADO')
@@ -547,8 +547,11 @@ def preparar_rendicion(sol, item, documento, comprobantes, importe):
 
 def rendir_item(sol, item, documento, comprobantes, evidencias, importe=None):
     """comprobantes: salida de preparar_rendicion con 'fotos' (lista) en cada uno; evidencias: nombres de foto."""
-    _exigir(all(1 <= len(c.get('fotos') or []) <= MAX_FOTOS for c in comprobantes),
+    _exigir(all(len(c.get('fotos') or []) >= 1 for c in comprobantes),
             'Adjunta la foto de cada boleta o factura.')
+    if MAX_FOTOS is not None:
+        _exigir(all(len(c.get('fotos') or []) <= MAX_FOTOS for c in comprobantes),
+                'Adjunta como máximo %d fotos por comprobante.' % MAX_FOTOS)
     _exigir(evidencias, 'Adjunta la foto de la evidencia del gasto.')
     saldo = saldo_para_ampliar(sol, item)
     if saldo:

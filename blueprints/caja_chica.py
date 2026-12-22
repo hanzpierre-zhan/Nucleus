@@ -337,19 +337,19 @@ def _procesar_rendicion(sol, item, documento, sid):
                 raise ValueError('Los datos de los comprobantes no son válidos.')
             crudos = [{'ruc': r, 'comprobante': n, 'monto': m, 'razon_social': (campos[3][i] if i < len(campos[3]) else '')}
                       for i, (r, n, m) in enumerate(zip(*campos[:3]))]
-            fotos_comp = [validos(archivos.getlist('comp_foto_%d' % i))[:cc.MAX_FOTOS + 1] for i in range(len(crudos))]
+            fotos_comp = [validos(archivos.getlist('comp_foto_%d' % i)) for i in range(len(crudos))]
         else:
-            # Formulario anterior (un solo comprobante con hasta 5 fotos).
+            # Formulario anterior (un comprobante con todas sus fotos).
             crudos = [{'ruc': forma.get('ruc'), 'comprobante': forma.get('comprobante'),
                        'monto': forma.get('monto_gastado'), 'razon_social': forma.get('razon_social')}]
-            fotos_comp = [validos(archivos.getlist('fotos'))[:cc.MAX_FOTOS + 1]]
+            fotos_comp = [validos(archivos.getlist('fotos'))]
         evidencias = validos(archivos.getlist('evidencia'))
         comprobantes = cc.preparar_rendicion(sol, item, documento, crudos, importe)
         for n, fotos in enumerate(fotos_comp, 1):
             pre = 'Comprobante %d: ' % n if len(fotos_comp) > 1 else ''
             if not fotos:
                 raise ValueError(pre + 'adjunta la foto de la boleta o factura.')
-            if len(fotos) > cc.MAX_FOTOS:
+            if cc.MAX_FOTOS is not None and len(fotos) > cc.MAX_FOTOS:
                 raise ValueError(pre + 'adjunta como máximo %d fotos.' % cc.MAX_FOTOS)
         if not evidencias:
             raise ValueError('Adjunta la foto de la evidencia del gasto.')

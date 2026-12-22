@@ -223,7 +223,8 @@ def facturas_zip(key):
     from blueprints.refacturable import _expediente_copiar, _expediente_extension, _expediente_fuente
     from models import Proyecto
     registros = datos.get('_PROVEEDOR_REGISTROS') if isinstance(datos.get('_PROVEEDOR_REGISTROS'), list) else []
-    urls = [r.get('url') for r in registros if isinstance(r, dict) and r.get('url')]
+    urls = [u for r in registros if isinstance(r, dict)
+            for u in (r.get('urls') if isinstance(r.get('urls'), list) else [r.get('url')]) if u]
     urls = list(dict.fromkeys(urls or [u for u in (datos.get('_PROVEEDOR_FACTURAS') or []) if isinstance(u, str) and u]))
     if not urls:
         return jsonify(error='Este caso no tiene facturas subidas.'), 404
