@@ -95,16 +95,16 @@ def _puede_solicitar(uid=None):
 
 
 def _puede_oficina():
-    """Administrativos que crean y rinden sus propias solicitudes desde PC (van directo a Depósito)."""
+    """Roles habilitados para solicitar y rendir desde PC (todos menos contrata; demo es solo lectura)."""
     uid = session.get('user_id')
     if not uid:
         return False
     rol = str(session.get('rol') or '').strip().lower()
-    if rol in ('demo', 'contrata', 'supervisor'):
+    if rol in ('demo', 'contrata', 'eliminado'):
         return False
-    if rol == 'gestor':
-        return any(p.nombre == cc.MODULO for p in get_menu_proyectos(uid, rol))
-    return uid in cc.depositantes() or rol in ('zeno', 'suport', 'admin')
+    if uid in cc.depositantes() or rol in ('zeno', 'suport', 'admin'):
+        return True
+    return any(p.nombre == cc.MODULO for p in get_menu_proyectos(uid, rol))
 
 
 def _datos_oficina():

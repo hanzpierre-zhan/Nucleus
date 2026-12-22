@@ -26,8 +26,8 @@ def asignado(app, auth_client):
 
 
 def test_boton_mas_solo_para_asignados(app, auth_client, cambiar_rol):
-    # Zeno y suport también pueden pedir (ver test_caja_chica_solicitar_roles); otro rol sin marca de depositante no.
-    cambiar_rol(auth_client, 'supervisor')
+    # Contrata no puede solicitar; los demás roles con acceso al módulo sí.
+    cambiar_rol(auth_client, 'contrata')
     html = auth_client.get('/caja-chica/').get_data(as_text=True)
     assert 'id="cc-solicitar"' not in html
     assert auth_client.get('/caja-chica/solicitar').status_code == 403
