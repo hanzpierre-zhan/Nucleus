@@ -36,7 +36,7 @@ html body:not(#pl) :is(.cc-barra, .fv-acciones) #vn-nuevo::after { content: 'Nue
 /* FLM ya trae su texto ("Nuevo WO"). */
 html body:not(#pl) .fv-acciones .coti-new-record { font-size: 12.5px !important; }
 html body:not(#pl) .fv-acciones .coti-new-record .pill-txt { display: inline !important; font-size: 12.5px !important; }
-html body:not(#pl) .cc-barra .cc-solicitar::after { content: 'Solicitar'; }
+html body:not(#pl) .cc-barra .cc-solicitar:not(.cc-oficina-nueva)::after { content: 'Solicitar'; }
 html body:not(#pl) :is(.cc-barra, .fv-acciones) :is(.cc-ajustes, #module-settings-wrap) { order: 19; }
 /* ── Asistencia: mismos botones, con texto ── */
 html body:not(#pl) .as-redondo { position: relative; }

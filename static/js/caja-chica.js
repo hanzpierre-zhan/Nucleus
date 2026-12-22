@@ -20,6 +20,19 @@
   let eliminando = false;
   const dialogo = $('cc-solicitud-dialogo');
   const configuracion = JSON.parse($('cc-revision-config').textContent);
+  const OFICINA = configuracion.oficina || {};
+  const csrfToken = () => $('cc-excel')?.dataset.csrf || document.querySelector('.cc-gestion')?.dataset.csrf || '';
+  function esSolicitudOficina(sol) {
+    return !!OFICINA.activa && sol.documento === OFICINA.documento;
+  }
+  function tieneItemsPorRendir(sol) {
+    return ['DEPOSITADO', 'POR_DEVOLVER'].includes(sol.estado)
+      && (sol.items || []).some(i => ['POR_RENDIR', 'RECHAZADO'].includes(i.estado));
+  }
+  function puedeRendirOficina(sol) {
+    // Propia solicitud de oficina o gestor que apoya a rendir por el técnico.
+    return tieneItemsPorRendir(sol) && (esSolicitudOficina(sol) || puedeGestionar);
+  }
   const botonPendientes = $('cc-solo-pendientes');
   let soloPendientes = false;
   let ocultarAntiguos = false;
@@ -306,8 +319,12 @@
     if (soloPendientes && puedeGestionar && tienePendientes(sol)) {
       caja.append(botonRapido(sol, 'Completar CM / Site', 'cc-ok', 'fa-pen', () => completarDatos(sol)));
     }
-    // En "Por rendir" no hay acciones: solo el tiempo transcurrido desde el depósito.
-    if (tab === 'por_rendir') { caja.append(sla(sol)); return caja; }
+    // En "Por rendir": tiempo transcurrido; permite rendir desde PC (oficina propia o gestor apoyando al técnico).
+    if (tab === 'por_rendir') {
+      caja.append(sla(sol));
+      if (puedeRendirOficina(sol)) caja.append(botonRapido(sol, 'Rendir', 'cc-ok', 'fa-upload', () => abrirRendirOficina(sol)));
+      return caja;
+    }
     if (tab === 'sustento') {
       // También cuando lo aprobado espera la devolución u otros ítems de la solicitud.
       if (sol.estado === 'SUSTENTO' || rechazableEnSustento(sol)) {
@@ -1179,6 +1196,14 @@
       bloque.append(titulo, ...rechazados.map(item => tarjetaConcepto(sol, item)));
       panel.append(bloque);
     }
+    if (puedeRendirOficina(sol)) {
+      const acciones = el('div', 'cc-rendir-acciones');
+      acciones.append(boton('Rendir por el técnico', 'cc-ok', () => {
+        dialogo.close();
+        abrirRendirOficina(sol);
+      }));
+      panel.append(acciones);
+    }
     return panel;
   }
 
@@ -1426,8 +1451,17 @@
       enlace.addEventListener('click', e => { e.preventDefault(); verDetalle(s); });
       return enlace;
     }},
+    // N.º de cotización asociada: visible al inicio de la tabla para ubicar la solicitud.
+    cotizacion: {titulo: 'N.º cotización', ancho: 'minmax(130px, .9fr)', texto: s => s.revision?.cotizacion || '—',
+                 celda: s => el('span', s.revision?.cotizacion ? 'cc-num' : null, s.revision?.cotizacion || '—')},
     fiscal: {titulo: 'Año fiscal', ancho: 'minmax(95px, .55fr)', texto: s => String(s.anio_fiscal || '—')},
-    tecnico:  {titulo: 'Técnico · Documento', ancho: 'minmax(180px, 2.4fr)', texto: s => s.tecnico + ' · ' + s.documento},
+    tecnico:  {titulo: 'Técnico · Documento', ancho: 'minmax(180px, 2.4fr)', texto: s => s.tecnico + ' · ' + s.documento,
+               celda: s => {
+                 const caja = el('span', 'cc-ofi-tecnico');
+                 if (s.origen === 'Oficina') caja.append(el('span', 'cc-chip cc-oficina-chip', 'Oficina'));
+                 caja.append(el('span', null, s.tecnico + ' · ' + s.documento));
+                 return caja;
+               }},
     proyecto: {titulo: 'Proyecto', ancho: 'minmax(100px, .8fr)', texto: s => s.proyecto, celda: s => {
       const nombre = NOMBRES_PROYECTO[s.proyecto];
       return el('span', nombre ? 'project-badge project-badge--' + s.proyecto.toLowerCase() : null, nombre || s.proyecto);
@@ -1436,9 +1470,6 @@
            celda: s => el('span', s.faltan?.includes('Site') ? 'cc-falta' : null, s.formulario?.site || '—')},
     wo: {titulo: 'N.º CM / PM / PLM', ancho: 'minmax(145px, 1fr)', texto: s => s.formulario?.wo || '—',
          celda: s => el('span', s.faltan?.includes('CM') ? 'cc-falta' : null, s.formulario?.wo || '—')},
-    // N.º de cotización asociada (la registra la gestora en validación).
-    cotizacion: {titulo: 'N.º cotización', ancho: 'minmax(130px, .9fr)', texto: s => s.revision?.cotizacion || '—',
-                 celda: s => el('span', s.revision?.cotizacion ? 'cc-num' : null, s.revision?.cotizacion || '—')},
     // Gasto Cobra / Refacturable según los conceptos de la solicitud (pueden ser ambos).
     presupuesto: {titulo: 'Gasto Cobra / Refacturable', ancho: 'minmax(150px, 1fr)',
                   texto: s => [...new Set(itemsEtapa(s).map(i => i.tipo_presupuesto).filter(Boolean))].join(' · ') || '—',
@@ -1824,6 +1855,365 @@
     const sol = pedida && solicitudes.find(s => String(s.id) === pedida[1]);
     if (sol) verDetalle(sol);
   }
+  // ── Oficina: solicitar y rendir desde PC ──
+  function campoOficina(titulo, control) {
+    const lab = el('label', 'cc-ofi-campo');
+    lab.append(el('span', null, titulo), control);
+    return lab;
+  }
+  function entradaOficina(tipo, valor = '', placeholder = '') {
+    const input = el('input');
+    input.type = tipo; input.value = valor || '';
+    if (placeholder) input.placeholder = placeholder;
+    return input;
+  }
+  function cabeceraOficina(titulo, subtitulo, iconoNombre, color, alCerrar) {
+    const cab = el('header', 'cc-motivo-cabeza');
+    const marca = el('span', 'cc-motivo-icono');
+    marca.style.background = 'color-mix(in srgb, ' + color + ' 16%, transparent)';
+    marca.style.color = color;
+    marca.append(icono(iconoNombre));
+    const textos = el('div');
+    textos.append(el('h3', null, titulo), el('p', null, subtitulo));
+    cab.append(marca, textos);
+    if (alCerrar) {
+      const cerrar = el('button', 'cc-ofi-cerrar');
+      cerrar.type = 'button'; cerrar.title = 'Cerrar'; cerrar.setAttribute('aria-label', 'Cerrar');
+      cerrar.append(icono('fa-xmark'));
+      cerrar.addEventListener('click', alCerrar);
+      cab.append(cerrar);
+    }
+    return cab;
+  }
+
+  function archivoOficina(titulo, ayuda) {
+    const caja = el('label', 'cc-ofi-archivo');
+    const input = el('input');
+    input.type = 'file'; input.accept = 'image/*'; input.multiple = true;
+    const marca = el('span', 'cc-ofi-archivo-icono'); marca.append(icono('fa-cloud-arrow-up'));
+    const textos = el('span', 'cc-ofi-archivo-textos');
+    const nombre = el('strong', null, titulo);
+    const detalle = el('small', null, ayuda);
+    textos.append(nombre, detalle);
+    caja.append(input, marca, textos);
+    input.addEventListener('change', () => {
+      const archivos = [...input.files];
+      detalle.textContent = !archivos.length ? ayuda
+        : archivos.length === 1 ? archivos[0].name : archivos.length + ' imágenes seleccionadas';
+      caja.classList.toggle('con-archivo', archivos.length > 0);
+    });
+    return {caja, input};
+  }
+
+  function abrirSolicitudOficina() {
+    if (!OFICINA.activa) return;
+    const dlg = el('dialog', 'cc-motivo cc-oficina-dialogo');
+    const form = el('form', 'cc-ofi-form'); form.noValidate = true;
+    form.append(cabeceraOficina('Nueva solicitud de oficina',
+      'Completa los datos de la solicitud.', 'fa-plus', '#2a78d6', () => dlg.close()));
+    const destino = el('select');
+    [['mi', 'Para mí (oficina)'], ['tecnico', 'Para un técnico'], ['usuario', 'Para otro usuario']]
+      .forEach(([valor, texto]) => destino.add(new Option(texto, valor)));
+    destino.hidden = true;
+    const destinoBloque = el('div', 'cc-ofi-destino-bloque');
+    const switchEtiqueta = el('label', 'cc-ofi-switch');
+    const switchInput = el('input'); switchInput.type = 'checkbox'; switchInput.checked = true;
+    switchInput.setAttribute('role', 'switch');
+    const switchPista = el('span', 'cc-ofi-switch-pista');
+    switchPista.append(el('span', 'cc-ofi-switch-bola'));
+    const switchTextos = el('span', 'cc-ofi-switch-textos');
+    const switchTitulo = el('strong', null, 'Para mí');
+    switchTextos.append(switchTitulo);
+    switchEtiqueta.append(switchInput, switchPista, switchTextos);
+    let tipoOtra = 'tecnico';
+    const tipoPersona = el('div', 'cc-ofi-tipo-persona');
+    const btnTecnico = el('button', 'cc-ofi-tipo-btn activo', 'Técnico'); btnTecnico.type = 'button';
+    const btnUsuario = el('button', 'cc-ofi-tipo-btn', 'Usuario'); btnUsuario.type = 'button';
+    tipoPersona.append(btnTecnico, btnUsuario);
+    destinoBloque.append(switchEtiqueta, tipoPersona);
+    const filaDestino = el('div', 'cc-ofi-destino-fila');
+    filaDestino.append(destinoBloque);
+    // Técnico de campo: búsqueda por DNI o nombre en Dataper.
+    let tecnicoElegido = null;
+    const cajaTecnico = el('div', 'cc-ofi-campo');
+    const buscador = el('div', 'cc-ofi-buscar');
+    const inputTecnico = entradaOficina('text', '', 'Busca por DNI o nombre del técnico');
+    inputTecnico.autocomplete = 'off';
+    const sugerencias = el('div', 'cc-ofi-sugerencias'); sugerencias.hidden = true;
+    buscador.append(inputTecnico, sugerencias);
+    cajaTecnico.append(el('span', null, 'Técnico'), buscador);
+    let temporizadorTecnico;
+    const buscarTecnicos = async q => {
+      try {
+        const r = await fetch('/api/caja-chica/oficina/tecnicos?q=' + encodeURIComponent(q));
+        const j = await r.json().catch(() => ({}));
+        sugerencias.replaceChildren();
+        if (!r.ok) throw Error(j.error || 'No se pudo buscar técnicos.');
+        if (!(j.tecnicos || []).length) {
+          sugerencias.append(el('p', 'cc-ofi-sugerencia-vacia', 'Sin resultados. Escribe más letras o el DNI.'));
+        } else {
+          (j.tecnicos || []).forEach(t => {
+            const boton = el('button', 'cc-ofi-sugerencia'); boton.type = 'button';
+            boton.append(el('strong', null, t.nombre),
+              el('small', null, [t.documento, NOMBRES_PROYECTO[t.proyecto] || t.proyecto].filter(Boolean).join(' · ')));
+            boton.addEventListener('click', () => {
+              tecnicoElegido = t;
+              inputTecnico.value = t.nombre + ' · ' + t.documento;
+              sugerencias.hidden = true;
+            });
+            sugerencias.append(boton);
+          });
+        }
+        sugerencias.hidden = false;
+      } catch (err) {
+        sugerencias.replaceChildren(el('p', 'cc-ofi-sugerencia-vacia', err.message));
+        sugerencias.hidden = false;
+      }
+    };
+    inputTecnico.addEventListener('input', () => {
+      tecnicoElegido = null;
+      clearTimeout(temporizadorTecnico);
+      const q = inputTecnico.value.trim();
+      if (q.length < 2) { sugerencias.hidden = true; sugerencias.replaceChildren(); return; }
+      temporizadorTecnico = setTimeout(() => buscarTecnicos(q), 250);
+    });
+    inputTecnico.addEventListener('blur', () => setTimeout(() => { sugerencias.hidden = true; }, 180));
+    // Otro usuario de Nucleus con acceso a Caja Chica.
+    const cajaUsuario = el('div', 'cc-ofi-campo');
+    const selUsuario = el('select');
+    selUsuario.add(new Option('Selecciona un usuario', ''));
+    let usuariosListos = false;
+    const cargarUsuarios = async () => {
+      if (usuariosListos) return;
+      try {
+        const r = await fetch('/api/caja-chica/oficina/usuarios');
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw Error(j.error || 'No se pudieron cargar los usuarios.');
+        (j.usuarios || []).forEach(u => selUsuario.add(new Option(u.nombre + ' (' + u.username + ')', u.id)));
+        usuariosListos = true;
+      } catch (err) {
+        selUsuario.replaceChildren(new Option(err.message, ''));
+      }
+    };
+    cajaUsuario.append(el('span', null, 'Usuario'), selUsuario);
+    const actualizarDestino = () => {
+      const paraMi = switchInput.checked;
+      destino.value = paraMi ? 'mi' : tipoOtra;
+      const tipo = destino.value;
+      switchTitulo.textContent = paraMi ? 'Para mí' : 'Otra persona';
+      tipoPersona.hidden = paraMi;
+      btnTecnico.classList.toggle('activo', tipoOtra === 'tecnico');
+      btnUsuario.classList.toggle('activo', tipoOtra === 'usuario');
+      cajaTecnico.hidden = tipo !== 'tecnico';
+      cajaUsuario.hidden = tipo !== 'usuario';
+      if (tipo === 'tecnico') setTimeout(() => { if (!cajaTecnico.hidden) inputTecnico.focus(); }, 0);
+      if (tipo === 'usuario') cargarUsuarios();
+    };
+    form.append(filaDestino, cajaTecnico, cajaUsuario);
+    switchInput.addEventListener('change', actualizarDestino);
+    btnTecnico.addEventListener('click', () => { tipoOtra = 'tecnico'; actualizarDestino(); });
+    btnUsuario.addEventListener('click', () => { tipoOtra = 'usuario'; actualizarDestino(); });
+    actualizarDestino();
+    const grid = el('div', 'cc-ofi-grid2');
+    const proyecto = el('select');
+    (OFICINA.proyectos || ['CAJA CHICA', 'COMPRAS']).forEach(p => proyecto.add(new Option(NOMBRES_PROYECTO[p] || p, p)));
+    const banco = el('select'); banco.add(new Option('Selecciona un banco', ''));
+    (configuracion.bancos || []).forEach(b => banco.add(new Option(b, b)));
+    const cuenta = entradaOficina('text', '', '13-14 dígitos o CCI 20');
+    const titular = entradaOficina('text', OFICINA.nombre || '', 'Titular de la cuenta');
+    const billetera = el('select'); ['No aplica', 'Yape', 'Plin'].forEach(x => billetera.add(new Option(x, x)));
+    const numeroBilletera = entradaOficina('text', '', '9 dígitos'); numeroBilletera.hidden = true;
+    billetera.addEventListener('change', () => { numeroBilletera.hidden = billetera.value === 'No aplica'; });
+    grid.append(campoOficina('Proyecto', proyecto), campoOficina('Banco', banco),
+      campoOficina('Cuenta / CCI', cuenta), campoOficina('Titular', titular),
+      campoOficina('Billetera', billetera), campoOficina('Número Yape / Plin', numeroBilletera));
+    const camposProyecto = el('div', 'cc-ofi-grid2');
+    const site = entradaOficina('text', '', 'Nombre del site (opcional)');
+    const wo = entradaOficina('text', '', 'CM-AAAAMMDD-NNNNNNNN (opcional)');
+    const responsable = el('select');
+    camposProyecto.append(campoOficina('Site', site), campoOficina('Número CM / PM / PLM', wo),
+      campoOficina('Responsable de validación', responsable));
+    const sinSite = () => ['CAJA CHICA', 'COMPRAS'].includes(proyecto.value);
+    const actualizarCamposProyecto = () => {
+      camposProyecto.hidden = sinSite();
+      responsable.replaceChildren(new Option('Sin responsable', ''));
+      Object.entries((OFICINA.responsables || {})[proyecto.value] || {})
+        .forEach(([id, nombre]) => responsable.add(new Option(nombre, id)));
+    };
+    const motivo = el('textarea'); Object.assign(motivo, {rows: 2, maxLength: 500, placeholder: '¿Qué necesitas solicitar y para qué?'});
+    form.append(grid, camposProyecto, campoOficina('Justificación', motivo));
+    const seccion = el('section', 'cc-ofi-seccion');
+    seccion.append(el('h4', null, 'Conceptos'), el('p', 'cc-nota', 'Marca uno o más conceptos y escribe su monto.'));
+    const lista = el('div', 'cc-ofi-items'); seccion.append(lista);
+    const total = el('strong', 'cc-ofi-total', 'S/ 0.00');
+    const lineaTotal = el('div', 'cc-ofi-total-linea'); lineaTotal.append(el('span', null, 'Total solicitado'), total); seccion.append(lineaTotal);
+    form.append(seccion);
+    const totalizar = () => {
+      const suma = [...lista.querySelectorAll('.cc-ofi-concepto')].reduce((t, fila) => {
+        const check = fila.querySelector('input[type="checkbox"]');
+        const monto = fila.querySelector('input[type="text"]');
+        return t + (check.checked ? (Number(String(monto.value).replace(',', '.')) || 0) : 0);
+      }, 0);
+      total.textContent = dinero(suma);
+    };
+    const pintarConceptos = () => {
+      const disponibles = (configuracion.catalogo || []).filter(c => c.proyectos && c.proyectos[proyecto.value]);
+      lista.replaceChildren();
+      disponibles.forEach(c => {
+        const fila = el('div', 'cc-ofi-concepto'); fila.dataset.concepto = c.nombre;
+        const check = el('input'); check.type = 'checkbox';
+        const nombre = el('span', 'cc-ofi-concepto-nombre');
+        nombre.append(el('strong', null, c.nombre), el('small', null, c.descripcion || ''));
+        const monto = entradaOficina('text', '', 'Monto S/');
+        monto.inputMode = 'decimal'; monto.disabled = true;
+        check.addEventListener('change', () => { monto.disabled = !check.checked; if (check.checked) monto.focus(); totalizar(); });
+        monto.addEventListener('input', totalizar);
+        fila.append(check, nombre, monto);
+        lista.append(fila);
+      });
+      totalizar();
+    };
+    proyecto.addEventListener('change', () => { actualizarCamposProyecto(); pintarConceptos(); });
+    actualizarCamposProyecto();
+    pintarConceptos();
+    const error = el('p', 'cc-alerta'); error.hidden = true; error.setAttribute('role', 'alert');
+    const pie = el('nav', 'cc-motivo-pie');
+    const cancelar = el('button', 'cc-motivo-cancelar', 'Cancelar'); cancelar.type = 'button';
+    const enviar = el('button', 'cc-motivo-ok cc-ofi-enviar-solicitud', 'Enviar solicitud'); enviar.type = 'submit';
+    enviar.prepend(icono('fa-paper-plane'));
+    pie.append(cancelar, enviar); form.append(error, pie); dlg.append(form);
+    cancelar.addEventListener('click', () => dlg.close());
+    dlg.addEventListener('close', () => dlg.remove());
+    form.addEventListener('submit', async e => {
+      e.preventDefault(); error.hidden = true; enviar.disabled = true;
+      try {
+        if (destino.value === 'tecnico' && !tecnicoElegido) throw Error('Selecciona un técnico activo de la lista.');
+        if (destino.value === 'usuario' && !selUsuario.value) throw Error('Selecciona otro usuario de Nucleus.');
+        const items = [];
+        for (const fila of lista.querySelectorAll('.cc-ofi-concepto')) {
+          const check = fila.querySelector('input[type="checkbox"]');
+          if (!check.checked) continue;
+          const monto = fila.querySelector('input[type="text"]').value.trim();
+          if (!monto || !(Number(monto.replace(',', '.')) > 0)) throw Error('Escribe el monto de ' + fila.dataset.concepto + '.');
+          items.push({tipo_gasto: fila.dataset.concepto, monto});
+        }
+        if (!items.length) throw Error('Marca al menos un concepto y escribe su monto.');
+        if (!motivo.value.trim()) throw Error('Escribe la justificación de la solicitud.');
+        if (!banco.value) throw Error('Selecciona el banco.');
+        if (!cuenta.value.trim()) throw Error('Escribe la cuenta o CCI.');
+        if (billetera.value !== 'No aplica' && !/^[0-9]{9}$/.test(numeroBilletera.value.trim())) throw Error('Escribe los 9 dígitos de Yape o Plin.');
+        const payload = {proyecto: proyecto.value, motivo: motivo.value.trim(), banco: banco.value,
+          cuenta: cuenta.value.trim(), titular: titular.value.trim(), tipo_billetera: billetera.value,
+          numero_billetera: billetera.value === 'No aplica' ? '' : numeroBilletera.value.trim(), items,
+          para: destino.value};
+        if (destino.value === 'tecnico') payload.persona_documento = tecnicoElegido.documento;
+        if (destino.value === 'usuario') payload.usuario_id = Number(selUsuario.value);
+        if (!sinSite()) Object.assign(payload, {site: site.value.trim(), wo: wo.value.trim(),
+          responsable_validacion: responsable.value});
+        const r = await fetch('/api/caja-chica/oficina/solicitar', {method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken()}, body: JSON.stringify(payload)});
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw Error(j.error || 'No se pudo registrar la solicitud.');
+        const paraTecnico = destino.value === 'tecnico';
+        dlg.close();
+        avisar(paraTecnico
+          ? 'Solicitud ' + j.solicitud.codigo + ' creada para ' + j.solicitud.tecnico + '. Pasa a Validación.'
+          : 'Solicitud ' + j.solicitud.codigo + ' creada para ' + j.solicitud.tecnico + '. Va directo a Depósito.');
+        await cargar();
+        tab = paraTecnico ? 'validacion' : 'deposito'; filtros = {}; busquedas = {}; seleccionadas.clear();
+        try { localStorage.setItem('cc-tab', tab); } catch (_) {}
+        pintar();
+      } catch (err) {
+        error.textContent = err.message; error.hidden = false;
+      } finally { enviar.disabled = false; }
+    });
+    document.body.append(dlg); dlg.showModal(); motivo.focus();
+  }
+
+  function abrirRendirOficina(sol) {
+    const dlg = el('dialog', 'cc-motivo cc-oficina-dialogo');
+    const form = el('form', 'cc-ofi-form'); form.noValidate = true;
+    form.append(cabeceraOficina('Rendir solicitud · ' + sol.codigo,
+      'Sube las boletas o facturas y las fotos de evidencia de cada ítem.', 'fa-upload', '#16a34a', () => dlg.close()));
+    const pendientes = (sol.items || []).filter(i => ['POR_RENDIR', 'RECHAZADO'].includes(i.estado));
+    pendientes.forEach(item => {
+      const sec = el('fieldset', 'cc-ofi-item'); sec.dataset.item = item.id;
+      sec.append(el('legend', null, 'Ítem ' + item.numero + ' · ' + item.tipo_gasto + ' · Solicitado ' + dinero(item.monto)));
+      if (item.motivo_rechazo) sec.append(el('p', 'cc-alerta', 'Motivo de rechazo: ' + item.motivo_rechazo));
+      const comps = el('div', 'cc-ofi-comps');
+      const agregarComp = (primero) => {
+        const caja = el('div', 'cc-ofi-comp');
+        const grid = el('div', 'cc-ofi-grid2');
+        const ruc = entradaOficina('text', '', 'RUC (11 dígitos)'); ruc.inputMode = 'numeric'; ruc.maxLength = 11;
+        const numero = entradaOficina('text', '', 'N.º boleta o factura');
+        const monto = entradaOficina('text', '', 'Monto gastado S/'); monto.inputMode = 'decimal';
+        const razon = entradaOficina('text', '', 'Razón social (opcional)');
+        const adjunto = archivoOficina('Adjuntar boleta o factura', 'Haz clic para elegir hasta 5 fotos');
+        const foto = adjunto.input;
+        grid.append(campoOficina('RUC', ruc), campoOficina('Comprobante', numero),
+          campoOficina('Monto (S/)', monto), campoOficina('Razón social', razon));
+        caja.append(grid, adjunto.caja);
+        if (!primero) {
+          const quitar = el('button', 'cc-ofi-quitar', 'Quitar comprobante'); quitar.type = 'button';
+          quitar.addEventListener('click', () => caja.remove());
+          caja.append(quitar);
+        }
+        caja._campos = {ruc, numero, monto, razon, foto};
+        comps.append(caja);
+      };
+      agregarComp(true);
+      const mas = el('button', 'cc-ofi-agregar'); mas.type = 'button'; mas.append(icono('fa-plus'), el('span', null, 'Agregar otro comprobante'));
+      mas.addEventListener('click', () => agregarComp(false));
+      const evidenciaAdjunta = archivoOficina('Adjuntar fotos de evidencia', 'Haz clic para elegir una o más fotos del gasto');
+      const evidencia = evidenciaAdjunta.input;
+      const error = el('p', 'cc-alerta'); error.hidden = true; error.setAttribute('role', 'alert');
+      const enviar = el('button', 'cc-motivo-ok cc-ofi-enviar-rendir', 'Enviar rendición'); enviar.type = 'button';
+      enviar.prepend(icono('fa-paper-plane'));
+      enviar.addEventListener('click', async () => {
+        error.hidden = true; enviar.disabled = true;
+        try {
+          const fd = new FormData();
+          const cajas = [...comps.querySelectorAll('.cc-ofi-comp')];
+          cajas.forEach((caja, i) => {
+            const {ruc, numero, monto, razon, foto} = caja._campos;
+            const rucLimpio = ruc.value.replace(/\D/g, '');
+            if (rucLimpio.length !== 11) throw Error('Comprobante ' + (i + 1) + ': escribe el RUC de 11 dígitos.');
+            if (!numero.value.trim()) throw Error('Comprobante ' + (i + 1) + ': escribe el número de boleta o factura.');
+            if (!(Number(monto.value.replace(',', '.')) > 0)) throw Error('Comprobante ' + (i + 1) + ': escribe el monto gastado.');
+            if (!foto.files.length) throw Error('Comprobante ' + (i + 1) + ': adjunta la foto de la boleta o factura.');
+            fd.append('comp_ruc', rucLimpio); fd.append('comp_numero', numero.value.trim());
+            fd.append('comp_monto', monto.value.trim()); fd.append('comp_razon', razon.value.trim());
+            for (const archivo of foto.files) fd.append('comp_foto_' + i, archivo);
+          });
+          if (!evidencia.files.length) throw Error('Adjunta al menos una foto de evidencia del gasto.');
+          for (const archivo of evidencia.files) fd.append('evidencia', archivo);
+          const r = await fetch('/api/caja-chica/' + sol.id + '/oficina/item/' + item.id + '/rendir',
+            {method: 'POST', headers: {'X-CSRF-Token': csrfToken()}, body: fd});
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw Error(j.error || 'No se pudo guardar la rendición.');
+          const i = solicitudes.findIndex(s => s.id === sol.id);
+          if (i >= 0) solicitudes[i] = j.solicitud;
+          dlg.close();
+          const quedan = (j.solicitud.items || []).some(x => ['POR_RENDIR', 'RECHAZADO'].includes(x.estado));
+          if (!quedan) { tab = 'revision'; filtros = {}; busquedas = {}; try { localStorage.setItem('cc-tab', tab); } catch (_) {} }
+          pintar();
+          avisar('Rendición del ítem ' + item.numero + ' enviada a Revisión.');
+        } catch (err) {
+          error.textContent = err.message; error.hidden = false;
+        } finally { enviar.disabled = false; }
+      });
+      sec.append(comps, mas, evidenciaAdjunta.caja, error, enviar);
+      form.append(sec);
+    });
+    const pie = el('nav', 'cc-motivo-pie');
+    const cancelar = el('button', 'cc-motivo-cancelar', 'Cerrar'); cancelar.type = 'button';
+    cancelar.addEventListener('click', () => dlg.close());
+    pie.append(cancelar); form.append(pie); dlg.append(form);
+    dlg.addEventListener('close', () => dlg.remove());
+    document.body.append(dlg); dlg.showModal();
+  }
+  $('cc-solicitar')?.addEventListener('click', e => { e.preventDefault(); abrirSolicitudOficina(); });
+
   // Los filtros de columna se aplican a la etapa elegida: al cambiar de etapa se limpian.
   document.querySelectorAll('.cc-tab').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; filtros = {}; busquedas = {}; seleccionadas.clear(); try { localStorage.setItem('cc-tab', tab); } catch (_) {} pintar(); }));
   $('cc-buscar').addEventListener('input', () => {
@@ -1867,6 +2257,10 @@
   menu.addEventListener('click', async e => {
     const opcion = e.target.closest('[data-accion]'); if (!opcion) return;
     e.stopPropagation(); cerrarMenu();
+    if (opcion.dataset.accion === 'catalogo') {
+      location.href = opcion.dataset.url;
+      return;
+    }
     if (opcion.dataset.accion === 'regularizacion') {
       try {
         const r = await fetch('/api/regularizacion/' + encodeURIComponent('Caja Chica'), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({activo: !modoRegularizacion})});

@@ -94,6 +94,81 @@ def _puede_solicitar(uid=None):
     return bool(usuario) and str(usuario.rol or '').strip().lower() in ROLES_SOLICITAR
 
 
+def _puede_oficina():
+    """Administrativos que crean y rinden sus propias solicitudes desde PC (van directo a Depósito)."""
+    uid = session.get('user_id')
+    if not uid:
+        return False
+    rol = str(session.get('rol') or '').strip().lower()
+    if rol in ('demo', 'contrata', 'supervisor'):
+        return False
+    if rol == 'gestor':
+        return any(p.nombre == cc.MODULO for p in get_menu_proyectos(uid, rol))
+    return uid in cc.depositantes() or rol in ('zeno', 'suport', 'admin')
+
+
+def _datos_oficina():
+    uid = session.get('user_id')
+    usuario = db.session.get(Usuario, uid)
+    nombre = ' '.join(str((usuario.nombre if usuario else '') or (usuario.username if usuario else '') or 'Oficina').upper().split())
+    documento = f'USR-{uid}'
+    return {'id': -int(uid), 'documento': documento, 'nombre': nombre,
+            'proyecto': 'CAJA CHICA', 'supervisor': '', 'asignado': True}
+
+
+def _listar_tecnicos_dataper(q=''):
+    """Técnicos activos de Dataper para que el gestor pueda pedir a nombre de ellos."""
+    from services.formularios_prueba import documento as normalizar_documento, valor
+    from services.personal import nombre_completo
+    dataper = Proyecto.query.filter_by(nombre='Dataper').first()
+    if not dataper:
+        return []
+    q = str(q or '').strip().casefold()
+    vistos, resultado = set(), []
+    filas = (NucleusData.query.filter_by(proyecto_id=dataper.id)
+             .with_entities(NucleusData.data_json).all())
+    for (crudo,) in filas:
+        try:
+            datos = json.loads(crudo or '{}')
+        except ValueError:
+            continue
+        if not isinstance(datos, dict):
+            continue
+        estado = str(valor(datos, 'ESTADO')).strip().upper()
+        if estado and estado != 'ACTIVO':
+            continue
+        doc = normalizar_documento(valor(datos, 'DOCUMENTO'))
+        nombre = ' '.join((nombre_completo(datos) or str(valor(datos, 'TECNICO'))).split()).upper()
+        if not doc or not nombre:
+            continue
+        if q and q not in doc.casefold() and q not in nombre.casefold():
+            continue
+        clave = (doc, nombre)
+        if clave in vistos:
+            continue
+        vistos.add(clave)
+        resultado.append({'documento': doc, 'nombre': nombre,
+                          'proyecto': familia(str(valor(datos, 'PROYECTO'))),
+                          'supervisor': str(valor(datos, 'SUPERVISOR')).strip()})
+    resultado.sort(key=lambda p: (p['nombre'], p['documento']))
+    return resultado[:25]
+
+
+def _usuarios_cc():
+    """Usuarios de Nucleus con acceso al módulo Caja Chica, distintos al usuario actual."""
+    uid = session.get('user_id')
+    resultado = []
+    for usuario in Usuario.query.order_by(Usuario.nombre, Usuario.username).all():
+        if usuario.id == uid:
+            continue
+        if not any(p.nombre == cc.MODULO for p in get_menu_proyectos(usuario.id, usuario.rol)):
+            continue
+        resultado.append({'id': usuario.id, 'username': usuario.username,
+                          'nombre': ' '.join(str(usuario.nombre or usuario.username).split()),
+                          'rol': usuario.rol})
+    return resultado
+
+
 def _asignado():
     """Asignado de Caja Chica que entró a pedir desde Nucleus (no usa DNI: se identifica con su usuario)."""
     uid = session.get('cc_asignado')
@@ -252,21 +327,13 @@ def _propia(sid, bloquear=False):
     return sol
 
 
-@bp.post('/mobile/caja-chica/<int:sid>/item/<int:iid>/rendir')
-@tecnico_cc
-def portal_rendir(sid, iid):
-    comprobar_csrf()
-    sol = _propia(sid, bloquear=True)
-    item = db.session.get(CajaChicaItem, iid)
-    if not item or item.solicitud_id != sol.id:
-        abort(404)
+def _procesar_rendicion(sol, item, documento, sid):
     try:
         forma, archivos = request.form, request.files
         validos = lambda lista: [a for a in lista if a and a.filename]
         if 'comp_ruc' in forma:
-            # Varios comprobantes: comp_ruc/comp_numero/comp_monto/comp_razon y la foto comp_foto_<n>.
             campos = [forma.getlist(c) for c in ('comp_ruc', 'comp_numero', 'comp_monto', 'comp_razon')]
-            if len({len(c) for c in campos[:3]}) != 1:
+            if len({len(c) for c in campos[:3]}) != 1 or not len(campos[0]):
                 raise ValueError('Los datos de los comprobantes no son válidos.')
             crudos = [{'ruc': r, 'comprobante': n, 'monto': m, 'razon_social': (campos[3][i] if i < len(campos[3]) else '')}
                       for i, (r, n, m) in enumerate(zip(*campos[:3]))]
@@ -277,7 +344,7 @@ def portal_rendir(sid, iid):
                        'monto': forma.get('monto_gastado'), 'razon_social': forma.get('razon_social')}]
             fotos_comp = [validos(archivos.getlist('fotos'))[:cc.MAX_FOTOS + 1]]
         evidencias = validos(archivos.getlist('evidencia'))
-        comprobantes = cc.preparar_rendicion(sol, item, g.tecnico['documento'], crudos, importe)
+        comprobantes = cc.preparar_rendicion(sol, item, documento, crudos, importe)
         for n, fotos in enumerate(fotos_comp, 1):
             pre = 'Comprobante %d: ' % n if len(fotos_comp) > 1 else ''
             if not fotos:
@@ -294,11 +361,138 @@ def portal_rendir(sid, iid):
             current_app.logger.exception('Caja Chica: error al almacenar fotos de la solicitud %s', sid)
             db.session.rollback()
             return jsonify(error='El servidor no pudo guardar las fotos. La rendición no se registró.'), 503
-        cc.rendir_item(sol, item, g.tecnico['documento'], comprobantes, fotos_evidencia)
+        cc.rendir_item(sol, item, documento, comprobantes, fotos_evidencia)
     except ValueError as exc:
         db.session.rollback()
         return _error(exc)
+    return None
+
+
+@bp.post('/mobile/caja-chica/<int:sid>/item/<int:iid>/rendir')
+@tecnico_cc
+def portal_rendir(sid, iid):
+    comprobar_csrf()
+    sol = _propia(sid, bloquear=True)
+    item = db.session.get(CajaChicaItem, iid)
+    if not item or item.solicitud_id != sol.id:
+        abort(404)
+    fallo = _procesar_rendicion(sol, item, g.tecnico['documento'], sid)
+    if fallo:
+        return fallo
     return jsonify(success=True, solicitud=cc.a_dict(sol))
+
+
+@bp.get('/api/caja-chica/oficina/tecnicos')
+@login_required
+def oficina_tecnicos():
+    if not _puede_oficina():
+        abort(403)
+    return jsonify(tecnicos=_listar_tecnicos_dataper(request.args.get('q')))
+
+
+@bp.get('/api/caja-chica/oficina/usuarios')
+@login_required
+def oficina_usuarios():
+    if not _puede_oficina():
+        abort(403)
+    return jsonify(usuarios=_usuarios_cc())
+
+
+@bp.post('/api/caja-chica/oficina/solicitar')
+@login_required
+def oficina_solicitar():
+    comprobar_csrf()
+    if not _puede_oficina():
+        abort(403)
+    datos = request.get_json(silent=True)
+    if not isinstance(datos, dict):
+        return _error(ValueError('Los datos de la solicitud no son válidos.'))
+    actual = _datos_oficina()
+    tecnico = actual
+    supervisor = ''
+    creado_por = None
+    autoaprobar = True
+    try:
+        para = str(datos.get('para') or 'mi').strip().lower()
+        if para == 'tecnico':
+            from services.formularios_prueba import buscar_personal
+            persona = buscar_personal(datos.get('persona_documento'))
+            if not persona:
+                raise ValueError('Selecciona un técnico activo de Dataper.')
+            tecnico = {'id': persona['id'], 'documento': persona['documento'], 'nombre': persona['nombre'],
+                       'proyecto': familia(persona.get('proyecto', '')), 'supervisor': persona.get('supervisor', ''),
+                       'asignado': False}
+            supervisor = persona.get('supervisor', '')
+            creado_por = actual['nombre']
+            autoaprobar = False
+        elif para == 'usuario':
+            try:
+                destino_id = int(datos.get('usuario_id') or 0)
+            except (TypeError, ValueError):
+                destino_id = 0
+            destino = db.session.get(Usuario, destino_id)
+            if not destino or destino.id == session.get('user_id'):
+                raise ValueError('Selecciona otro usuario de Nucleus.')
+            if not any(p.nombre == cc.MODULO for p in get_menu_proyectos(destino.id, destino.rol)):
+                raise ValueError('Ese usuario no tiene acceso a Caja Chica.')
+            nombre = ' '.join(str(destino.nombre or destino.username).upper().split())
+            tecnico = {'id': -int(destino.id), 'documento': f'USR-{destino.id}', 'nombre': nombre,
+                       'proyecto': 'CAJA CHICA', 'supervisor': '', 'asignado': True}
+            creado_por = actual['nombre']
+            autoaprobar = True
+        elif para not in ('mi', ''):
+            raise ValueError('Selecciona para quién es la solicitud.')
+        proyecto = str(datos.get('proyecto') or '').strip()
+        if proyecto not in _proyectos_oficina():
+            raise ValueError('Selecciona un proyecto asignado.')
+        cuenta = re.sub(r'\s', '', str(datos.get('cuenta') or ''))
+        if not re.fullmatch(r'[0-9]{13,14}|[0-9]{20}', cuenta):
+            raise ValueError('Ingresa el número de cuenta (13 o 14 dígitos) o el CCI (20 dígitos).')
+        datos['proyecto'] = proyecto
+        datos['cuenta'] = cuenta
+        datos.pop('supervisor', None)
+        if proyecto in cc.PROYECTOS_SIN_SITE:
+            datos.pop('site', None)
+            datos.pop('wo', None)
+            formulario = cc.datos_formulario(datos, '', {})
+            formulario.update(responsable_validacion=tecnico['nombre'], responsable_validacion_id=tecnico['documento'],
+                              site=cc.NO_APLICA, wo=cc.NO_APLICA)
+        else:
+            responsable_id = str(datos.get('responsable_validacion') or '').strip()
+            responsables = responsables_por_proyecto().get(proyecto, {}) if responsable_id else {}
+            formulario = cc.datos_formulario(datos, supervisor, responsables)
+        sol = cc.crear(tecnico, datos, _catalogo(_config_catalogo()[1]), _proyectos_oficina(), BANCOS, importe,
+                       formulario, creado_por=creado_por)
+        if autoaprobar:
+            cc.autoaprobar(sol, actual['nombre'] if para == 'usuario' else tecnico['nombre'])
+    except ValueError as exc:
+        db.session.rollback()
+        return _error(exc)
+    return jsonify(success=True, solicitud=_marcar_regularizable(cc.a_dict(sol, gestion=True), sol))
+
+
+@bp.post('/api/caja-chica/<int:sid>/oficina/item/<int:iid>/rendir')
+@login_required
+def oficina_rendir(sid, iid):
+    comprobar_csrf()
+    sol = db.session.get(CajaChicaSolicitud, sid)
+    if not sol or sol.estado == 'ELIMINADO':
+        abort(404)
+    propia = _puede_oficina() and sol.documento == _datos_oficina()['documento']
+    if not propia:
+        # El gestor (o quien administra Caja Chica) puede rendir por el técnico dentro de su alcance.
+        rol = str(session.get('rol') or '').strip().lower()
+        if rol in ('demo', 'contrata'):
+            abort(403)
+        if not _en_alcance(sol, _alcance()):
+            abort(403)
+    item = db.session.get(CajaChicaItem, iid)
+    if not item or item.solicitud_id != sol.id:
+        abort(404)
+    fallo = _procesar_rendicion(sol, item, sol.documento, sid)
+    if fallo:
+        return fallo
+    return jsonify(success=True, solicitud=_marcar_regularizable(cc.a_dict(sol, gestion=True), sol))
 
 
 @bp.post('/mobile/caja-chica/<int:sid>/item/<int:iid>/devolver')
@@ -480,13 +674,28 @@ def gestion_cotizacion_cliente():
     return jsonify(cotizacion=datos)
 
 
+def _proyectos_oficina():
+    """Proyectos asignados en el menú del usuario, más Caja Chica y Compras para solicitudes de oficina."""
+    rol = str(session.get('rol') or '').strip().lower()
+    menu = get_menu_proyectos(session.get('user_id'), rol)
+    familias = {familia(p.nombre) for p in menu} - {''}
+    if rol == 'zeno':
+        familias = set(PROYECTOS)
+    return [p for p in PROYECTOS if p in familias] + list(PROYECTOS_ASIGNADO)
+
+
 @bp.get('/caja-chica/')
 @login_required
 def gestion():
     alcance = _alcance()
     es_asignado = _puede_solicitar()  # muestra el botón + para agregar solicitudes
+    es_oficina = _puede_oficina()
+    datos_oficina = _datos_oficina() if es_oficina else None
     return render_template('caja_chica.html',
-                           csrf=csrf(), es_asignado=es_asignado,
+                           csrf=csrf(), es_asignado=es_asignado, es_oficina=es_oficina,
+                           proyectos_oficina=_proyectos_oficina() if es_oficina else [],
+                           responsables_oficina=responsables_por_proyecto(),
+                           oficina_nombre=(datos_oficina['nombre'] if datos_oficina else ''),
                            catalogo=_catalogo(_config_catalogo()[1]), bancos=BANCOS,
                            proyectos=TODOS_PROYECTOS if alcance is None or es_asignado else PROYECTOS,
                            puede_gestionar=str(session.get('rol') or '').lower() not in ('demo', 'contrata'),

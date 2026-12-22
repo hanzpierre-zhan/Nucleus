@@ -340,13 +340,15 @@ def _siguiente_codigo():
     return f'COB-{numero:05d}'
 
 
-def crear(tecnico, datos, catalogo, proyectos, bancos, importe, formulario=None, revisar=None):
+def crear(tecnico, datos, catalogo, proyectos, bancos, importe, formulario=None, revisar=None, creado_por=None):
     """revisar(conceptos): opcional, valida las restricciones de Mobile antes de guardar."""
     sol = CajaChicaSolicitud(documento=tecnico['documento'], tecnico=tecnico['nombre'], estado='PENDIENTE')
     conceptos = _llenar(sol, datos, catalogo, proyectos, bancos, importe)
     if revisar:
         revisar(conceptos)
-    _historial(sol, 'solicitar', tecnico['nombre'], conceptos=conceptos, formulario=formulario)
+    nota = ('Solicitud registrada por %s para %s.' % (creado_por, tecnico['nombre'])
+            if creado_por and str(creado_por).upper() != str(tecnico['nombre']).upper() else '')
+    _historial(sol, 'solicitar', tecnico['nombre'], motivo=nota, conceptos=conceptos, formulario=formulario)
     sol.codigo = _siguiente_codigo()
     db.session.add(sol)
     db.session.commit()
@@ -1328,7 +1330,7 @@ def a_dict(sol, gestion=False):
                 envio = evento['envio_tecnico']
                 break
     return {
-        'retorno': retorno(sol),
+        'retorno': retorno(sol), 'origen': 'Oficina' if str(sol.documento or '').startswith('USR-') else 'Campo',
         'id': sol.id, 'codigo': sol.codigo, 'documento': sol.documento, 'tecnico': sol.tecnico,
         'proyecto': sol.proyecto, 'motivo': sol.motivo, 'banco': sol.banco, 'cuenta': sol.cuenta,
         'historico_entel': es_historico_entel(sol),
