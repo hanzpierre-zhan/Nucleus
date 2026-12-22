@@ -375,6 +375,22 @@ def index():
                     d['Tipo WO'] = prefix
                     columns_set.add('Tipo WO')
             raw_data.append(d)
+        # Columnas manuales: el Excel manda en los datos importados; solo se
+        # superponen los valores manuales guardados en Neon (tabla flm_manual).
+        nombres_manuales = {str(c.get('nombre') or '').strip() for c in manual_cols_data if isinstance(c, dict)}
+        if nombres_manuales and raw_data:
+            from services.flm_manual import valores as manuales_flm
+            guardados = manuales_flm(pid)
+            if guardados:
+                guardados_ci = {clave.upper(): datos for clave, datos in guardados.items()}
+                for d in raw_data:
+                    clave = str(d.get('_key') or '').strip()
+                    extra = guardados.get(clave) or guardados_ci.get(clave.upper())
+                    if not extra:
+                        continue
+                    for campo in nombres_manuales:
+                        if campo in extra:
+                            d[campo] = extra[campo]
     else:
         filas = db.session.query(
             NucleusData.key_value, NucleusData.data_json
@@ -548,7 +564,7 @@ def index():
     # Exportar / Sincronizar y botones del flujo: para quien tenga Rendicion.
     puede_rend = puede_rendicion(user_id, user_rol, session.get('current_proyecto_nombre'))
     filtros_flm = []
-    if proy_actual_nombre in FLM_NOMBRES and not flm_excel_activo:
+    if proy_actual_nombre in FLM_NOMBRES:
         from services.recursos_flm import vinculos_tickets
         puede_caja = any(p.nombre == 'Caja Chica' for p in proyectos)
         filtros_flm = [tipo for tipo, permitido in (('cotizacion', puede_coti), ('caja', puede_caja)) if permitido]
@@ -630,6 +646,13 @@ def analytics_operativo():
         except (ValueError, TypeError):
             restricciones = {}
     def registros():
+        from services.flm_excel import filas_si_activo
+        filas_excel = filas_si_activo(proy.nombre)
+        if filas_excel is not None:
+            for datos in filas_excel:
+                if apply_data_restrictions([datos], restricciones):
+                    yield datos
+            return
         for fila in NucleusData.query.with_entities(NucleusData.key_value, NucleusData.data_json).filter_by(proyecto_id=proy.id).order_by(NucleusData.id).yield_per(500):
             try:
                 datos = json.loads(fila.data_json)
@@ -718,6 +741,13 @@ def analytics_claro():
         try:restricciones=json.loads(acceso.restricciones or '{}')
         except (ValueError,TypeError):return redirect(url_for('pages.index'))
     def registros():
+        from services.flm_excel import filas_si_activo
+        filas_excel = filas_si_activo(proy.nombre)
+        if filas_excel is not None:
+            for datos in filas_excel:
+                if apply_data_restrictions([datos], restricciones):
+                    yield datos
+            return
         for fila in NucleusData.query.with_entities(NucleusData.key_value,NucleusData.data_json).filter_by(proyecto_id=proy.id).yield_per(500):
             try:d=json.loads(fila.data_json)
             except (ValueError,TypeError):continue

@@ -1007,7 +1007,25 @@ def rendiciones_por_wo():
     proyectos = get_menu_proyectos(session.get('user_id'), session.get('rol'))
     if not pid or not any(p.id == pid and p.nombre in ('FLM - ENTEL', 'FLM - INTEGRATEL', 'FLM - CLARO', 'FLM - PEXT') for p in proyectos):
         return jsonify({'error': 'No tienes acceso a este WO.'}), 403
-    if not key or not NucleusData.query.filter_by(proyecto_id=pid, key_value=key).first():
+    from services.recursos_flm import FLM_NOMBRES
+    from services.flm_excel import ARCHIVOS, filas_operacion, modo_operacion
+
+    def _existe_wo_en(proyecto, clave):
+        if not proyecto:
+            return False
+        nombre = (proyecto.nombre or '').strip()
+        if nombre in FLM_NOMBRES:
+            operador = nombre[6:].strip().lower()
+            if operador in ARCHIVOS and modo_operacion(operador):
+                try:
+                    if any(str(f.get('_key') or '').strip().lower() == clave.lower()
+                           for f in filas_operacion(operador)[0]):
+                        return True
+                except Exception:
+                    pass
+        return NucleusData.query.filter_by(proyecto_id=proyecto.id, key_value=clave).first() is not None
+
+    if not key or not _existe_wo_en(db.session.get(Proyecto, pid), key):
         return jsonify({'error': 'WO no encontrado.'}), 404
     proyecto = _proy()
     if not proyecto:
@@ -1018,8 +1036,8 @@ def rendiciones_por_wo():
     from services.recursos_flm import familia
     from sqlalchemy import func
     origen_nombre = next(p.nombre for p in proyectos if p.id == pid)
-    fuentes_wo = [p.id for p in Proyecto.query.filter(Proyecto.nombre.in_(('FLM - ENTEL','FLM - INTEGRATEL','FLM - CLARO','FLM - PEXT')))]
-    ambiguo = NucleusData.query.filter(NucleusData.proyecto_id.in_(fuentes_wo), func.lower(NucleusData.key_value)==key.lower()).count() > 1
+    fuentes_wo = [p for p in Proyecto.query.filter(Proyecto.nombre.in_(('FLM - ENTEL','FLM - INTEGRATEL','FLM - CLARO','FLM - PEXT')))]
+    ambiguo = sum(1 for p in fuentes_wo if _existe_wo_en(p, key)) > 1
     lista = []
     for fila in NucleusData.query.filter_by(proyecto_id=proyecto.id).order_by(NucleusData.id.desc()).all():
         try:

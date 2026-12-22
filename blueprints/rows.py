@@ -193,6 +193,16 @@ def api_rows_update():
         if contexto and session.get('current_proyecto_nombre') in ('Dataper', 'Material') and field == 'PROYECTO' and familia(value) != contexto['familia']:
             return jsonify({'error': 'El proyecto se asigna desde el FLM de origen.'}), 400
         if not all([key_val, field]): return jsonify({'error': 'Missing data'}), 400
+        if _proy_chk and _proy_chk.nombre:
+            from services.flm_manual import vista_excel as _flm_vista_excel, columnas as _flm_columnas, guardar as _flm_guardar
+            if _flm_vista_excel(_proy_chk.nombre):
+                if str(field).strip() not in _flm_columnas(pid):
+                    return jsonify({'error': 'En la vista FLM los datos del Excel son de solo lectura; solo puedes editar columnas manuales.'}), 403
+                try:
+                    _flm_guardar(pid, key_val, field, value, audit_user())
+                except ValueError as error:
+                    return jsonify({'error': str(error)}), 400
+                return jsonify({'success': True})
         record = NucleusData.query.filter_by(proyecto_id=pid, key_value=str(key_val)).first()
         if not record: return jsonify({'error': 'Record not found'}), 404
         row_dict = json.loads(record.data_json)

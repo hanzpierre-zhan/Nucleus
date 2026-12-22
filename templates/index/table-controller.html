@@ -4431,7 +4431,10 @@ let _rendCambiandoVista = false;
     // Aplicar a las columnas definitivas, incluidas las importadas del formulario.
     // Vista FLM: chips, Acciones y SLA se ajustan aquí, antes de crear la tabla (un solo dibujo, más rápido).
     if (window.FlmVista && typeof window.FlmVista.columnas === 'function') window.FlmVista.columnas(tableColumns, columnLayout);
-    if (FLM_SOLO_LECTURA) tableColumns.forEach(c => { c.editor = false; c.editable = false; });
+    if (FLM_SOLO_LECTURA) tableColumns.forEach(c => {
+        const esManual = Array.isArray(manualColsConfig) && manualColsConfig.some(mc => mc && mc.nombre === c.field);
+        if (!esManual) { c.editor = false; c.editable = false; }
+    });
     window.NucleusOrden.configurar(tableColumns, manualColsConfig, currentProjectNombre);
     window.NucleusColumnLayout.apply(tableColumns, columnLayout, isAdmin);
     // Validación necesita sus acciones incluso con layouts históricos incompletos.
@@ -5071,7 +5074,11 @@ let _rendCambiandoVista = false;
 
             if(!r.ok || !j.found) throw new Error('WO no encontrado en FLM/PEXT');
 
-            window.location.href = '/switch_project/' + j.proyecto_id + '?next=' + encodeURIComponent('/?wo=' + wo);
+            const operador = String(j.proyecto_nombre || '').replace(/^FLM\s*-\s*/i, '').trim().toLowerCase();
+
+            if(j.excel && operador) window.location.href = '/flm-excel/' + encodeURIComponent(operador) + '/?wo=' + encodeURIComponent(wo);
+
+            else window.location.href = '/switch_project/' + j.proyecto_id + '?next=' + encodeURIComponent('/?wo=' + wo);
 
         }catch(e){ try{ nucleusAlert(e.message||'No se pudo abrir el WO'); }catch(_e){ alert(e.message||'Error'); } }
 

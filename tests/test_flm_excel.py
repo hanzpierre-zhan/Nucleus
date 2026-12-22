@@ -189,3 +189,100 @@ def test_flm_acepta_enlace_directo_al_archivo_excel(app, auth_client, monkeypatc
         assert sum(ruta.startswith('/shares/u!') for ruta in llamadas) == 1
     finally:
         auth_client.post('/api/flm-excel/enlace', json={'operador': 'claro', 'enlace': ''})
+
+
+def test_flm_excel_sla_lee_del_excel_en_el_grupo_flm(app, auth_client, monkeypatch, tmp_path):
+    libro = Workbook()
+    hoja = libro.active
+    hoja.append(['Ticket Id', 'Task Type', 'Task Status', 'Site Name', 'Dispatch Time', 'Arrive Time',
+                 'SLA Hour', 'Complete Time', 'SLA Status'])
+    hoja.append(['CM-SLA-EXCEL', 'CM', 'completed', 'Site SLA', '2026-12-20 10:00:00', '',
+                 '60', '2026-12-20 10:30:00', 'normal'])
+    libro.save(tmp_path / 'WOs All Claro.xlsx')
+    monkeypatch.setitem(app.config, 'FLM_EXCEL_DIR', str(tmp_path))
+
+    pagina = auth_client.get('/flm-excel/claro/', follow_redirects=True)
+    assert pagina.status_code == 200
+    sla_pagina = auth_client.get('/?vista=sla')
+    assert sla_pagina.status_code == 200 and 'sla-config' in sla_pagina.get_data(as_text=True)
+    datos = auth_client.get('/api/sla/CLARO')
+    assert datos.status_code == 200
+    casos = {c['ticket']: c for c in datos.json['casos']}
+    assert 'CM-SLA-EXCEL' in casos and casos['CM-SLA-EXCEL']['cerrado'] is True
+    assert casos['CM-SLA-EXCEL']['sla_status'] == 'normal'
+
+
+def test_flm_excel_guarda_columnas_manuales_y_conserva_vinculos(app, auth_client, monkeypatch, tmp_path):
+    import json
+
+    from db import db
+    from models import AppConfig, FlmManual, NucleusData, Proyecto
+
+    libro = Workbook()
+    hoja = libro.active
+    hoja.append(['Ticket Id', 'Task Type', 'Task Status', 'Site Name'])
+    hoja.append(['CM-MANUAL-1', 'CM', 'completed', 'Site Manual'])
+    libro.save(tmp_path / 'WOs All Claro.xlsx')
+    monkeypatch.setitem(app.config, 'FLM_EXCEL_DIR', str(tmp_path))
+
+    with app.app_context():
+        claro = Proyecto.query.filter_by(nombre='FLM - CLARO').one()
+        cotizaciones = Proyecto.query.filter_by(nombre='Cotizaciones').first()
+        assert cotizaciones is not None
+        claro_id, cot_id = claro.id, cotizaciones.id
+        cfg = AppConfig.query.filter_by(proyecto_id=claro_id, clave='manual_columns').first()
+        previo = cfg.valor if cfg else None
+        columnas = json.loads(previo) if previo else []
+        columnas.extend([
+            {'nombre': 'SERVICIO PRUEBA', 'tipo': 'lista', 'opciones': ['PREVENTIVO', 'CORRECTIVO']},
+            {'nombre': 'OBSERVACION PRUEBA', 'tipo': 'texto', 'opciones': []},
+        ])
+        if cfg:
+            cfg.valor = json.dumps(columnas)
+        else:
+            db.session.add(AppConfig(proyecto_id=claro_id, clave='manual_columns', valor=json.dumps(columnas)))
+        fila_cot = NucleusData(
+            proyecto_id=cot_id, key_value='COT-MANUAL-1',
+            data_json=json.dumps({'N° COTIZACION': 'COT-MANUAL-1', 'CLIENTE': 'CLARO', 'NUMERO WO': 'CM-MANUAL-1'}))
+        db.session.add(fila_cot)
+        db.session.commit()
+        fila_cot_id = fila_cot.id
+
+    try:
+        html = auth_client.get('/flm-excel/claro/', follow_redirects=True).get_data(as_text=True)
+        assert 'CM-MANUAL-1' in html
+        assert '_fv_tiene_cotizacion' in html
+        assert 'data-filtros-flm="cotizacion' in html
+
+        guardar = auth_client.post('/api/rows/update', json={
+            'key': 'CM-MANUAL-1', 'field': 'SERVICIO PRUEBA', 'value': 'PREVENTIVO'})
+        assert guardar.status_code == 200 and guardar.json['success']
+        malo = auth_client.post('/api/rows/update', json={
+            'key': 'CM-MANUAL-1', 'field': 'SERVICIO PRUEBA', 'value': 'NO EXISTE'})
+        assert malo.status_code == 400
+        importado = auth_client.post('/api/rows/update', json={
+            'key': 'CM-MANUAL-1', 'field': 'Task Status', 'value': 'completed'})
+        assert importado.status_code == 403
+
+        resolver = auth_client.get('/api/wo/resolver?wo=CM-MANUAL-1')
+        assert resolver.status_code == 200 and resolver.json.get('excel') is True
+        dashboard = auth_client.get('/analytics/claro')
+        assert dashboard.status_code == 200 and 'CM-MANUAL-1' in dashboard.get_data(as_text=True)
+
+        html2 = auth_client.get('/flm-excel/claro/', follow_redirects=True).get_data(as_text=True)
+        assert 'PREVENTIVO' in html2
+        with app.app_context():
+            manual = FlmManual.query.filter_by(proyecto_id=claro_id, key_value='CM-MANUAL-1').one()
+            assert json.loads(manual.data_json) == {'SERVICIO PRUEBA': 'PREVENTIVO'}
+            assert NucleusData.query.filter_by(proyecto_id=claro_id, key_value='CM-MANUAL-1').first() is None
+    finally:
+        with app.app_context():
+            FlmManual.query.filter_by(proyecto_id=claro_id).delete()
+            NucleusData.query.filter_by(id=fila_cot_id).delete()
+            cfg = AppConfig.query.filter_by(proyecto_id=claro_id, clave='manual_columns').first()
+            if previo is None:
+                if cfg:
+                    db.session.delete(cfg)
+            else:
+                cfg.valor = previo
+            db.session.commit()

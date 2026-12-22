@@ -7,8 +7,9 @@ from os import environ, fstat
 from pathlib import Path
 from threading import Lock
 from unicodedata import normalize
+from http.cookiejar import CookieJar
 from urllib.parse import quote, urlsplit
-from urllib.request import urlopen
+from urllib.request import HTTPCookieProcessor, Request, build_opener, urlopen
 from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile, ZipFile
 
@@ -227,10 +228,13 @@ def filas_si_activo(nombre_proyecto):
     if not nombre.upper().startswith('FLM - '):
         return None
     operador = nombre[6:].strip().lower()
-    if operador not in ARCHIVOS or session.get('flm_vista_excel') != operador:
+    if operador not in ARCHIVOS:
         return None
     if not modo_operacion(operador):
-        return []
+        # En el proyecto abierto desde el grupo FLM no se cae a Neon si falta el enlace.
+        return [] if session.get('flm_vista_excel') == operador else None
+    if session.get('flm_vista_excel') != operador and not session.get('flm_modo_excel'):
+        return None
     try:
         return filas_operacion(operador)[0]
     except Exception:
@@ -271,6 +275,54 @@ def _fuente_local(operador, archivo):
     return str(version), actualizado, leer_local
 
 
+def _fuente_enlace_directo(operador, enlace):
+    """Descarga un Excel compartido por su enlace directo, sin depender de Graph.
+
+    Los enlaces personales de SharePoint/OneDrive (:x:) permiten descargar el
+    archivo con ?download=1. Se usa cuando el token de Graph falla o no existe.
+    """
+    if ':x:' not in enlace:
+        raise OSError('El enlace compartido no es un archivo Excel directo.')
+
+    def abrir(url, metodo):
+        abridor = build_opener(HTTPCookieProcessor(CookieJar()))
+        return abridor.open(Request(url, method=metodo), timeout=25)
+
+    url = enlace + ('&' if '?' in enlace else '?') + 'download=1'
+    try:
+        with abrir(url, 'HEAD') as respuesta:
+            cabeceras = respuesta.headers
+            tipo = str(cabeceras.get('Content-Type') or '').lower()
+            if 'spreadsheet' not in tipo and 'excel' not in tipo and 'octet-stream' not in tipo:
+                raise OSError('El enlace compartido no devolvió un Excel.')
+            version = str(cabeceras.get('ETag') or '').strip()
+            actualizado = str(cabeceras.get('Last-Modified') or '').strip()
+            if not version:
+                version = '%s|%s' % (actualizado, cabeceras.get('Content-Length') or '')
+    except OSError:
+        raise
+    except Exception as error:
+        raise OSError('No se pudo consultar el enlace compartido de OneDrive.') from error
+    if not version.strip('|'):
+        raise OSError('OneDrive no devolvió una versión del Excel.')
+
+    def leer_remoto():
+        with _BLOQUEOS_EXCEL[operador]:
+            cache = current_app.extensions.setdefault('flm_excel_onedrive', {})
+            anterior = cache.get(operador)
+            if anterior and anterior[:2] == (enlace, version):
+                return anterior[2]
+            try:
+                with abrir(url, 'GET') as fuente:
+                    datos = _leer(fuente)
+            except OSError:
+                raise OSError('No se pudo descargar el Excel desde OneDrive.') from None
+            cache[operador] = (enlace, version, datos)
+            return datos
+
+    return version, actualizado, leer_remoto
+
+
 def fuente_vigente(operador):
     nombre = ARCHIVOS[operador]
     local = current_app.config.get('FLM_EXCEL_DIR')
@@ -288,6 +340,11 @@ def fuente_vigente(operador):
             if archivo is None:
                 raise
             return _fuente_local(operador, archivo)
+        except OSError:
+            # Si Graph no está disponible (token vencido, etc.) se usa el enlace directo.
+            if ':x:' in enlace:
+                return _fuente_enlace_directo(operador, enlace)
+            raise
         origen = enlace
     else:
         origen = remoto.rstrip('/') + '/' + nombre

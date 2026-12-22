@@ -244,10 +244,26 @@ def api_detalle_opciones():
             proy = Proyecto.query.filter_by(nombre=nombre_proy).first()
             if not proy:
                 continue
-            for r in NucleusData.query.filter_by(proyecto_id=proy.id).all():
-                try:
-                    d = json.loads(r.data_json)
-                except Exception:
+            filas_flm = None
+            if nombre_proy in ('FLM - ENTEL', 'FLM - INTEGRATEL', 'FLM - CLARO', 'FLM - PEXT'):
+                from services.flm_excel import ARCHIVOS, filas_operacion, modo_operacion
+                operador = nombre_proy[6:].strip().lower()
+                if operador in ARCHIVOS and modo_operacion(operador):
+                    try:
+                        filas_flm = filas_operacion(operador)[0]
+                    except Exception:
+                        filas_flm = None
+            if filas_flm is not None:
+                fuentes = filas_flm
+            else:
+                fuentes = []
+                for r in NucleusData.query.filter_by(proyecto_id=proy.id).all():
+                    try:
+                        fuentes.append(json.loads(r.data_json))
+                    except Exception:
+                        pass
+            for d in fuentes:
+                if not isinstance(d, dict):
                     continue
                 # Normalizar claves para búsqueda insensible
                 low_map = {str(k).strip().lower(): v for k, v in d.items()}
@@ -527,10 +543,16 @@ def api_wos_flm():
     proy_flm = Proyecto.query.filter_by(nombre='FLM - ENTEL').first()
     if not proy_flm:
         proy_flm = Proyecto.query.filter_by(nombre='FLM').first()
-    if not proy_flm:
-        return jsonify([])
-    # The key_value is the "Número de WO" in FLM
-    wos = [r.key_value for r in db.session.query(NucleusData.key_value).filter_by(proyecto_id=proy_flm.id).all()]
+    wos = [r.key_value for r in db.session.query(NucleusData.key_value).filter_by(proyecto_id=proy_flm.id).all()] if proy_flm else []
+    if not wos:
+        from services.flm_excel import ARCHIVOS, filas_operacion, modo_operacion
+        for operador in ARCHIVOS:
+            if not modo_operacion(operador):
+                continue
+            try:
+                wos.extend(str(f.get('_key') or '') for f in filas_operacion(operador)[0] if f.get('_key'))
+            except Exception:
+                continue
     return jsonify(wos)
 
 
@@ -541,11 +563,30 @@ def api_wo_resolver():
     wo = (request.args.get('wo') or request.args.get('key') or '').strip()
     if not wo:
         return jsonify({'found': False, 'error': 'Falta WO'}), 400
-    for nombre in ['FLM - ENTEL', 'FLM - INTEGRATEL', 'FLM - CLARO', 'FLM - PEXT', 'FLM', 'PEXT']:
+    nombres = ['FLM - ENTEL', 'FLM - INTEGRATEL', 'FLM - CLARO', 'FLM - PEXT', 'FLM', 'PEXT']
+    for nombre in nombres:
         proy = Proyecto.query.filter_by(nombre=nombre).first()
         if not proy:
             continue
         rec = NucleusData.query.filter_by(proyecto_id=proy.id, key_value=wo).first()
         if rec:
             return jsonify({'found': True, 'proyecto_id': proy.id, 'proyecto_nombre': proy.nombre, 'key': wo})
+    # Si el ticket ya no está en Neon, se busca en el Excel compartido del FLM.
+    from services.flm_excel import ARCHIVOS, filas_operacion, modo_operacion
+    for nombre in nombres:
+        if not nombre.startswith('FLM - '):
+            continue
+        operador = nombre[6:].strip().lower()
+        if operador not in ARCHIVOS or not modo_operacion(operador):
+            continue
+        proy = Proyecto.query.filter_by(nombre=nombre).first()
+        if not proy:
+            continue
+        try:
+            filas = filas_operacion(operador)[0]
+        except Exception:
+            continue
+        if any(str(f.get('_key') or '').strip().lower() == wo.lower() for f in filas):
+            return jsonify({'found': True, 'proyecto_id': proy.id, 'proyecto_nombre': proy.nombre,
+                            'key': wo, 'excel': True})
     return jsonify({'found': False}), 404

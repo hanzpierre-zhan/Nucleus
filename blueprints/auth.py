@@ -334,6 +334,7 @@ def switch_project(pid):
     session.pop('flm_resource_context',None)
     if request.args.get('origen') != 'flm':
         session.pop('flm_vista_excel', None)
+        session.pop('flm_modo_excel', None)
     from services.utilidades import PROYECTOS_REMOVIDOS, get_menu_proyectos
     proy_destino = db.session.get(Proyecto, pid)
     if proy_destino and proy_destino.nombre in PROYECTOS_REMOVIDOS:

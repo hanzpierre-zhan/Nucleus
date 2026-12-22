@@ -115,7 +115,7 @@ def renderizar_tablero(proy, restricciones, clave, disponibles=(), vista_operati
     datos['ocultos'] = sorted(k for k, v in mapeo.items() if v == FUERA)
     from services.dashboard_dor import ultima_importacion
     user_id, user_rol, _ = get_session_info()
-    return render_template('operaciones.html', dashboard=datos, ultima_import=ultima_importacion(proy.id),
+    return render_template('seguimiento_flm.html', dashboard=datos, ultima_import=ultima_importacion(proy.id),
                            proyectos_flm=[(c, PROYECTOS[c][1], PROYECTOS[c][2], c in disponibles) for c in PROYECTOS], clave=clave,
                            csrf=_csrf(), proyectos_list=get_menu_proyectos(user_id, user_rol), proyecto_nombre=proy.nombre,
                            vista_operativa=vista_operativa, proyecto_operativo_id=proy.id)

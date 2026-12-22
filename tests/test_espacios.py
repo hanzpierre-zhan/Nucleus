@@ -371,7 +371,7 @@ def test_admin_abre_modulos_originales_sin_tabla_generica(app,auth_client,piloto
         assert r.status_code==302
         assert r.headers['Location']=='/switch_project/%s?next=/'%piloto['ids'][nombre]
     html=auth_client.get('/usuarios').text
-    assert '/switch_project/%s?next=/'%piloto['ids']['FLM - ENTEL'] in html
+    assert '/flm-excel/entel/' in html
     assert 'Espacios por proyecto</span>' not in html
     assert 'class="sidebar-link-text">Operación FLM</span>' not in html
     assert 'class="negocio-check"' in html and 'class="modulo-check"' in html

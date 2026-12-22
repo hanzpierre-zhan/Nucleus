@@ -65,6 +65,22 @@ class NucleusData(db.Model):
     __table_args__ = (db.UniqueConstraint('proyecto_id', 'key_value', name='_proj_key_uc'),)
 
 
+class FlmManual(db.Model):
+    """Valores manuales de un ticket FLM cuando la fuente es el Excel compartido.
+
+    Evita duplicar en Neon los tickets importados: solo se guarda una fila por
+    ticket que tenga alguna columna manual escrita en la vista FLM (Excel).
+    """
+    __tablename__ = 'flm_manual'
+    id = db.Column(db.Integer, primary_key=True)
+    proyecto_id = db.Column(db.Integer, db.ForeignKey('proyectos.id'), nullable=False, index=True)
+    key_value = db.Column(db.String(100), nullable=False)
+    data_json = db.Column(db.Text, nullable=False, default='{}')
+    actualizado_por = db.Column(db.String(100), nullable=False, default='')
+    actualizado_en = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    __table_args__ = (db.UniqueConstraint('proyecto_id', 'key_value', name='_flm_manual_proj_key_uc'),)
+
+
 class AbastecimientoSolicitud(db.Model):
     __tablename__ = 'abastecimiento_solicitudes'
     id = db.Column(db.Integer, primary_key=True)

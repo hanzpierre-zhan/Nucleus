@@ -89,9 +89,11 @@ def flm_excel(operador):
     # Misma vista de Operación FLM, pero el grupo FLM carga del Excel compartido.
     session.pop('flm_resource_context', None)
     session['flm_vista_excel'] = operador
+    session['flm_modo_excel'] = True
     session['current_proyecto_id'] = int(proyecto.id)
     session['current_proyecto_nombre'] = proyecto.nombre
-    return redirect(url_for('pages.index'))
+    wo = str(request.args.get('wo') or '').strip()
+    return redirect(url_for('pages.index', wo=wo) if wo else url_for('pages.index'))
 
 
 @bp.get('/flm-excel/<operador>/datos')
