@@ -86,14 +86,7 @@
                 </a>
                 {% endif %}
 
-                {# Sites con su mapa (los proyectos FLM están en el grupo FLM, con Excel). #}
-                {% set _sites_id = _modulo('SITE') %}
-                {% if _sites_id %}
-                <div class="sidebar-section-label">Sites</div>
-                <a href="/vista/sites/" class="sidebar-link {% if request.path.startswith('/vista/sites/') or (request.path == '/' and _sites_id|int == session.get('current_proyecto_id')) %}active{% endif %}" data-nav="/vista/sites/" title="Sites"><i class="fa-solid fa-location-dot"></i><span class="sidebar-link-text">Sites</span></a>
-                <a href="/mapa-site" class="sidebar-link sb-sub {% if request.path in ['/mapa', '/mapa-site'] %}active{% endif %}" data-nav="/mapa-site" title="Mapa"><i class="fa-solid fa-map-location-dot"></i><span class="sidebar-link-text">Mapa</span></a>
-                {% endif %}
-
+                {# FLM: proyectos a la vista (con su logo), leyendo el Excel compartido. #}
                 {% if _ve_flm %}
                 <div class="sidebar-section-label">FLM</div>
                 {% for operador, etiqueta in [('claro','Claro'),('entel','Entel'),('integratel','Integratel'),('pext','PEXT')] %}
@@ -107,6 +100,14 @@
                 </a>
                 {% endif %}
                 {% endfor %}
+                {% endif %}
+
+                {# Sites con su mapa. #}
+                {% set _sites_id = _modulo('SITE') %}
+                {% if _sites_id %}
+                <div class="sidebar-section-label">Sites</div>
+                <a href="/vista/sites/" class="sidebar-link {% if request.path.startswith('/vista/sites/') or (request.path == '/' and _sites_id|int == session.get('current_proyecto_id')) %}active{% endif %}" data-nav="/vista/sites/" title="Sites"><i class="fa-solid fa-location-dot"></i><span class="sidebar-link-text">Sites</span></a>
+                <a href="/mapa-site" class="sidebar-link sb-sub {% if request.path in ['/mapa', '/mapa-site'] %}active{% endif %}" data-nav="/mapa-site" title="Mapa"><i class="fa-solid fa-map-location-dot"></i><span class="sidebar-link-text">Mapa</span></a>
                 {% endif %}
 
                 {# Personal: ficha del personal, asistencia (mismo permiso que Dataper) y cumpleaños. #}
