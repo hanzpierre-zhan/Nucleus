@@ -202,8 +202,8 @@ def _vinculo_caja_chica(datos):
 
 def servicio_completo(datos):
     """True cuando Cotizaciones ya terminó el depósito/OC y debe pasar a Atendido.
-    Caja Chica y Tránsito con solicitud vinculada pasan a Atendido recién cuando
-    Caja Chica la archiva."""
+    Caja Chica pasa a Atendido al confirmar el depósito.
+    Tránsito sigue a Proveedor, luego OC y finalmente Atendido."""
     if not aprobada_cliente(datos):
         return False
     estado = str(datos.get('ESTADO COTIZACION') or '').strip().casefold()
@@ -211,19 +211,12 @@ def servicio_completo(datos):
         return True
     tipo = tipo_atencion(datos)
     pago = bool(str(datos.get('FECHA PAGO') or '').strip())
-    vinculo = _vinculo_caja_chica(datos)
     if tipo == 'Caja Chica':
-        if vinculo:
-            return str(vinculo.get('estado') or '').strip().upper() == 'ARCHIVADO'
         return pago
     if tipo == 'Proveedor':
         return pago and documentos_proveedor(datos)
     if tipo == 'Tránsito':
-        if vinculo and not datos.get('_TRANSITO_A_PROVEEDOR'):
-            return str(vinculo.get('estado') or '').strip().upper() == 'ARCHIVADO'
-        if not pago:
-            return False
-        return bool(datos.get('_TRANSITO_A_PROVEEDOR')) and documentos_proveedor(datos)
+        return bool(datos.get('_TRANSITO_A_PROVEEDOR')) and pago and documentos_proveedor(datos)
     return False
 
 

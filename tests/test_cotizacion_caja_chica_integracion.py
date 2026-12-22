@@ -56,7 +56,7 @@ def test_cotizacion_caja_chica_viaja_a_deposito_y_al_pagar_libera_operaciones(ap
         })
         assert r.status_code == 200, r.json
         creado = r.json['caja_chica']
-        assert creado and creado['codigo'] and creado['id']
+        assert creado and creado['codigo'] and creado['codigo'].startswith('REF-') and creado['id']
         sid = creado['id']
         with app.app_context():
             sol = db.session.get(CajaChicaSolicitud, sid)
@@ -79,7 +79,7 @@ def test_cotizacion_caja_chica_viaja_a_deposito_y_al_pagar_libera_operaciones(ap
             assert d['MONTO PAGADO'] == '2400.00' and d['PAGADO POR'] == 'zeno'
             assert d['OP_ESTADO'] == 'pdt_programar' and estado_operacion(d) == 'pdt_programar'
             from blueprints.cot_new import pestana_de
-            assert d['ESTADO COTIZACION'] == 'Aprobado' and pestana_de(d) == 'cajachica'
+            assert d['ESTADO COTIZACION'] == 'Atendido' and pestana_de(d) == 'atendido'
             assert d['_CAJA_CHICA_SOLICITUD']['estado'] == 'DEPOSITADO'
             assert any(e.get('accion') == 'depositar caja chica' for e in d.get('_MOVIMIENTOS_PAGO', []))
             foto = auth_client.get(d['FOTO PAGO'])
@@ -99,7 +99,7 @@ def test_cotizacion_caja_chica_viaja_a_deposito_y_al_pagar_libera_operaciones(ap
         with app.app_context():
             d = json.loads(db.session.get(NucleusData, fila_id).data_json)
             from blueprints.cot_new import pestana_de
-            assert d['ESTADO COTIZACION'] == 'Aprobado' and pestana_de(d) == 'cajachica'
+            assert d['ESTADO COTIZACION'] == 'Atendido' and pestana_de(d) == 'atendido'
             assert d['_CAJA_CHICA_SOLICITUD']['estado'] == 'DEPOSITADO'
     finally:
         with app.app_context():
@@ -144,13 +144,13 @@ def test_cotizacion_transito_deposita_monto_transito_y_sigue_a_transito(app, aut
             assert d['OP_ESTADO'] == 'pdt_programar' and estado_operacion(d) == 'pdt_programar'
             assert d['ESTADO COTIZACION'] == 'Aprobado'
             from blueprints.cot_new import pestana_de
-            assert pestana_de(d) == 'cajachica'
-        # Transito completa el flujo de Caja Chica y recien al archivar pasa a Atendido.
+            assert pestana_de(d) == 'transito'
+        # Transito sale de Caja Chica al depositar y sigue en Transito (o pasa a Proveedor / se anula).
         _archivar_solicitud(app, auth_client, sid)
         with app.app_context():
             d = json.loads(db.session.get(NucleusData, fila_id).data_json)
             from blueprints.cot_new import pestana_de
-            assert d['ESTADO COTIZACION'] == 'Atendido' and pestana_de(d) == 'atendido'
+            assert d['ESTADO COTIZACION'] == 'Aprobado' and pestana_de(d) == 'transito'
             assert d['_CAJA_CHICA_SOLICITUD']['estado'] == 'ARCHIVADO'
     finally:
         with app.app_context():

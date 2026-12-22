@@ -1052,12 +1052,12 @@
     caja.append(resumen, el('p', 'cc-nota cn-pago-nota', 'El 20 % es una sugerencia para negociar con el proveedor.'));
     const error = errorCaja(); caja.append(error);
     derecha.append(fichaItems(c), caja);
-    ventana('Pasar a OC · ' + (c['N° COTIZACION'] || c.key), izquierda, derecha, [...botonCorreo(c), ['Pasar a OC', 'cn-morado', 'fa-file-invoice', conErrorEn(error, async () => {
+    ventana('Pasar a Proveedor · ' + (c['N° COTIZACION'] || c.key), izquierda, derecha, [...botonCorreo(c), ['Pasar a Proveedor', 'cn-morado', 'fa-file-invoice', conErrorEn(error, async () => {
       const r = await fetch('/api/cot-new/mover', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key, desde: 'transito', hacia: 'proveedor'})});
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw Error(j.error || 'No se pudo mover la cotización.');
       dialogo.close(); await cargar();
-      avisar((c['N° COTIZACION'] || c.key) + ' pasó a OC.');
+      avisar((c['N° COTIZACION'] || c.key) + ' pasó a Proveedor.');
     })]], 'cn-pasar-oc');
   }
   async function moverA(c, desde, hacia, nombre) {
@@ -1273,7 +1273,37 @@
     const lMonto = el('label', 'cc-pendiente-campo'); lMonto.append(el('span', null, 'Monto a depositar para Tránsito (S/)'), montoTransito,
       el('small', 'cc-nota', 'La provisión del 20 % se verá como sugerencia al pasar a Proveedor.'));
     lTipo.after(lMonto);
-    const verMonto = () => { lMonto.hidden = tipo.value !== 'Tránsito'; };
+    const verMonto = () => {
+      const tipoVal = tipo.value;
+      lMonto.hidden = tipoVal !== 'Tránsito';
+      ccCampos.hidden = !['Caja Chica', 'Tránsito'].includes(tipoVal);
+    };
+    // Datos bancarios para crear la solicitud REF- en Caja Chica (Depósito).
+    const ccCampos = el('div', 'cn-cc-campos');
+    const supervisor = Object.assign(el('input'), {type: 'text', maxLength: 150, value: c.SUPERVISOR || '', placeholder: 'Supervisor a quien se depositará'});
+    const listaSup = el('datalist'); listaSup.id = 'cn-aprob-supervisores';
+    [...new Set([c.SUPERVISOR, ...((CN_CFG.supervisores_cliente || {})[c.familia] || []), ...(CN_CFG.supervisores || [])].filter(Boolean))]
+      .forEach(n => listaSup.append(new Option(n, n)));
+    supervisor.setAttribute('list', listaSup.id);
+    const documento = Object.assign(el('input'), {type: 'text', maxLength: 20, placeholder: 'DNI o documento (opcional)'});
+    const banco = el('select'); banco.add(new Option('Selecciona un banco', ''));
+    (CN_CFG.bancos || []).forEach(b => banco.add(new Option(b, b)));
+    const cuenta = Object.assign(el('input'), {type: 'text', inputMode: 'numeric', maxLength: 20, placeholder: '13-14 dígitos o CCI 20'});
+    const titular = Object.assign(el('input'), {type: 'text', maxLength: 150, placeholder: 'Titular de la cuenta (opcional)'});
+    const billetera = el('select'); ['No aplica', 'Yape', 'Plin'].forEach(x => billetera.add(new Option(x, x)));
+    const numeroBilletera = Object.assign(el('input'), {type: 'text', inputMode: 'numeric', maxLength: 9, placeholder: '9 dígitos', hidden: true});
+    const resp = el('select'); resp.add(new Option('Sin responsable', ''));
+    (CN_CFG.responsables || []).forEach(([uid, nombre]) => resp.add(new Option(nombre, uid)));
+    const campoCC = (texto, control) => { const l = el('label', 'cc-pendiente-campo'); l.append(el('span', null, texto), control); return l; };
+    billetera.addEventListener('change', () => {
+      const noAplica = billetera.value === 'No aplica';
+      numeroBilletera.hidden = numeroBilletera.disabled = noAplica;
+      if (noAplica) numeroBilletera.value = '';
+    });
+    ccCampos.append(listaSup, campoCC('Supervisor (beneficiario del depósito)', supervisor), campoCC('Documento del beneficiario', documento),
+      campoCC('Banco', banco), campoCC('Cuenta / CCI', cuenta), campoCC('Titular', titular),
+      campoCC('Billetera', billetera), campoCC('Número Yape / Plin', numeroBilletera), campoCC('Responsable de validación', resp));
+    lMonto.after(ccCampos);
     tipo.addEventListener('change', verMonto); verMonto();
     const comentario = campo(form, 'Comentario', Object.assign(el('input'), {maxLength: 500}));
     const derecha = el('div', 'cc-validacion-derecha cn-columna-archivos');
@@ -1284,12 +1314,26 @@
       if (!tipo.value) throw Error('Selecciona Caja Chica, Proveedor o Tránsito para aprobar.');
       if (!correo.input.files.length) throw Error('Adjunta el correo de aprobación del cliente.');
       if (tipo.value === 'Tránsito' && !(num(montoTransito.value) > 0)) throw Error('Escribe el monto a depositar para Tránsito.');
+      let cajaDatos = null;
+      if (['Caja Chica', 'Tránsito'].includes(tipo.value)) {
+        if (!supervisor.value.trim()) throw Error('Escribe el supervisor a quien se depositará.');
+        if (!banco.value) throw Error('Selecciona el banco del depósito.');
+        const cuentaLimpia = cuenta.value.replace(/\s+/g, '');
+        if (!/^([0-9]{13,14}|[0-9]{20})$/.test(cuentaLimpia)) throw Error('Ingresa la cuenta (13 o 14 dígitos) o CCI (20 dígitos).');
+        if (billetera.value !== 'No aplica' && !/^[0-9]{9}$/.test(numeroBilletera.value.trim())) throw Error('Escribe los 9 dígitos de Yape o Plin.');
+        cajaDatos = {supervisor: supervisor.value.trim(), documento: documento.value.trim(), banco: banco.value,
+          cuenta: cuentaLimpia, titular: titular.value.trim(), tipo_billetera: billetera.value,
+          numero_billetera: billetera.value === 'No aplica' ? '' : numeroBilletera.value.trim(),
+          responsable_validacion_id: resp.value};
+      }
       const subido = await subir('/api/cotizacion/subir_correo', c.key, correo.input.files[0]);
       const hoy = new Date(); hoy.setMinutes(hoy.getMinutes() - hoy.getTimezoneOffset());
       const extra = {tipo_gasto_aprobacion: tipo.value, fecha_aprobacion: hoy.toISOString().slice(0, 19).replace('T', ' '), comentario: comentario.value.trim(),
                      adjunto_correo: subido.url, nombre_correo: subido.nombre, recibo_correo: subido.recibo, monto_transito: tipo.value === 'Tránsito' ? montoTransito.value : ''};
-      await accion(c, 'conformar_aprobacion', extra);
+      if (cajaDatos) extra.caja_chica = cajaDatos;
+      const j = await accion(c, 'conformar_aprobacion', extra);
       dialogo.close();
+      if (j.caja_chica?.codigo) avisar('Cotización aprobada. Se creó ' + j.caja_chica.codigo + ' en Caja Chica → Depósito.');
     })]]);
   }
 
@@ -1789,13 +1833,14 @@
       lista.push(['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     } else if (p === 'proveedor') {
       if (regular || !c['FECHA PAGO']) lista.push(['Cargar voucher de depósito', 'cn-verde', 'fa-receipt', () => pagar(c)]);
+      else if (atencion(c) === 'Tránsito' && c._TRANSITO_A_PROVEEDOR) lista.push(['Pasar a OC', 'cn-morado', 'fa-file-invoice', () => moverA(c, 'proveedor', 'oc', 'OC')]);
       lista.push(['Derivar a Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'proveedor', 'cajachica', 'Caja chica')]);
       lista.push(['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     } else if (p === 'oc') {
       lista.push(['Factura y OC del proveedor', 'cn-morado', 'fa-file-arrow-up', () => proveedor(c)]);
       lista.push(['Derivar a Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'oc', 'cajachica', 'Caja chica')]);
     } else if (p === 'transito') {
-      lista.push(['Pasar a OC (se encontró proveedor)', 'cn-morado', 'fa-file-invoice', () => transitoAProveedor(c)]);
+      lista.push(['Pasar a Proveedor (se encontró proveedor)', 'cn-morado', 'fa-file-invoice', () => transitoAProveedor(c)]);
       lista.push(['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     }
     if (soloPendientes && c.pestanas.includes('pendientes')) lista.push(

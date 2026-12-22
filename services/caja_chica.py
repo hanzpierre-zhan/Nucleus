@@ -328,16 +328,21 @@ def datos_formulario(datos, supervisor, responsables):
                 responsable_validacion=responsable, responsable_validacion_id=responsable_id)
 
 
-def _siguiente_codigo():
+def _siguiente_codigo(clave='deposito_ultimo_codigo', inicial='3000', prefijo='COB'):
     proyecto_id = Proyecto.query.filter_by(nombre=MODULO).with_entities(Proyecto.id).scalar()
     insert = pg_insert if db.engine.dialect.name == 'postgresql' else sqlite_insert
-    contador = insert(AppConfig).values(proyecto_id=proyecto_id, clave='deposito_ultimo_codigo', valor='3000')
+    contador = insert(AppConfig).values(proyecto_id=proyecto_id, clave=clave, valor=inicial)
     contador = contador.on_conflict_do_update(
         index_elements=['proyecto_id', 'clave'],
         set_={'valor': cast(cast(AppConfig.valor, Integer) + 1, String)},
     ).returning(AppConfig.valor)
     numero = int(db.session.execute(contador).scalar_one())
-    return f'COB-{numero:05d}'
+    return f'{prefijo}-{numero:05d}'
+
+
+def _siguiente_codigo_cotizacion():
+    """Correlativo propio (REF-) para solicitudes creadas desde Cotizaciones."""
+    return _siguiente_codigo('cotizacion_ultimo_codigo', '1', 'REF')
 
 
 def crear(tecnico, datos, catalogo, proyectos, bancos, importe, formulario=None, revisar=None, creado_por=None):
@@ -430,7 +435,7 @@ def preparar_desde_cotizacion(cot_key, numero, cliente, motivo, site, wo, total,
     sol.validado_por = usuario
     sol.validado_en = datetime.utcnow()
     sol.motivo_rechazo = None
-    sol.codigo = _siguiente_codigo()
+    sol.codigo = _siguiente_codigo_cotizacion()
     _historial(sol, 'validar', usuario, revision={**revision, 'autoaprobado': True})
     db.session.add(sol)
     return sol
@@ -484,7 +489,7 @@ def preparar_regularizacion_desde_cotizacion(cot_key, datos, usuario='Regulariza
     sol.validado_por = usuario or 'Regularización'
     sol.validado_en = datetime.utcnow()
     sol.motivo_rechazo = None
-    sol.codigo = _siguiente_codigo()
+    sol.codigo = _siguiente_codigo_cotizacion()
     _historial(sol, 'validar', usuario, revision={**revision, 'autoaprobado': True})
     db.session.add(sol)
     return sol
@@ -865,6 +870,10 @@ def _sincronizar_cotizacion_deposito(sol, usuario, ahora):
         'accion': 'depositar caja chica', 'por': usuario, 'fecha': fecha_txt,
         'detalle': '%s · S/ %s' % (sol.codigo, monto_txt),
     })
+    if str(datos.get('TIPO GASTO APROBACION') or '').strip().casefold() == 'caja chica':
+        datos['ESTADO COTIZACION'] = 'Atendido'
+        datos.setdefault('FECHA ATENCION', fecha_txt)
+        datos['ATENDIDO POR'] = usuario
     _guardar_cotizacion_vinculada(modulo, fila, datos)
 
 
@@ -881,16 +890,17 @@ def _sincronizar_cotizacion_archivo(sol, usuario, archivado, ahora=None):
     link.update({'id': sol.id, 'codigo': sol.codigo, 'estado': sol.estado})
     datos['_CAJA_CHICA_SOLICITUD'] = link
     estado = str(datos.get('ESTADO COTIZACION') or '').strip().casefold()
+    tipo_gasto = str(datos.get('TIPO GASTO APROBACION') or '').strip().casefold()
     if archivado:
-        if estado not in ('atendido', 'validado', 'cancelado', 'anulado', 'anulada'):
+        if tipo_gasto not in ('transito', 'tránsito') and estado not in ('atendido', 'validado', 'cancelado', 'anulado', 'anulada'):
             datos['ESTADO COTIZACION'] = 'Atendido'
             datos.setdefault('FECHA ATENCION', fecha_txt)
             datos['ATENDIDO POR'] = usuario
-            datos.setdefault('_MOVIMIENTOS_PAGO', []).append({
-                'accion': 'archivar caja chica', 'por': usuario, 'fecha': fecha_txt,
-                'detalle': '%s · cotización pasa a Atendido' % sol.codigo,
-            })
-    elif estado in ('atendido', 'validado'):
+        datos.setdefault('_MOVIMIENTOS_PAGO', []).append({
+            'accion': 'archivar caja chica', 'por': usuario, 'fecha': fecha_txt,
+            'detalle': '%s · cotización pasa a Atendido' % sol.codigo,
+        })
+    elif estado in ('atendido', 'validado') and tipo_gasto not in ('caja chica',):
         datos['ESTADO COTIZACION'] = 'Aprobado'
         datos.pop('FECHA ATENCION', None)
         datos.pop('ATENDIDO POR', None)

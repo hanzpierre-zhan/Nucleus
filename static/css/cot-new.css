@@ -475,3 +475,7 @@ body.dark-mode .cc-tabla .cc-fila-solicitud.vn-fila-cesada:hover {
   .cc-validacion-columnas.cn-pasar-oc, .cn-pago-resumen { grid-template-columns: minmax(0, 1fr); }
   .cn-pasar-oc .cc-ficha-fila { grid-template-columns: 110px minmax(0, 1fr); }
 }
+
+.cn-cc-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; }
+.cn-cc-campos[hidden] { display: none !important; }
+@media (max-width: 560px) { .cn-cc-campos { grid-template-columns: 1fr; } }

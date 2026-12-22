@@ -81,13 +81,9 @@ def pestana_de(datos):
     if tipo == 'Tránsito':
         if not str(datos.get('FECHA PAGO') or '').strip():
             return 'cajachica'
-        vinculo = datos.get('_CAJA_CHICA_SOLICITUD')
-        if (isinstance(vinculo, dict) and vinculo.get('id')
-                and not datos.get('_TRANSITO_A_PROVEEDOR')):
-            return 'cajachica'
-        if not datos.get('_TRANSITO_A_PROVEEDOR'):
-            return 'transito'
-        return 'oc'
+        if datos.get('_TRANSITO_A_PROVEEDOR'):
+            return 'proveedor'
+        return 'transito'
     if not tipo:
         return 'atendido'
     return 'cajachica'
@@ -830,7 +826,7 @@ def pagar():
 
 # Cambios permitidos entre bandejas: (desde, hacia).
 MOVIMIENTOS = {('cajachica', 'transito'), ('cajachica', 'proveedor'), ('proveedor', 'cajachica'),
-               ('oc', 'cajachica'), ('transito', 'proveedor')}
+               ('oc', 'cajachica'), ('transito', 'proveedor'), ('proveedor', 'oc')}
 
 
 @bp.post('/api/cot-new/mover')
@@ -846,8 +842,13 @@ def mover():
     desde, hacia = str(entrada.get('desde') or ''), str(entrada.get('hacia') or '')
     if (desde, hacia) not in MOVIMIENTOS or (not regular and desde not in pestanas_de(datos)):
         return jsonify(error='Ese cambio no aplica a esta cotización.'), 409
-    if desde == 'transito':
+    if desde == 'transito' and hacia == 'proveedor':
         datos['_TRANSITO_A_PROVEEDOR'] = '1'
+        datos['_PROVEEDOR_PARALELO'] = True
+    elif desde == 'proveedor' and hacia == 'oc':
+        if not datos.get('_TRANSITO_A_PROVEEDOR') or not str(datos.get('FECHA PAGO') or '').strip():
+            return jsonify(error='Solo una cotización de Tránsito ya pagada puede pasar de Proveedor a OC.'), 409
+        datos['TIPO GASTO APROBACION'] = 'Proveedor'
         datos['_PROVEEDOR_PARALELO'] = True
     elif desde in ('proveedor', 'oc') and not por_pagar(datos):
         # Ya pagada (viene de Tránsito u OC): no se encontró proveedor y queda como Caja chica.
