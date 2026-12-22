@@ -3,7 +3,13 @@
   const $ = id => document.getElementById(id);
   const csrf = $('csrf').value;
   const prueba = document.body.hasAttribute('data-asis-prueba');
-  let ubicacion = null, foto = null, flujo = null, frontal = false;
+  let ubicacion = null, flujo = null, frontal = false, objetivo = 'cuadrilla', modoRechazo = 'TODO';
+  const fotos = {cuadrilla: null, frontal: null, trasera: null};
+  const FOTO = {
+    cuadrilla: {abrir: 'asis-camara-abrir', previa: 'asis-previa', repetir: 'asis-repetir'},
+    frontal: {abrir: 'asis-frontal-abrir', previa: 'asis-frontal-previa', repetir: 'asis-frontal-repetir'},
+    trasera: {abrir: 'asis-trasera-abrir', previa: 'asis-trasera-previa', repetir: 'asis-trasera-repetir'},
+  };
 
   const dato = (titulo, valor) => { const d = document.createElement('div'); const s = document.createElement('span'); s.textContent = titulo; d.append(s, valor || '—'); return d; };
   function error(texto) { const e = document.querySelector('#asis-form .error'); e.textContent = texto || ''; e.hidden = !texto; if (texto) e.focus(); }
@@ -33,6 +39,8 @@
       if (!r.ok) throw Error(j.error || 'No se pudo cargar tu información.');
       $('cargando').hidden = true;
       if (j.hoy) { mostrarHecho(j.hoy); return; }
+      modoRechazo = j.rechazo && j.rechazo.hoy ? String(j.rechazo.parte || 'TODO').toUpperCase() : 'TODO';
+      if (!['TODO', 'PERSONA', 'VEHICULO'].includes(modoRechazo)) modoRechazo = 'TODO';
       const p = j.personal;
       $('asis-nombre').textContent = p.nombre;
       $('asis-doc').textContent = 'Documento ' + p.documento + (p.cargo ? ' · ' + p.cargo : '');
@@ -45,6 +53,7 @@
         lista.forEach(x => g.append(new Option(x.nombre + (x.cargo ? ' · ' + x.cargo : ''), x.id)));
         sel.append(g);
       }
+      opciones();
       $('asis-form-vista').hidden = false;
     } catch (e) { $('cargando').textContent = e.message; }
   }
@@ -61,56 +70,78 @@
     {enableHighAccuracy: true, timeout: 20000, maximumAge: 0});
   }
 
-  // Cámara dentro de Nucleus: no hay galería ni archivos; la foto solo sale de este visor.
+  // Cámara dentro de Nucleus: no hay galería ni archivos; las fotos solo salen de este visor.
   function apagarCamara() { if (flujo) flujo.getTracks().forEach(t => t.stop()); flujo = null; $('asis-camara').hidden = true; }
-  async function abrirCamara() {
+  async function abrirCamara(clave) {
+    objetivo = clave;
+    const ui = FOTO[clave];
     error(''); apagarCamara();
     if (!navigator.mediaDevices?.getUserMedia) return error('Tu navegador no permite usar la cámara. Abre Nucleus en Chrome o Safari.');
     try {
       flujo = await navigator.mediaDevices.getUserMedia({video: {facingMode: frontal ? 'user' : {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1080}}, audio: false});
     } catch (_) { return error('Nucleus no tiene permiso para usar la cámara. Actívalo en los permisos del navegador y vuelve a intentar.'); }
     $('asis-video').srcObject = flujo;
-    $('asis-camara').hidden = false; $('asis-camara-abrir').hidden = true; $('asis-previa').hidden = true; $('asis-repetir').hidden = true;
+    $('asis-camara').hidden = false;
+    $(ui.abrir).hidden = true; $(ui.previa).hidden = true; $(ui.repetir).hidden = true;
+    $('asis-camara').scrollIntoView({block: 'center', behavior: 'smooth'});
     pedirUbicacion();
   }
-  $('asis-camara-abrir').addEventListener('click', abrirCamara);
-  $('asis-repetir').addEventListener('click', () => { foto = null; abrirCamara(); });
-  $('asis-girar').addEventListener('click', () => { frontal = !frontal; abrirCamara(); });
+  for (const [clave, ui] of Object.entries(FOTO)) {
+    $(ui.abrir).addEventListener('click', () => abrirCamara(clave));
+    $(ui.repetir).addEventListener('click', () => { fotos[clave] = null; abrirCamara(clave); });
+  }
+  $('asis-girar').addEventListener('click', () => { frontal = !frontal; abrirCamara(objetivo); });
   $('asis-disparar').addEventListener('click', () => {
     const v = $('asis-video');
     if (!v.videoWidth) return;
     const lienzo = document.createElement('canvas'); lienzo.width = v.videoWidth; lienzo.height = v.videoHeight;
     lienzo.getContext('2d').drawImage(v, 0, 0);
     lienzo.toBlob(b => {
-      foto = b; apagarCamara();
-      $('asis-previa').src = URL.createObjectURL(b); $('asis-previa').hidden = false; $('asis-repetir').hidden = false;
+      const clave = objetivo, ui = FOTO[clave];
+      fotos[clave] = b; apagarCamara();
+      $(ui.previa).src = URL.createObjectURL(b); $(ui.previa).hidden = false; $(ui.repetir).hidden = false;
       pedirUbicacion();
     }, 'image/jpeg', 0.9);
   });
   window.addEventListener('pagehide', apagarCamara);
   $('asis-placa').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase(); });
-  // A pie: no se pide placa. Solo: no se pide compañero.
+  // A pie: no se pide placa ni fotos del vehículo. Solo: no se pide compañero.
+  // Retoma parcial: si rechazaron solo la foto de la persona o solo las del vehículo, se pide solo eso.
   const elegido = nombre => document.querySelector('input[name="' + nombre + '"]:checked').value;
   function opciones() {
     const aPie = elegido('movilidad') === 'a_pie', solo = elegido('companero') === 'solo';
-    $('asis-placa-caja').hidden = aPie;
-    $('asis-junior-caja').hidden = solo;
-    $('asis-foto-ayuda').textContent = aPie ? 'tú en el lugar de trabajo' : 'tú en el lugar de trabajo, con la placa del vehículo visible';
+    const soloPersona = modoRechazo === 'PERSONA', soloVehiculo = modoRechazo === 'VEHICULO';
+    $('asis-movilidad-caja').hidden = soloPersona || soloVehiculo;
+    $('asis-companero-caja').hidden = soloPersona || soloVehiculo;
+    $('asis-placa-caja').hidden = soloPersona || soloVehiculo || aPie;
+    $('asis-vehiculo-caja').hidden = soloPersona || (!soloVehiculo && aPie);
+    $('asis-junior-caja').hidden = soloPersona || soloVehiculo || solo;
+    $('asis-persona-caja').hidden = soloVehiculo;
+    $('asis-foto-ayuda').textContent = (soloPersona || aPie) ? 'tú en el lugar de trabajo' : 'tú en el lugar de trabajo, con la placa del vehículo visible';
+    if ((aPie || soloPersona) && objetivo !== 'cuadrilla') { apagarCamara(); objetivo = 'cuadrilla'; }
   }
   document.querySelectorAll('input[name="movilidad"], input[name="companero"]').forEach(r => r.addEventListener('change', opciones));
   opciones();
 
   $('asis-form').addEventListener('submit', async e => {
     e.preventDefault(); error('');
-    const aPie = elegido('movilidad') === 'a_pie', solo = elegido('companero') === 'solo';
-    if (!aPie && !$('asis-placa').value.trim()) return error('Escribe la placa del vehículo o marca que vas a pie.');
-    if (!solo && !$('asis-junior').value) return error('Elige a tu compañero o marca que trabajas solo.');
-    if (!foto) return error('Toma la foto de la cuadrilla.');
+    const soloPersona = modoRechazo === 'PERSONA', soloVehiculo = modoRechazo === 'VEHICULO';
+    const aPie = soloPersona || (!soloVehiculo && elegido('movilidad') === 'a_pie');
+    const solo = soloVehiculo || soloPersona || elegido('companero') === 'solo';
+    if (!soloPersona && !soloVehiculo) {
+      if (!aPie && !$('asis-placa').value.trim()) return error('Escribe la placa del vehículo o marca que vas a pie.');
+      if (elegido('companero') !== 'solo' && !$('asis-junior').value) return error('Elige a tu compañero o marca que trabajas solo.');
+    }
+    if (!soloVehiculo && !fotos.cuadrilla) return error(soloPersona ? 'Toma tu foto de asistencia.' : 'Toma la foto de la cuadrilla.');
+    if (!soloPersona && !aPie) {
+      if (!fotos.frontal) return error('Toma la foto frontal del vehículo donde se vea la placa.');
+      if (!fotos.trasera) return error('Toma la foto trasera del vehículo donde se vea la placa.');
+    }
     if (prueba) {
       $('asis-form-vista').hidden = true;
       $('asis-hecho-vista').hidden = false;
       $('asis-hecho-texto').textContent = 'Marcación de prueba completada.';
-      $('asis-hecho-foto').src = $('asis-previa').src;
+      $('asis-hecho-foto').src = soloVehiculo ? $('asis-frontal-previa').src : $('asis-previa').src;
       $('asis-hecho-titulo').focus();
       return;
     }
@@ -118,11 +149,17 @@
     const boton = e.target.querySelector('button[type=submit]'); boton.disabled = true;
     try {
       const datos = new FormData();
-      datos.append('movilidad', aPie ? 'a_pie' : 'vehiculo'); datos.append('companero', solo ? 'solo' : 'con');
-      if (!solo) datos.append('junior', $('asis-junior').value);
-      if (!aPie) datos.append('placa', $('asis-placa').value.trim());
+      if (!soloPersona && !soloVehiculo) {
+        datos.append('movilidad', aPie ? 'a_pie' : 'vehiculo'); datos.append('companero', solo ? 'solo' : 'con');
+        if (!solo) datos.append('junior', $('asis-junior').value);
+        if (!aPie) datos.append('placa', $('asis-placa').value.trim());
+      }
       datos.append('latitud', ubicacion.latitud); datos.append('longitud', ubicacion.longitud); datos.append('precision', ubicacion.precision);
-      datos.append('foto', foto, 'asistencia.jpg');
+      if (!soloVehiculo) datos.append('foto', fotos.cuadrilla, 'asistencia.jpg');
+      if (!soloPersona && !aPie) {
+        datos.append('foto_vehiculo_frontal', fotos.frontal, 'vehiculo-frontal.jpg');
+        datos.append('foto_vehiculo_trasera', fotos.trasera, 'vehiculo-trasera.jpg');
+      }
       const r = await fetch('/mobile/asistencia', {method: 'POST', credentials: 'same-origin', headers: {'X-CSRF-Token': csrf}, body: datos});
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.success) throw Error(j.error || 'No se pudo registrar tu asistencia.');

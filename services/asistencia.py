@@ -122,6 +122,9 @@ def consultar_dia(ps, escritura, fecha):
 
 
 def consultar_planilla(ps, escritura, inicio, fin, filtro):
+    from services.asistencia_movil import aplicar_corte, completar_planilla
+
+    aplicar_corte()
     base = roster(ps)
     filtro = filtro_personal(filtro)
     salida = {
@@ -150,10 +153,84 @@ def consultar_planilla(ps, escritura, inicio, fin, filtro):
         for p in salida.values()
         if filtro == "ambos" or p["activo"] == (filtro == "activos")
     ]
-    from services.asistencia_movil import completar_planilla
-
     completar_planilla(personas, inicio, fin)
     return sorted(personas, key=lambda p: (p["proyecto"], p["nombre"].casefold()))
+
+
+def consultar_vehiculos(ps, inicio, fin):
+    """Planilla de vehiculos del mes: una fila por placa/proyecto/persona que marco en Mobile."""
+    from models import AsistenciaCuadrilla
+    from services.asistencia_movil import aplicar_corte
+
+    aplicar_corte()
+    permitidos = roster(ps)
+    por_personal = {}
+    for (personal_id, proyecto_id) in permitidos:
+        por_personal.setdefault(personal_id, proyecto_id)
+    nombres = {espacios.nombre_negocio(p.nombre): pid for pid, p in ps.items()}
+    por_nombre = {p.nombre: pid for pid, p in ps.items()}
+    diarias = {
+        (a.personal_id, a.proyecto_id, a.fecha): a
+        for a in AsistenciaDiaria.query.filter(
+            AsistenciaDiaria.proyecto_id.in_(ps),
+            AsistenciaDiaria.fecha >= inicio,
+            AsistenciaDiaria.fecha <= fin,
+        ).all()
+    }
+    filas = AsistenciaCuadrilla.query.filter(
+        AsistenciaCuadrilla.fecha >= inicio,
+        AsistenciaCuadrilla.fecha <= fin,
+    ).order_by(AsistenciaCuadrilla.fecha, AsistenciaCuadrilla.registrado_en).all()
+    salida = {}
+    for r in filas:
+        placa = str(r.placa or '').strip().upper()
+        if not placa or str(r.movilidad or '').upper() == 'A_PIE':
+            continue
+        proyecto_id = (
+            nombres.get(espacios.nombre_negocio(r.proyecto))
+            or por_nombre.get((r.proyecto or '').strip())
+            or por_personal.get(r.personal_id)
+        )
+        if proyecto_id not in ps:
+            continue
+        clave = (placa, proyecto_id, r.personal_id)
+        persona = salida.setdefault(
+            clave,
+            {
+                "placa": placa,
+                "proyecto_id": proyecto_id,
+                "proyecto": ps[proyecto_id].nombre,
+                "personal_id": r.personal_id,
+                "documento": r.documento,
+                "nombre": r.nombre,
+                "editar": False,
+                "activo": True,
+                "marcas": {},
+            },
+        )
+        diaria = diarias.get((r.personal_id, proyecto_id, r.fecha))
+        vencida = r.validacion == "VENCIDA"
+        persona["marcas"][str(r.fecha.day)] = {
+            "estado": diaria.estado if diaria else ("FALTA" if vencida else "PRESENTE"),
+            "observacion": diaria.observacion if diaria else (
+                "No validada antes de las 12:00 p. m." if vencida
+                else "Marcó en Mobile a las %s" % r.registrado_en.strftime('%H:%M')
+            ),
+            "version": diaria.version if diaria else 0,
+            "movil": {
+                "id": r.id,
+                "validacion": r.validacion,
+                "hora": r.registrado_en.strftime("%H:%M"),
+                "placa": placa,
+                "a_pie": False,
+                "companero": r.junior_nombre or "",
+                "vehiculo": True,
+            },
+        }
+    return sorted(
+        salida.values(),
+        key=lambda p: (p["proyecto"].casefold(), p["placa"].casefold(), p["nombre"].casefold()),
+    )
 
 
 def resumir(filas, ps):

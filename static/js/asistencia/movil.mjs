@@ -13,7 +13,8 @@ const fila = (titulo, valor) => {
   return d;
 };
 
-export function abrirMovil(id, api, alTerminar) {
+export function abrirMovil(id, api, alTerminar, opciones = {}) {
+  const enVehiculos = Boolean(opciones.vehiculo);
   const dlg = document.createElement("dialog");
   dlg.className = "am-ventana";
   dlg.addEventListener("close", () => { if (mapa) mapa.remove(); dlg.remove(); });
@@ -26,10 +27,15 @@ export function abrirMovil(id, api, alTerminar) {
     dlg.replaceChildren();
     const cab = el("header", "am-cabeza");
     const titulo = el("div");
-    titulo.append(
-      el("strong", null, d.nombre),
-      el("small", null, `${d.fecha.split("-").reverse().join("/")} · ${d.proyecto}`),
-    );
+    const subtitulo = `${d.fecha.split("-").reverse().join("/")} · ${d.proyecto}`;
+    if (enVehiculos) {
+      titulo.append(
+        el("strong", null, d.placa ? `Vehículo · ${d.placa}` : d.nombre),
+        el("small", null, `${d.nombre} · ${subtitulo}`),
+      );
+    } else {
+      titulo.append(el("strong", null, d.nombre), el("small", null, subtitulo));
+    }
     const chip = el("span", `am-chip am-${d.validacion.toLowerCase()}`, ESTADO[d.validacion] || d.validacion);
     const botones = el("div", "am-botones");
     const redondo = (clase, icono, texto, fn) => {
@@ -74,23 +80,61 @@ export function abrirMovil(id, api, alTerminar) {
     cab.append(titulo, chip, botones);
 
     const izq = el("section", "am-panel");
-    const foto = el("img", "am-foto");
-    foto.src = d.foto_url;
-    foto.alt = "Foto de asistencia";
-    const enlace = el("a");
-    enlace.href = d.foto_url;
-    enlace.target = "_blank";
-    enlace.rel = "noopener";
-    enlace.append(foto);
+    const fotosVehiculo = (grandes) => {
+      if (d.a_pie || (!d.foto_frontal_url && !d.foto_trasera_url)) return null;
+      const bloque = document.createDocumentFragment();
+      bloque.append(el("h4", null, "Fotos del vehículo"));
+      const fotos = el("div", `am-vehiculo-fotos${grandes ? " am-grandes" : ""}`);
+      [
+        ["Frontal", d.foto_frontal_url],
+        ["Trasera", d.foto_trasera_url],
+      ].forEach(([titulo, url]) => {
+        if (!url) return;
+        const figura = el("figure");
+        const a = el("a");
+        a.href = url;
+        a.target = "_blank";
+        a.rel = "noopener";
+        const img = el("img", "am-foto");
+        img.src = url;
+        img.alt = `Foto ${titulo.toLowerCase()} del vehículo`;
+        a.append(img);
+        figura.append(a, el("figcaption", null, titulo));
+        fotos.append(figura);
+      });
+      bloque.append(fotos);
+      return bloque;
+    };
+    // En la vista de vehículos solo se muestran las fotos del vehículo; la foto
+    // de la persona queda en la vista de Personal.
+    if (enVehiculos) {
+      const fotos = fotosVehiculo(true);
+      if (fotos) izq.append(fotos);
+      else izq.append(el("p", "am-vehiculo-nota", "Este registro no tiene fotos del vehículo."));
+      izq.append(el("p", "am-vehiculo-nota", "La foto de la persona que marcó está en la vista Personal."));
+    } else {
+      const foto = el("img", "am-foto");
+      foto.src = d.foto_url;
+      foto.alt = "Foto de asistencia";
+      const enlace = el("a");
+      enlace.href = d.foto_url;
+      enlace.target = "_blank";
+      enlace.rel = "noopener";
+      enlace.append(foto);
+      izq.append(el("h4", null, "Marcación"), enlace);
+    }
+    if (enVehiculos) izq.append(el("h4", null, "Marcación"));
     izq.append(
-      el("h4", null, "Marcación"),
-      enlace,
       fila("Hora", d.hora),
       fila("Movilidad", d.a_pie ? "A pie (caminante)" : `Vehículo · ${d.placa}`),
       fila("Compañero", d.solo ? "Trabajó solo" : `${d.junior} · ${d.companero_hora ? "marcó a las " + d.companero_hora : "no marcó"}`),
       fila("Ubicación", `${d.latitud.toFixed(6)}, ${d.longitud.toFixed(6)}`),
       fila("Precisión", d.precision != null ? `±${Math.round(d.precision)} m` : ""),
     );
+    if (!enVehiculos) {
+      const fotos = fotosVehiculo(false);
+      if (fotos) izq.append(fotos);
+    }
     if (d.validado_por)
       izq.append(fila(ESTADO[d.validacion] + " por", `${d.validado_por} · ${d.validado_en}`));
     const avisos = el("div", "am-alertas");

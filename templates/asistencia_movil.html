@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f7fa"><title>Asistencia · Nucleus Mobile</title><link rel="icon" type="image/svg+xml" href="/static/img/brand-symbol.svg?v=5"><script src="{{ url_for('static',filename='js/form-pruebas-theme.js') }}"></script><link rel="stylesheet" href="{{ url_for('static',filename='css/form-pruebas.css',v=21) }}"><link rel="stylesheet" href="{{ url_for('static',filename='css/abastecimiento.css',v=29) }}"></head>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f7fa"><title>Asistencia · Nucleus Mobile</title><link rel="icon" type="image/svg+xml" href="/static/img/brand-symbol.svg?v=5"><script src="{{ url_for('static',filename='js/form-pruebas-theme.js') }}"></script><link rel="stylesheet" href="{{ url_for('static',filename='css/form-pruebas.css',v=22) }}"><link rel="stylesheet" href="{{ url_for('static',filename='css/abastecimiento.css',v=29) }}"></head>
 <body{% if prueba %} data-asis-prueba{% endif %}>
 {% set inicio = url_for('abastecimiento.prueba_tecnico' if prueba else 'form_pruebas.inicio') %}
 <main class="shell">
@@ -9,7 +9,7 @@
     <h1>Asistencia</h1>
   </div>
 </header>
-{% if rechazo %}<div class="card" role="status"><strong>Asistencia rechazada · {{ rechazo.fecha }}</strong><p>{{ rechazo.motivo }}</p>{% if rechazo.hoy %}<p><strong>Vuelve a tomar tu foto y registra tu asistencia otra vez aquí abajo.</strong></p>{% endif %}</div>{% endif %}
+{% if rechazo %}<div class="card" role="status"><strong>Asistencia rechazada · {{ rechazo.fecha }}</strong><p>{{ rechazo.motivo }}</p>{% if rechazo.hoy %}{% if rechazo.parte == 'PERSONA' %}<p><strong>Solo vuelve a tomar tu foto de la persona y registra tu asistencia otra vez aquí abajo.</strong></p>{% elif rechazo.parte == 'VEHICULO' %}<p><strong>Solo vuelve a tomar las fotos frontal y trasera del vehículo y registra tu asistencia otra vez aquí abajo.</strong></p>{% else %}<p><strong>Vuelve a tomar tus fotos y registra tu asistencia otra vez aquí abajo.</strong></p>{% endif %}{% endif %}</div>{% endif %}
 <div id="cargando" role="status">Cargando tu información…</div>
 
 <section id="asis-form-vista" class="view" hidden>
@@ -17,7 +17,7 @@
   <form id="asis-form" class="card" novalidate>
     <div class="identity"><strong id="asis-nombre"></strong><span id="asis-doc"></span></div>
     <div class="asis-datos" id="asis-datos"></div>
-    <fieldset class="asis-opciones"><legend>¿Cómo te movilizas hoy?</legend>
+    <fieldset class="asis-opciones" id="asis-movilidad-caja"><legend>¿Cómo te movilizas hoy?</legend>
       <label><input type="radio" name="movilidad" value="vehiculo" checked><span>🚗 Con vehículo</span></label>
       <label><input type="radio" name="movilidad" value="a_pie"><span>🚶 Caminantes</span></label>
     </fieldset>
@@ -25,7 +25,17 @@
       <label for="asis-placa">Placa del vehículo</label>
       <input id="asis-placa" name="placa" maxlength="10" autocomplete="off" autocapitalize="characters" placeholder="ABC-123">
     </div>
-    <fieldset class="asis-opciones"><legend>¿Trabajas con alguien hoy?</legend>
+    <div id="asis-vehiculo-caja">
+      <label>Foto frontal del vehículo <small>que se vea la placa</small></label>
+      <button type="button" class="asis-foto" id="asis-frontal-abrir">📷 Tomar foto frontal<small>De frente al vehículo, con la placa visible.</small></button>
+      <img id="asis-frontal-previa" class="asis-previa" alt="Vista previa de la foto frontal del vehículo" hidden>
+      <button type="button" id="asis-frontal-repetir" class="back asis-repetir" hidden>↺ Tomar otra foto</button>
+      <label>Foto trasera del vehículo <small>que se vea la placa</small></label>
+      <button type="button" class="asis-foto" id="asis-trasera-abrir">📷 Tomar foto trasera<small>De atrás del vehículo, con la placa visible.</small></button>
+      <img id="asis-trasera-previa" class="asis-previa" alt="Vista previa de la foto trasera del vehículo" hidden>
+      <button type="button" id="asis-trasera-repetir" class="back asis-repetir" hidden>↺ Tomar otra foto</button>
+    </div>
+    <fieldset class="asis-opciones" id="asis-companero-caja"><legend>¿Trabajas con alguien hoy?</legend>
       <label><input type="radio" name="companero" value="con" checked><span>👥 Con compañero</span></label>
       <label><input type="radio" name="companero" value="solo"><span>🧍 Solo</span></label>
     </fieldset>
@@ -34,17 +44,19 @@
       <select id="asis-junior" name="junior"><option value="">Elige a tu compañero</option></select>
       <p class="hint">Personal de tu proyecto activo en Dataper. Tu compañero marca su propia asistencia.</p>
     </div>
-    <label>Tu foto <small id="asis-foto-ayuda">tú en el lugar de trabajo, con la placa del vehículo visible</small></label>
-    <button type="button" class="asis-foto" id="asis-camara-abrir">📷 Abrir cámara<small>La foto se toma aquí mismo y se guarda con tu ubicación.</small></button>
+    <div id="asis-persona-caja">
+      <label>Tu foto <small id="asis-foto-ayuda">tú en el lugar de trabajo, con la placa del vehículo visible</small></label>
+      <button type="button" class="asis-foto" id="asis-camara-abrir">📷 Abrir cámara<small>La foto se toma aquí mismo y se guarda con tu ubicación.</small></button>
+      <img id="asis-previa" class="asis-previa" alt="Vista previa de la foto" hidden>
+      <button type="button" id="asis-repetir" class="back asis-repetir" hidden>↺ Tomar otra foto</button>
+    </div>
     <div id="asis-camara" class="asis-camara" hidden>
       <video id="asis-video" playsinline muted autoplay></video>
       <div class="asis-camara-botones"><button type="button" id="asis-girar" class="asis-cam-sec" aria-label="Cambiar de cámara">⟲</button><button type="button" id="asis-disparar" class="asis-disparo" aria-label="Tomar foto"></button><span></span></div>
     </div>
-    <img id="asis-previa" class="asis-previa" alt="Vista previa de la foto" hidden>
-    <button type="button" id="asis-repetir" class="back asis-repetir" hidden>↺ Tomar otra foto</button>
     <div id="asis-gps" class="asis-gps" role="status" hidden></div>
     <div class="error" role="alert" tabindex="-1" hidden></div>
-    <button class="primary wide" type="submit">{{ 'Volver a registrar mi asistencia' if rechazo and rechazo.hoy else 'Registrar asistencia' }} <span aria-hidden="true">→</span></button>
+    <button class="primary wide" type="submit">{% if rechazo and rechazo.hoy and rechazo.parte in ('PERSONA', 'VEHICULO') %}Volver a tomar las fotos{% elif rechazo and rechazo.hoy %}Volver a registrar mi asistencia{% else %}Registrar asistencia{% endif %} <span aria-hidden="true">→</span></button>
   </form>
 </section>
 
@@ -61,4 +73,4 @@
 </section>
 </main>
 <input id="csrf" type="hidden" value="{{ csrf }}">
-{% if not prueba %}<script src="{{ url_for('static',filename='js/ubicacion-movil.js',v=3) }}" defer></script>{% endif %}<script src="{{ url_for('static',filename='js/asistencia-movil.js',v=5) }}" defer></script></body></html>
+{% if not prueba %}<script src="{{ url_for('static',filename='js/ubicacion-movil.js',v=3) }}" defer></script>{% endif %}<script src="{{ url_for('static',filename='js/asistencia-movil.js',v=7) }}" defer></script></body></html>

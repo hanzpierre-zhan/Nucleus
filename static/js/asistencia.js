@@ -1,6 +1,6 @@
 import { crearApi } from "./asistencia/api.mjs";
 import { siglas, clave, filtrarYOrdenar } from "./asistencia/modelo.mjs";
-import { abrirMovil } from "./asistencia/movil.mjs?v=4";
+import { abrirMovil } from "./asistencia/movil.mjs?v=6";
 
 (() => {
   "use strict";
@@ -16,7 +16,8 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
     elegidos = new Set(),
     orden = { campo: "nombre", direccion: 1 },
     filtro = "",
-    ordenarPendientes = true;
+    ordenarPendientes = true,
+    modoVehiculos = false;
   const el = (tag, text) => {
     const n = document.createElement(tag);
     n.textContent = text;
@@ -58,11 +59,20 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
           todos.checked ? elegidos.add(clave(p)) : elegidos.delete(clave(p));
       dibujar();
     };
-    fijo.append(
-      todos,
-      document.createTextNode(" Personal / Proyecto"),
-      ordenarBoton("nombre", "Personal"),
-    );
+    const vehiculos = modoVehiculos;
+    document.querySelector(".attendance").classList.toggle("modo-vehiculos", vehiculos);
+    if (vehiculos) {
+      fijo.append(
+        document.createTextNode("Vehículo / Proyecto"),
+        ordenarBoton("nombre", "Vehículo"),
+      );
+    } else {
+      fijo.append(
+        todos,
+        document.createTextNode(" Personal / Proyecto"),
+        ordenarBoton("nombre", "Personal"),
+      );
+    }
     fijo.setAttribute(
       "aria-sort",
       !ordenPorAntiguedad() && orden.campo === "nombre"
@@ -134,20 +144,28 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
       }
       const tr = el("tr", ""),
         nombre = el("td", "");
-      const check = el("input", "");
-      check.type = "checkbox";
-      check.checked = elegidos.has(clave(p));
-      check.disabled = !p.editar || !p.activo;
-      check.setAttribute("aria-label", `Seleccionar ${p.nombre}`);
-      check.onchange = () => {
-        check.checked ? elegidos.add(clave(p)) : elegidos.delete(clave(p));
-      };
-      nombre.append(
-        check,
-        el("strong", p.nombre),
-        el("small", `${p.documento} · ${p.proyecto}`),
-      );
-      nombre.title = `${p.nombre} · ${p.proyecto}`;
+      if (vehiculos) {
+        nombre.append(
+          el("strong", p.placa),
+          el("small", `${p.nombre} · ${p.proyecto}`),
+        );
+        nombre.title = `${p.placa} · ${p.nombre} · ${p.proyecto}`;
+      } else {
+        const check = el("input", "");
+        check.type = "checkbox";
+        check.checked = elegidos.has(clave(p));
+        check.disabled = !p.editar || !p.activo;
+        check.setAttribute("aria-label", `Seleccionar ${p.nombre}`);
+        check.onchange = () => {
+          check.checked ? elegidos.add(clave(p)) : elegidos.delete(clave(p));
+        };
+        nombre.append(
+          check,
+          el("strong", p.nombre),
+          el("small", `${p.documento} · ${p.proyecto}`),
+        );
+        nombre.title = `${p.nombre} · ${p.proyecto}`;
+      }
       tr.append(nombre);
       for (let d = 1; d <= planilla.dias; d++) {
         const marca = marcaDe(p, d),
@@ -155,19 +173,21 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
           b = el("button", siglas[marca.estado]);
         b.type = "button";
         b.dataset.state = marca.estado;
-        b.title = `${d}/${mes}/${anio}: ${contexto.estados[marca.estado]}${marca.observacion ? " · " + marca.observacion : ""}`;
+        const etiquetaFila = vehiculos ? p.placa : p.nombre;
+        b.title = `${vehiculos ? p.placa + " · " : ""}${d}/${mes}/${anio}: ${contexto.estados[marca.estado]}${marca.observacion ? " · " + marca.observacion : ""}`;
         b.setAttribute(
           "aria-label",
-          `${p.nombre}, ${d}/${mes}/${anio}, ${contexto.estados[marca.estado]}`,
+          `${etiquetaFila}, ${d}/${mes}/${anio}, ${contexto.estados[marca.estado]}`,
         );
-        b.disabled = !p.editar || (!p.activo && !p.marcas[d]);
+        // Marcado en Nucleus Mobile: abre la ventana con foto y recorrido para validar.
+        const movil = !cambios.has(clave(p, d)) && marca.movil;
+        // En la vista de vehículos solo se revisan y validan marcaciones de Mobile; no se marca a mano.
+        b.disabled = vehiculos ? !movil : (!p.editar || (!p.activo && !p.marcas[d]));
         b.onclick = () => {
           if (!vigente()) return;
           marcar(p, d);
           dibujar();
         };
-        // Marcado en Nucleus Mobile: abre la ventana con foto y recorrido para validar.
-        const movil = !cambios.has(clave(p, d)) && marca.movil;
         if (movil) {
           b.classList.add("movil", `movil-${movil.validacion.toLowerCase()}`);
           b.textContent =
@@ -176,7 +196,7 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
           b.title = `${d}/${mes}/${anio}: marcó en Mobile a las ${movil.hora} · ${movil.a_pie ? "a pie" : "vehículo " + movil.placa} · ${movil.companero ? "con " + movil.companero : "solo"} · ${{ PENDIENTE: "falta validar", VALIDADA: "validada", OBSERVADA: "rechazada", RECHAZADA: "rechazada" }[movil.validacion]}. Clic para ver foto y recorrido.`;
           b.disabled = false;
           b.setAttribute("aria-label", b.title);
-          b.onclick = () => abrirMovil(movil.id, api, cargar);
+          b.onclick = () => abrirMovil(movil.id, api, cargar, { vehiculo: vehiculos });
         } else if (marca.auto && !cambios.has(clave(p, d))) {
           b.classList.add("auto");
           b.title = `${d}/${mes}/${anio}: Falta automática · no marcó en Nucleus Mobile. Clic para cambiar.`;
@@ -199,7 +219,7 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
     }
     if (!filas.length) {
       const tr = el("tr", ""),
-      td = el("td", filtro === "movil" ? "No hay marcaciones por validar en esta selección." : "Sin personal para esta selección.");
+      td = el("td", filtro === "movil" ? "No hay marcaciones por validar en esta selección." : (vehiculos ? "No hay vehículos con asistencia en esta selección." : "Sin personal para esta selección."));
       td.colSpan = planilla.dias + 1;
       tr.append(td);
       body.append(tr);
@@ -235,8 +255,9 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
     if (focoFiltro !== undefined) {
       [...$("as-totales").children].find((b) => b.dataset.filter === focoFiltro)?.focus();
     }
-    $("as-estado").textContent =
-      `${filas.length} personas · ${mesCargado} · F punteada = falta automática.`;
+    $("as-estado").textContent = vehiculos
+      ? `${filas.length} vehículos · ${mesCargado} · clic en una marcación para ver fotos y validar.`
+      : `${filas.length} personas · ${mesCargado} · F punteada = falta automática.`;
     botones();
   }
   async function cargar() {
@@ -246,10 +267,11 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
       return;
     }
     const turno = ++carga,
-      q = seleccion();
+      q = seleccion(),
+      ruta = modoVehiculos ? "/api/asistencia/vehiculos" : "/api/asistencia/planilla";
     $("as-estado").textContent = "Consultando…";
     try {
-      const j = await api(`/api/asistencia/planilla?${q}`);
+      const j = await api(`${ruta}?${q}`);
       if (turno !== carga) return;
       planilla = j;
       elegidos.clear();
@@ -326,7 +348,9 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
     $("as-guardar").setAttribute('aria-label', $("as-guardar").title);
     $("as-pendientes").textContent = cambios.size
       ? `${cambios.size} cambios sin guardar (borde azul).`
-      : "Elige un estado y pulsa las celdas. No se guarda hasta presionar Guardar.";
+      : (modoVehiculos
+          ? "Haz clic en una marcación de vehículo para ver las fotos y validar."
+          : "Elige un estado y pulsa las celdas. No se guarda hasta presionar Guardar.");
   }
   function marcar(p, d, estado = $("as-pincel").value) {
     if (!p.editar || (!p.activo && !p.marcas[d])) return;
@@ -432,6 +456,25 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=4";
     }
   });
   $("as-consultar").onclick = cargar;
+  $("as-vista-vehiculos").onchange = () => {
+    if (cambios.size) {
+      $("as-vista-vehiculos").checked = modoVehiculos;
+      $("as-estado").textContent =
+        "Guarda o descarta los cambios antes de cambiar de vista.";
+      return;
+    }
+    modoVehiculos = $("as-vista-vehiculos").checked;
+    filtro = "";
+    orden = { campo: "nombre", direccion: 1 };
+    ordenarPendientes = true;
+    $("as-buscar").value = "";
+    $("as-buscar").placeholder = modoVehiculos
+      ? "Buscar placa, persona o proyecto…"
+      : "Buscar técnico o documento…";
+    $("as-personal").disabled = modoVehiculos;
+    document.querySelector(".attendance").classList.toggle("modo-vehiculos", modoVehiculos);
+    cargar();
+  };
   $("as-buscar").oninput = dibujar;
   $("as-agrupar").onchange = dibujar;
   for (const id of ["as-mes", "as-anio", "as-proyecto", "as-personal"])

@@ -19,6 +19,7 @@ from services.asistencia import (
     resumir,
     consultar_dia,
     consultar_planilla,
+    consultar_vehiculos,
 )
 from services.asistencia_exportacion import exportar
 
@@ -144,13 +145,28 @@ def planilla():
     return jsonify(mes=inicio.strftime("%Y-%m"), dias=dias, registros=personas)
 
 
+@bp.route("/api/asistencia/vehiculos")
+@login_required
+def vehiculos():
+    """Vista por vehiculo (placa): proyecto, persona que marco y marcas de Mobile."""
+    ps, _ = seleccion()
+    inicio, fin, dias = periodo_mensual(request.args.get("mes", ""))
+    return jsonify(
+        mes=inicio.strftime("%Y-%m"),
+        dias=dias,
+        registros=consultar_vehiculos(ps, inicio, fin),
+    )
+
+
 # ── Asistencia marcada en Nucleus Mobile: detalle con recorrido y validación ──
 
 def _registro_movil(rid):
     """Registro de Mobile y las claves (personal, proyecto) de quien marcó, dentro del alcance del usuario."""
     from models import AsistenciaCuadrilla
     from services.asistencia import roster
+    from services.asistencia_movil import aplicar_corte
 
+    aplicar_corte()
     permitidos, escritura = ambitos()
     registro = db.session.get(AsistenciaCuadrilla, rid)
     if not registro or not permitidos:
@@ -165,13 +181,15 @@ def _registro_movil(rid):
 @bp.route("/api/asistencia/movil/<int:rid>")
 @login_required
 def movil_detalle(rid):
-    from services.asistencia_movil import detalle
+    from services.asistencia_movil import bloqueo_validacion, detalle, puede_validar
 
     registro, claves, _, escritura = _registro_movil(rid)
+    rol = session.get("rol")
+    permite = any(k[1] in escritura for k in claves)
     return jsonify(
         **detalle(registro),
-        foto_url=f"/mobile/asistencia/foto/{registro.id}",
-        editar=any(k[1] in escritura for k in claves),
+        editar=permite and puede_validar(registro, rol),
+        bloqueo=bloqueo_validacion(registro, rol) if permite else "",
     )
 
 
@@ -179,11 +197,14 @@ def movil_detalle(rid):
 @login_required
 def movil_validar(rid):
     """Valida la asistencia o la rechaza con un motivo."""
-    from services.asistencia_movil import detalle
+    from services.asistencia_movil import bloqueo_validacion, detalle, puede_validar
 
     registro, claves, permitidos, escritura = _registro_movil(rid)
     if not any(k[1] in escritura for k in claves):
         abort(403)
+    rol = session.get("rol")
+    if not puede_validar(registro, rol):
+        return jsonify(error=bloqueo_validacion(registro, rol)), 403
     datos = request.get_json(silent=True) or {}
     accion = datos.get("accion")
     motivo = str(datos.get("motivo") or "").strip()[:500]
@@ -191,8 +212,16 @@ def movil_validar(rid):
         abort(400)
     if accion != "validar" and not motivo:
         return jsonify(error="Escribe el motivo."), 400
+    parte = "TODO"
+    if accion == "rechazar":
+        parte = str(datos.get("parte") or "TODO").strip().upper()
+        if parte not in ("TODO", "PERSONA", "VEHICULO"):
+            return jsonify(error="Indica qué foto se rechaza."), 400
+        if parte == "VEHICULO" and ((registro.movilidad or "") == "A_PIE" or not (registro.foto_frontal or registro.foto_trasera)):
+            return jsonify(error="Esta marcación no tiene fotos del vehículo para rechazar."), 400
     usuario = session.get("username") or str(session["user_id"])
     registro.validacion = {"validar": "VALIDADA", "rechazar": "RECHAZADA"}[accion]
+    registro.rechazo_parte = parte if accion == "rechazar" else ""
     registro.motivo = "" if accion == "validar" else motivo
     registro.validado_por = usuario
     registro.validado_en = ahora_peru()
@@ -210,4 +239,5 @@ def movil_validar(rid):
     except (ConflictoVersion, IntegrityError, StaleDataError) as error:
         db.session.rollback()
         return jsonify(error=str(error) or "La asistencia cambió. Actualiza y vuelve a intentar."), 409
-    return jsonify(success=True, **detalle(registro))
+    return jsonify(success=True, editar=puede_validar(registro, rol),
+                   bloqueo=bloqueo_validacion(registro, rol), **detalle(registro))

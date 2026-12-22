@@ -634,6 +634,10 @@
 .am-panel { border: 1px solid var(--ios-hairline, #d8e0eb); border-radius: 12px; padding: 12px; min-width: 0; }
 .am-panel h4 { margin: 0 0 8px; font-size: 13px; }
 .am-foto { display: block; width: 100%; max-height: 300px; object-fit: cover; border-radius: 10px; margin-bottom: 8px; }
+.am-vehiculo-fotos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.am-vehiculo-fotos figure { margin: 0; }
+.am-vehiculo-fotos .am-foto { height: 110px; object-fit: cover; margin-bottom: 2px; }
+.am-vehiculo-fotos figcaption { font-size: 12px; color: var(--ios-secondary, #64748b); text-align: center; }
 .am-fila { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; padding: 3px 0; border-bottom: 1px solid var(--ios-hairline, #eef2f7); }
 .am-fila span { color: var(--ios-secondary, #64748b); }
 .am-fila strong { text-align: right; font-weight: 600; }
@@ -715,3 +719,21 @@ body .am-ventana .am-punto{background:transparent!important;border:0!important;t
   position: static; text-align: left; padding: 6px 10px; font-weight: 700; background: var(--ios-fill);
 }
 .attendance .attendance-table { border-radius: 10px; }
+
+/* Switch vista Personal / Vehiculos */
+.attendance-view-switch{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;cursor:pointer;user-select:none;white-space:nowrap;margin:0!important}
+.attendance-view-switch input{position:absolute;opacity:0;width:1px;height:1px}
+.attendance-view-switch>span{position:relative;display:inline-block;width:34px;height:19px;border-radius:999px;background:#94a3b8;transition:background .15s ease;flex:none}
+.attendance-view-switch>span::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#fff;transition:transform .15s ease;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.attendance-view-switch input:checked+span{background:#18794e}
+.attendance-view-switch input:checked+span::after{transform:translateX(15px)}
+.attendance-view-switch input:focus-visible+span{outline:2px solid var(--focus,#2563eb);outline-offset:2px}
+.attendance.modo-vehiculos .attendance-mark-group{display:none}
+.attendance.modo-vehiculos .attendance-save-group{display:none}
+
+/* Ventana desde la vista de vehiculos: fotos del vehiculo en grande, sin foto de la persona. */
+.am-vehiculo-fotos.am-grandes { grid-template-columns: 1fr; gap: 10px; margin: 4px 0 10px; }
+.am-vehiculo-fotos.am-grandes figure .am-foto,
+body .am-ventana .am-vehiculo-fotos.am-grandes .am-foto { width: 100%; height: auto; max-height: none; aspect-ratio: 3 / 2; object-fit: contain; background: #0f172a; margin-bottom: 4px; }
+.am-vehiculo-fotos.am-grandes figcaption { font-size: 13px; font-weight: 600; }
+.am-vehiculo-nota { margin: 0 0 10px; font-size: 12px; color: var(--ios-secondary, #64748b); }

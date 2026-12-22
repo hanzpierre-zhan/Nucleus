@@ -14,15 +14,16 @@ export const clave = (persona, dia = "") =>
 
 export function filtrarYOrdenar(personas, busqueda, orden, estados, cambios) {
   const texto = busqueda.trim().toLocaleLowerCase();
+  const etiqueta = (persona) => persona.placa || persona.nombre;
   const valor = (persona) => {
-    if (orden.campo === "nombre") return persona.nombre;
+    if (orden.campo === "nombre") return etiqueta(persona);
     const marca = cambios.get(clave(persona, orden.campo)) ||
       persona.marcas[orden.campo] || { estado: "PENDIENTE" };
     return estados[marca.estado];
   };
   return personas
     .filter((persona) =>
-      `${persona.nombre} ${persona.documento} ${persona.proyecto}`
+      `${persona.placa || ""} ${persona.nombre} ${persona.documento} ${persona.proyecto}`
         .toLocaleLowerCase()
         .includes(texto),
     )
@@ -33,6 +34,7 @@ export function filtrarYOrdenar(personas, busqueda, orden, estados, cambios) {
             sensitivity: "base",
             numeric: true,
           }) ||
+        etiqueta(a).localeCompare(etiqueta(b), "es") ||
         a.nombre.localeCompare(b.nombre, "es") ||
         a.personal_id - b.personal_id,
     );

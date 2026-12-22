@@ -165,27 +165,36 @@ def test_datos_y_juniors_del_mismo_proyecto(cuadrilla):
     assert cli.get('/mobile/asistencia/estado').json['marcado'] is False
 
 
-def test_registra_una_vez_con_foto_y_coordenadas(cuadrilla):
+def test_registra_una_vez_con_foto_y_coordenadas(app, cuadrilla):
     cli, h, ids = cuadrilla
     base = {'junior': str(ids['Junior Dos']), 'placa': 'abc-123', 'latitud': '-12.0464', 'longitud': '-77.0428', 'precision': '12'}
-    r = cli.post('/mobile/asistencia', headers=h, data={**base, 'latitud': ''}, content_type='multipart/form-data')
+    r = cli.post('/mobile/asistencia', headers=h, data={**base, 'latitud': '', 'foto': _foto()}, content_type='multipart/form-data')
     assert r.status_code == 400 and 'ubicación' in r.json['error']
     r = cli.post('/mobile/asistencia', headers=h, data={**base, 'junior': str(ids['Entel Cuatro']), 'foto': _foto()}, content_type='multipart/form-data')
     assert r.status_code == 400 and 'compañero' in r.json['error']
     r = cli.post('/mobile/asistencia', headers=h, data={**base, 'placa': '', 'foto': _foto()}, content_type='multipart/form-data')
     assert r.status_code == 400 and 'placa' in r.json['error']
+    # Con vehículo se exigen las fotos frontal y trasera mostrando la placa.
     r = cli.post('/mobile/asistencia', headers=h, data={**base, 'foto': _foto()}, content_type='multipart/form-data')
+    assert r.status_code == 400 and 'frontal' in r.json['error']
+    r = cli.post('/mobile/asistencia', headers=h, data={**base, 'foto': _foto(), 'foto_vehiculo_frontal': _foto()}, content_type='multipart/form-data')
+    assert r.status_code == 400 and 'trasera' in r.json['error']
+    r = cli.post('/mobile/asistencia', headers=h, data={**base, 'foto': _foto(), 'foto_vehiculo_frontal': _foto(), 'foto_vehiculo_trasera': _foto()}, content_type='multipart/form-data')
     assert r.status_code == 200, r.json
     reg = r.json['registro']
     assert reg['placa'] == 'ABC-123' and reg['junior'] == 'Junior Dos' and reg['latitud'] == -12.0464 and reg['precision'] == 12
     foto = cli.get('/mobile/asistencia/foto/%d' % reg['id'])
     assert foto.status_code == 200 and foto.mimetype == 'image/jpeg'
+    for tipo in ('frontal', 'trasera'):
+        ruta = '/mobile/asistencia/foto/%d/%s' % (reg['id'], tipo)
+        assert cli.get(ruta).status_code == 200 and cli.get(ruta).mimetype == 'image/jpeg'
+        assert app.test_client().get(ruta).status_code == 404
     assert cli.get('/mobile/asistencia/estado').json['marcado'] is True
     assert cli.get('/mobile/caja-chica?solicitar=1').status_code == 200
     assert cli.get('/mobile/caja-chica/datos').json['asistencia_pendiente'] is False
     assert cli.get('/mobile/').status_code == 200
     assert cli.get('/mobile/asistencia/datos').json['hoy']['id'] == reg['id']
-    r = cli.post('/mobile/asistencia', headers=h, data={**base, 'foto': _foto()}, content_type='multipart/form-data')
+    r = cli.post('/mobile/asistencia', headers=h, data={**base, 'foto': _foto(), 'foto_vehiculo_frontal': _foto(), 'foto_vehiculo_trasera': _foto()}, content_type='multipart/form-data')
     assert r.status_code == 400 and 'Ya registraste' in r.json['error']
     assert cli.post('/mobile/asistencia', headers={'X-Ubicacion': h['X-Ubicacion']}, data={**base, 'foto': _foto()}, content_type='multipart/form-data').status_code == 403
 
@@ -214,7 +223,8 @@ def test_asistencia_es_individual(app, cuadrilla):
     try:
         assert cli.get('/mobile/asistencia/estado').json['marcado'] is False
         datos = {'movilidad': 'vehiculo', 'placa': 'XYZ-999', 'companero': 'con', 'junior': str(ids['Otro Tres']),
-                 'latitud': '-12.0', 'longitud': '-77.0', 'foto': _foto()}
+                 'latitud': '-12.0', 'longitud': '-77.0', 'foto': _foto(),
+                 'foto_vehiculo_frontal': _foto(), 'foto_vehiculo_trasera': _foto()}
         r = cli.post('/mobile/asistencia', headers=h, data=datos, content_type='multipart/form-data')
         assert r.status_code == 200, r.json
     finally:
@@ -296,6 +306,57 @@ def test_planilla_marca_mobile_falta_automatica_y_validacion(app, cuadrilla, ges
             assert {a.estado for a in AsistenciaDiaria.query.filter_by(fecha=date(2026, 10, 5))} == {'FALTA'}
     finally:
         with app.app_context():
+            filas = [a.id for a in AsistenciaDiaria.query.filter(AsistenciaDiaria.personal_id.in_(ids.values()))]
+            AsistenciaCambio.query.filter(AsistenciaCambio.asistencia_id.in_(filas)).delete(synchronize_session=False)
+            AsistenciaDiaria.query.filter(AsistenciaDiaria.id.in_(filas)).delete(synchronize_session=False)
+            db.session.commit()
+
+
+def test_vista_vehiculos_por_placa_proyecto_y_persona(app, cuadrilla, gestor):
+    from datetime import date, datetime
+    _, _, ids = cuadrilla
+    c, h, claro = gestor
+    base = dict(proyecto='FLM - CLARO', latitud=-12.0464, longitud=-77.0428, precision_m=10,
+                registrado_en=datetime(2026, 10, 5, 7, 40), dispositivo='cel-1')
+    with app.app_context():
+        vehiculo = AsistenciaCuadrilla(
+            fecha=date(2026, 10, 5), personal_id=ids['Principal Uno'], documento=DOC, nombre='Principal Uno',
+            placa='ABC123', movilidad='VEHICULO', foto='2026-10/' + 'a' * 32 + '.jpg',
+            foto_frontal='2026-10/' + 'c' * 32 + '.jpg', foto_trasera='2026-10/' + 'd' * 32 + '.jpg',
+            validacion='PENDIENTE', **base)
+        caminante = AsistenciaCuadrilla(
+            fecha=date(2026, 10, 6), personal_id=ids['Otro Tres'], documento='47770003', nombre='Otro Tres',
+            placa='', movilidad='A_PIE', foto='2026-10/' + 'b' * 32 + '.jpg', **{**base, 'registrado_en': datetime(2026, 10, 6, 7, 40)})
+        db.session.add_all([vehiculo, caminante])
+        db.session.commit()
+        rid = vehiculo.id
+    try:
+        r = c.get('/api/asistencia/vehiculos?mes=2026-10&proyecto=%d' % claro)
+        assert r.status_code == 200
+        registros = r.json['registros']
+        assert len(registros) == 1
+        fila = registros[0]
+        assert fila['placa'] == 'ABC123' and fila['proyecto'] == 'FLM - CLARO' and fila['nombre'] == 'Principal Uno'
+        assert fila['documento'] == DOC and fila['personal_id'] == ids['Principal Uno']
+        marca = fila['marcas']['5']
+        assert marca['movil']['id'] == rid and marca['movil']['validacion'] == 'PENDIENTE'
+        assert marca['movil']['placa'] == 'ABC123' and marca['estado'] == 'PRESENTE'
+        detalle = c.get('/api/asistencia/movil/%d' % rid).json
+        assert detalle['foto_url'].endswith('/%d' % rid)
+        assert detalle['foto_frontal_url'].endswith('/%d/frontal' % rid)
+        assert detalle['foto_trasera_url'].endswith('/%d/trasera' % rid)
+        r = c.post('/api/asistencia/movil/%d' % rid, headers=h, json={'accion': 'validar'})
+        assert r.status_code == 200
+        fila = c.get('/api/asistencia/vehiculos?mes=2026-10&proyecto=%d' % claro).json['registros'][0]
+        assert fila['marcas']['5']['movil']['validacion'] == 'VALIDADA'
+        # Otra proyecto no ve el vehiculo.
+        assert c.get('/api/asistencia/vehiculos?mes=2026-10&proyecto=todos').status_code == 200
+    finally:
+        with app.app_context():
+            AsistenciaCuadrilla.query.filter(
+                AsistenciaCuadrilla.documento.in_([DOC, '47770003']),
+                AsistenciaCuadrilla.fecha.in_([date(2026, 10, 5), date(2026, 10, 6)]),
+            ).delete(synchronize_session=False)
             filas = [a.id for a in AsistenciaDiaria.query.filter(AsistenciaDiaria.personal_id.in_(ids.values()))]
             AsistenciaCambio.query.filter(AsistenciaCambio.asistencia_id.in_(filas)).delete(synchronize_session=False)
             AsistenciaDiaria.query.filter(AsistenciaDiaria.id.in_(filas)).delete(synchronize_session=False)

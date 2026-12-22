@@ -423,6 +423,9 @@ class AsistenciaCuadrilla(db.Model):
     # VEHICULO o A_PIE (técnico caminante, sin placa). El compañero (junior) es opcional: puede trabajar solo.
     movilidad = db.Column(db.String(12), nullable=False, default='VEHICULO')
     foto = db.Column(db.String(200), nullable=False)
+    # Fotos del vehiculo (solo movilidad VEHICULO): frontal y trasera mostrando la placa.
+    foto_frontal = db.Column(db.String(200), nullable=False, default='')
+    foto_trasera = db.Column(db.String(200), nullable=False, default='')
     latitud = db.Column(db.Float, nullable=False)
     longitud = db.Column(db.Float, nullable=False)
     precision_m = db.Column(db.Float, nullable=True)
@@ -433,6 +436,8 @@ class AsistenciaCuadrilla(db.Model):
     validado_por = db.Column(db.String(100), nullable=False, default='')
     validado_en = db.Column(db.DateTime, nullable=True)
     motivo = db.Column(db.String(500), nullable=False, default='')
+    # Ultimo rechazo: TODO (persona y vehiculo), PERSONA o VEHICULO. El tecnico solo vuelve a tomar eso.
+    rechazo_parte = db.Column(db.String(12), nullable=False, default='')
     __table_args__ = (db.UniqueConstraint('documento', 'fecha', name='uq_asistencia_cuadrilla_dia'),)
 
 

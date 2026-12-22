@@ -125,7 +125,8 @@ def pantalla():
 @tecnico
 def datos():
     hoy = am.de_hoy(g.tecnico['documento'])
-    return jsonify(personal=am.ficha(g.tecnico), juniors=am.juniors(g.tecnico), hoy=am.a_dict(hoy) if hoy else None)
+    return jsonify(personal=am.ficha(g.tecnico), juniors=am.juniors(g.tecnico), hoy=am.a_dict(hoy) if hoy else None,
+                   rechazo=am.ultimo_rechazo(g.tecnico['documento']))
 
 
 @bp.get('/mobile/asistencia/estado')
@@ -143,7 +144,10 @@ def registrar():
     if not g.perfil_mobile_requiere_asistencia:
         return jsonify(error='Tu cargo está exento de marcar asistencia.'), 403
     try:
-        registro = am.registrar(g.tecnico, request.form, request.files.get('foto'), request.headers.get('X-Dispositivo'))
+        registro = am.registrar(
+            g.tecnico, request.form, request.files.get('foto'), request.headers.get('X-Dispositivo'),
+            archivo_frontal=request.files.get('foto_vehiculo_frontal'),
+            archivo_trasero=request.files.get('foto_vehiculo_trasera'))
     except ValueError as exc:
         db.session.rollback()
         return jsonify(error=str(exc)), 400
@@ -219,11 +223,11 @@ def ubicacion():
     return jsonify(success=True)
 
 
-@bp.get('/mobile/asistencia/foto/<int:rid>')
-def foto(rid):
+def _foto_asistencia(rid, campo='foto'):
     """El técnico ve su foto (o la de su cuadrilla); la gestión de Nucleus, todas."""
     registro = db.session.get(AsistenciaCuadrilla, rid)
-    if not registro or not re.fullmatch(r'\d{4}-\d{2}/[a-f0-9]{32}\.jpg', registro.foto):
+    nombre = getattr(registro, campo, '') if registro else ''
+    if not registro or not re.fullmatch(r'\d{4}-\d{2}/[a-f0-9]{32}\.jpg', nombre or ''):
         abort(404)
     doc = session.get('form_documento')
     if doc:
@@ -232,9 +236,22 @@ def foto(rid):
     elif not session.get('user_id'):
         abort(404)
     try:
-        contenido = am.leer_foto(registro.foto)
+        contenido = am.leer_foto(nombre)
     except Exception:
         abort(404)
     respuesta = Response(contenido, mimetype='image/jpeg')
     respuesta.headers['Cache-Control'] = 'private, max-age=3600'
     return respuesta
+
+
+@bp.get('/mobile/asistencia/foto/<int:rid>')
+def foto(rid):
+    return _foto_asistencia(rid, 'foto')
+
+
+@bp.get('/mobile/asistencia/foto/<int:rid>/<tipo>')
+def foto_vehiculo(rid, tipo):
+    campo = {'frontal': 'foto_frontal', 'trasera': 'foto_trasera'}.get(tipo)
+    if not campo:
+        abort(404)
+    return _foto_asistencia(rid, campo)

@@ -5,6 +5,7 @@ import os
 import re
 import unicodedata
 import uuid
+from datetime import datetime, time, timedelta
 
 from flask import current_app
 from PIL import Image, ImageDraw, ImageFont, ImageOps
@@ -18,6 +19,10 @@ from services.utilidades import ahora_peru
 PLACA = re.compile(r'^[A-Z0-9]{2,4}-?[A-Z0-9]{2,4}$')
 # Cargos que no salen a campo: no aparecen como compañeros.
 CARGOS_OFICINA = re.compile(r'SUPERVIS|GESTOR|COORDINA|ALMACEN|ENCARGAD|PROPIETARI|ADMINISTRA|ASISTENTE|JEFE DE PROYECTO', re.I)
+# Corte de validación: a las 12:00 p. m. (hora de Perú) lo pendiente pasa a falta.
+CORTE_HORA = 12
+ROLES_SUPERIORES = ('supervisor', 'zeno', 'suport')
+PARTES_RECHAZO = ('TODO', 'PERSONA', 'VEHICULO')
 
 
 def instalar():
@@ -26,8 +31,18 @@ def instalar():
     if 'asistencia_cuadrilla' not in inspect(db.engine).get_table_names():
         return
     columnas = {c['name'] for c in inspect(db.engine).get_columns('asistencia_cuadrilla')}
+    cambios = False
     if 'movilidad' not in columnas:
         db.session.execute(db.text("ALTER TABLE asistencia_cuadrilla ADD COLUMN movilidad VARCHAR(12) NOT NULL DEFAULT 'VEHICULO'"))
+        cambios = True
+    for columna in ('foto_frontal', 'foto_trasera'):
+        if columna not in columnas:
+            db.session.execute(db.text(f"ALTER TABLE asistencia_cuadrilla ADD COLUMN {columna} VARCHAR(200) NOT NULL DEFAULT ''"))
+            cambios = True
+    if 'rechazo_parte' not in columnas:
+        db.session.execute(db.text("ALTER TABLE asistencia_cuadrilla ADD COLUMN rechazo_parte VARCHAR(12) NOT NULL DEFAULT ''"))
+        cambios = True
+    if cambios:
         db.session.commit()
 
 
@@ -91,12 +106,60 @@ def rechazada_hoy(documento):
     return AsistenciaCuadrilla.query.filter_by(fecha=ahora_peru().date(), documento=documento, validacion='RECHAZADA').first()
 
 
+def _parte_rechazo(registro):
+    parte = str(getattr(registro, 'rechazo_parte', '') or '').upper()
+    return parte if parte in PARTES_RECHAZO else 'TODO'
+
+
+def corte_movil(registrado_en):
+    """Primer corte de las 12:00 p. m. (hora de Perú) posterior a la marcación."""
+    corte = datetime.combine(registrado_en.date(), time(CORTE_HORA, 0))
+    return corte if registrado_en < corte else corte + timedelta(days=1)
+
+
+def aplicar_corte(ahora=None):
+    """Pasa a VENCIDA (falta) todo lo que sigue pendiente después de su corte de las 12:00 p. m."""
+    ahora = ahora or ahora_peru()
+    pendientes = AsistenciaCuadrilla.query.filter_by(validacion='PENDIENTE').all()
+    cambios = 0
+    for registro in pendientes:
+        if corte_movil(registro.registrado_en) <= ahora:
+            registro.validacion = 'VENCIDA'
+            cambios += 1
+    if cambios:
+        db.session.commit()
+    return cambios
+
+
+def es_superior(rol):
+    return (rol or '') in ROLES_SUPERIORES
+
+
+def puede_validar(registro, rol, ahora=None):
+    """El gestor valida solo antes de las 12:00 p. m. y nunca una marcación ya vencida."""
+    if es_superior(rol):
+        return True
+    if registro.validacion == 'VENCIDA':
+        return False
+    ahora = ahora or ahora_peru()
+    return ahora.hour < CORTE_HORA
+
+
+def bloqueo_validacion(registro, rol, ahora=None):
+    if puede_validar(registro, rol, ahora):
+        return ''
+    if registro.validacion == 'VENCIDA':
+        return 'Pasó el corte de las 12:00 p. m. y quedó como falta. Solo supervisor, zeno o suport puede cambiarla a presente.'
+    return 'Después de las 12:00 p. m. solo supervisor, zeno o suport puede validar o rechazar.'
+
+
 def ultimo_rechazo(documento):
     registro = (AsistenciaCuadrilla.query
                 .filter(AsistenciaCuadrilla.validacion == 'RECHAZADA', AsistenciaCuadrilla.documento == documento)
                 .order_by(AsistenciaCuadrilla.validado_en.desc(), AsistenciaCuadrilla.id.desc()).first())
     if registro:
-        return {'fecha': registro.fecha.strftime('%d/%m/%Y'), 'motivo': registro.motivo, 'hoy': registro.fecha == ahora_peru().date()}
+        return {'fecha': registro.fecha.strftime('%d/%m/%Y'), 'motivo': registro.motivo,
+                'hoy': registro.fecha == ahora_peru().date(), 'parte': _parte_rechazo(registro)}
     return None
 
 
@@ -192,32 +255,52 @@ def guardar_foto_perfil(archivo):
     return nombre
 
 
-def registrar(tecnico, form, archivo, dispositivo=''):
+def registrar(tecnico, form, archivo, dispositivo='', archivo_frontal=None, archivo_trasero=None):
     if de_hoy(tecnico['documento']):
         raise ValueError('Ya registraste tu asistencia de hoy.')
-    movilidad = 'A_PIE' if str(form.get('movilidad') or '').strip().lower() in ('a_pie', 'pie', 'a pie') else 'VEHICULO'
-    junior = None
-    if str(form.get('companero') or 'con').strip().lower() != 'solo':
-        try:
-            junior_id = int(form.get('junior') or 0)
-        except ValueError:
-            junior_id = 0
-        junior = next((j for j in juniors(tecnico) if j['id'] == junior_id), None)
-        if not junior:
-            raise ValueError('Elige a tu compañero de la lista o marca que trabajas solo.')
-    placa = ''
-    if movilidad == 'VEHICULO':
-        placa = re.sub(r'\s+', '', str(form.get('placa') or '')).upper()
-        if not PLACA.match(placa):
-            raise ValueError('Escribe la placa del vehículo (por ejemplo ABC-123) o marca que vas a pie.')
+    registro = rechazada_hoy(tecnico['documento'])
+    parte = _parte_rechazo(registro) if registro else 'TODO'
+    retoma_persona = bool(registro) and parte == 'PERSONA'
+    retoma_vehiculo = (bool(registro) and parte == 'VEHICULO'
+                       and (registro.movilidad or 'VEHICULO') == 'VEHICULO')
+    retoma_todo = not (retoma_persona or retoma_vehiculo)
+    if retoma_todo:
+        movilidad = 'A_PIE' if str(form.get('movilidad') or '').strip().lower() in ('a_pie', 'pie', 'a pie') else 'VEHICULO'
+        junior = None
+        if str(form.get('companero') or 'con').strip().lower() != 'solo':
+            try:
+                junior_id = int(form.get('junior') or 0)
+            except ValueError:
+                junior_id = 0
+            junior = next((j for j in juniors(tecnico) if j['id'] == junior_id), None)
+            if not junior:
+                raise ValueError('Elige a tu compañero de la lista o marca que trabajas solo.')
+        placa = ''
+        if movilidad == 'VEHICULO':
+            placa = re.sub(r'\s+', '', str(form.get('placa') or '')).upper()
+            if not PLACA.match(placa):
+                raise ValueError('Escribe la placa del vehículo (por ejemplo ABC-123) o marca que vas a pie.')
+    else:
+        # Retoma parcial: movilidad, placa y compañero son los de la marcación rechazada.
+        movilidad = registro.movilidad or 'VEHICULO'
+        placa = registro.placa or ''
+        junior = ({'id': registro.junior_id, 'documento': registro.junior_documento, 'nombre': registro.junior_nombre}
+                  if registro.junior_documento else None)
     lat = _numero(form.get('latitud'), -90, 90, 'latitud')
     lng = _numero(form.get('longitud'), -180, 180, 'longitud')
     try:
         precision = round(float(form.get('precision')), 1)
     except (TypeError, ValueError):
         precision = None
-    if archivo is None or not archivo.filename:
+    necesita_persona = not retoma_vehiculo
+    necesita_vehiculo = movilidad == 'VEHICULO' and not retoma_persona
+    if necesita_persona and (archivo is None or not archivo.filename):
         raise ValueError('Toma tu foto de asistencia.')
+    if necesita_vehiculo:
+        if archivo_frontal is None or not archivo_frontal.filename:
+            raise ValueError('Toma la foto frontal del vehículo donde se vea la placa.')
+        if archivo_trasero is None or not archivo_trasero.filename:
+            raise ValueError('Toma la foto trasera del vehículo donde se vea la placa.')
     ahora = ahora_peru()
     meses = ('ene.', 'feb.', 'mar.', 'abr.', 'may.', 'jun.',
              'jul.', 'ago.', 'sep.', 'oct.', 'nov.', 'dic.')
@@ -227,20 +310,45 @@ def registrar(tecnico, form, archivo, dispositivo=''):
              f'{lat:.6f}, {lng:.6f}',
              f"Placa {placa}" if placa else 'A pie',
              f"{tecnico['nombre']} con {junior['nombre']}" if junior else f"{tecnico['nombre']} (solo)"]
-    salida = _foto_con_datos(archivo, texto)
-    nombre = '%s/%s.jpg' % (ahora.strftime('%Y-%m'), uuid.uuid4().hex)
-    _guardar(nombre, salida)
-    datos = dict(personal_id=tecnico['id'], nombre=tecnico['nombre'], proyecto=tecnico.get('proyecto') or '',
-                 junior_id=junior['id'] if junior else None, junior_documento=junior['documento'] if junior else '',
-                 junior_nombre=junior['nombre'] if junior else '', placa=placa, movilidad=movilidad,
-                 foto=nombre, latitud=lat, longitud=lng, precision_m=precision, registrado_en=ahora,
+    salida_persona = _foto_con_datos(archivo, texto) if necesita_persona else None
+    salida_frontal = salida_trasera = None
+    if necesita_vehiculo:
+        salida_frontal = _foto_con_datos(archivo_frontal, [f'Vehículo frontal · Placa {placa}', *texto])
+        salida_trasera = _foto_con_datos(archivo_trasero, [f'Vehículo trasera · Placa {placa}', *texto])
+    carpeta = ahora.strftime('%Y-%m')
+
+    def nombre_nuevo():
+        return '%s/%s.jpg' % (carpeta, uuid.uuid4().hex)
+
+    if necesita_persona:
+        nombre = nombre_nuevo()
+        _guardar(nombre, salida_persona)
+    else:
+        nombre = registro.foto
+    if necesita_vehiculo:
+        nombre_frontal, nombre_trasera = nombre_nuevo(), nombre_nuevo()
+        _guardar(nombre_frontal, salida_frontal)
+        _guardar(nombre_trasera, salida_trasera)
+    elif movilidad == 'VEHICULO':
+        nombre_frontal = registro.foto_frontal if registro else ''
+        nombre_trasera = registro.foto_trasera if registro else ''
+    else:
+        nombre_frontal = nombre_trasera = ''
+    datos = dict(placa=placa, movilidad=movilidad,
+                 junior_id=junior['id'] if junior else None,
+                 junior_documento=junior['documento'] if junior else '',
+                 junior_nombre=junior['nombre'] if junior else '',
+                 foto=nombre, foto_frontal=nombre_frontal, foto_trasera=nombre_trasera,
+                 latitud=lat, longitud=lng, precision_m=precision, registrado_en=ahora,
                  dispositivo=str(dispositivo or '')[:64])
-    # Asistencia de hoy rechazada: se reemplaza con la nueva foto y vuelve a quedar por validar.
-    registro = rechazada_hoy(tecnico['documento'])
+    if retoma_todo:
+        datos.update(personal_id=tecnico['id'], nombre=tecnico['nombre'], proyecto=tecnico.get('proyecto') or '')
+    # Asistencia de hoy rechazada: se reemplaza la foto rechazada y vuelve a quedar por validar.
     if registro:
         for campo, valor in datos.items():
             setattr(registro, campo, valor)
         registro.validacion, registro.validado_por, registro.validado_en = 'PENDIENTE', '', None
+        registro.rechazo_parte = ''
         registro.motivo = ('Volvió a subir la foto. Rechazo anterior: ' + (registro.motivo or ''))[:500]
     else:
         registro = AsistenciaCuadrilla(fecha=ahora.date(), documento=tecnico['documento'], **datos)
@@ -339,7 +447,11 @@ def detalle(registro):
     if registro.junior_documento and not otro:
         avisos.append('Su compañero %s no marcó asistencia ese día.' % registro.junior_nombre)
     return {**a_dict(registro), 'recorrido': puntos, 'alertas': avisos,
-            'companero_hora': otro.registrado_en.strftime('%H:%M') if otro else ''}
+            'companero_hora': otro.registrado_en.strftime('%H:%M') if otro else '',
+            'foto_url': f'/mobile/asistencia/foto/{registro.id}',
+            'foto_frontal_url': f'/mobile/asistencia/foto/{registro.id}/frontal' if registro.foto_frontal else '',
+            'foto_trasera_url': f'/mobile/asistencia/foto/{registro.id}/trasera' if registro.foto_trasera else '',
+            'rechazo_parte': _parte_rechazo(registro) if registro.validacion == 'RECHAZADA' else ''}
 
 
 # ── Planilla de Dataper: marcas de Mobile y faltas automáticas ──────────────
@@ -387,7 +499,12 @@ def completar_planilla(personas, inicio, fin):
                 if mv:
                     p['marcas'][n]['movil'] = mv
             elif mv:
-                p['marcas'][n] = {'estado': 'PRESENTE', 'observacion': 'Marcó en Mobile a las %s' % mv['hora'], 'version': 0, 'movil': mv}
+                if mv['validacion'] == 'VENCIDA':
+                    p['marcas'][n] = {'estado': 'FALTA', 'observacion': 'No validada antes de las 12:00 p. m.',
+                                      'version': 0, 'movil': mv}
+                else:
+                    p['marcas'][n] = {'estado': 'PRESENTE', 'observacion': 'Marcó en Mobile a las %s' % mv['hora'],
+                                      'version': 0, 'movil': mv}
             elif desde and desde <= dia < hoy and dia.weekday() != 6 and p.get('activo'):
                 quien = nombrado.get(clave, {}).get(dia.day)
                 nota = 'No marcó en Nucleus Mobile' + (' (%s lo puso como compañero)' % quien if quien else '')
