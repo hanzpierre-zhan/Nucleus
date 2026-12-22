@@ -279,6 +279,7 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=6";
       $("as-hasta").max = j.dias;
       mesCargado = j.mes;
       proyectoCargado = q.get("proyecto");
+      poblarFiltrosGeo();
       dibujar();
     } catch (e) {
       if (turno === carga) $("as-estado").textContent = e.message;
@@ -303,14 +304,36 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=6";
     };
     return b;
   }
+  function poblarFiltrosGeo() {
+    if (!modoVehiculos) return;
+    const depSel = $("as-departamento"), provSel = $("as-provincia");
+    const filas = planilla?.registros || [];
+    const depActual = depSel.value;
+    const deps = [...new Set(filas.map((p) => String(p.departamento || "").trim()).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, "es"));
+    depSel.replaceChildren(new Option("Todos", ""), ...deps.map((d) => new Option(d, d)));
+    depSel.value = deps.includes(depActual) ? depActual : "";
+    const provActual = provSel.value;
+    const provs = [...new Set(filas
+      .filter((p) => !depSel.value || String(p.departamento || "").trim() === depSel.value)
+      .map((p) => String(p.provincia || "").trim()).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, "es"));
+    provSel.replaceChildren(new Option("Todas", ""), ...provs.map((p) => new Option(p, p)));
+    provSel.value = provs.includes(provActual) ? provActual : "";
+  }
   function buscarPersonal() {
-    return filtrarYOrdenar(
+    const filtradas = filtrarYOrdenar(
       planilla.registros,
       $("as-buscar").value,
       orden,
       contexto.estados,
       cambios,
     );
+    if (!modoVehiculos) return filtradas;
+    const dep = $("as-departamento").value, prov = $("as-provincia").value;
+    return filtradas.filter((p) =>
+      (!dep || String(p.departamento || "").trim() === dep) &&
+      (!prov || String(p.provincia || "").trim() === prov));
   }
   function visibles() {
     const dias = diasDelMes();
@@ -472,9 +495,17 @@ import { abrirMovil } from "./asistencia/movil.mjs?v=6";
       ? "Buscar placa, persona o proyecto…"
       : "Buscar técnico o documento…";
     $("as-personal").disabled = modoVehiculos;
+    $("as-departamento-caja").hidden = $("as-provincia-caja").hidden = !modoVehiculos;
+    $("as-departamento").value = "";
+    $("as-provincia").replaceChildren(new Option("Todas", ""));
     document.querySelector(".attendance").classList.toggle("modo-vehiculos", modoVehiculos);
     cargar();
   };
+  $("as-departamento").onchange = () => {
+    poblarFiltrosGeo();
+    dibujar();
+  };
+  $("as-provincia").onchange = dibujar;
   $("as-buscar").oninput = dibujar;
   $("as-agrupar").onchange = dibujar;
   for (const id of ["as-mes", "as-anio", "as-proyecto", "as-personal"])

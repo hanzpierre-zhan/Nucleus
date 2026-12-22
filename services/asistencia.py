@@ -43,6 +43,8 @@ def roster(permitidos):
             "nombre": nombre or "Sin nombre en Personal",
             "documento": str(d.get("DOCUMENTO") or fila.key_value),
             "activo": str(d.get("ESTADO") or "").strip().upper() in ("", "ACTIVO"),
+            "departamento": str(d.get("DEPARTAMENTO") or "").strip(),
+            "provincia": str(d.get("PROVINCIA") or "").strip(),
         }
     return salida
 
@@ -205,6 +207,8 @@ def consultar_vehiculos(ps, inicio, fin):
                 "nombre": r.nombre,
                 "editar": False,
                 "activo": True,
+                "departamento": (permitidos.get((r.personal_id, proyecto_id)) or {}).get("departamento", ""),
+                "provincia": (permitidos.get((r.personal_id, proyecto_id)) or {}).get("provincia", ""),
                 "marcas": {},
             },
         )

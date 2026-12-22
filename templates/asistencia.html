@@ -2,7 +2,7 @@
 {% block title %}Asistencia mensual · Nucleus{% endblock %}
 {% block content %}
 <meta name="asistencia-csrf" content="{{ session.get('asistencia_csrf') }}">
-<link rel="stylesheet" href="/static/css/asistencia.css?v=14">
+<link rel="stylesheet" href="/static/css/asistencia.css?v=15">
 <link rel="stylesheet" href="/static/vendor/css/leaflet.css">
 <link rel="stylesheet" href="/static/css/personal.css?v=2">
 <section class="attendance">
@@ -14,6 +14,8 @@
 <label>Año<input id="as-anio" aria-label="Año" type="number" min="1900" max="9999"></label>
 <label>Proyecto<select id="as-proyecto" aria-label="Proyecto"></select></label>
 <label>Personal<select id="as-personal"><option value="activos">Activos</option><option value="cesados">Cesados</option><option value="ambos">Ambos</option></select></label>
+<label id="as-departamento-caja" hidden>Departamento<select id="as-departamento" aria-label="Departamento"></select></label>
+<label id="as-provincia-caja" hidden>Provincia<select id="as-provincia" aria-label="Provincia"></select></label>
 <label class="attendance-view-switch" title="Cambiar entre vista de personal y de vehículos">
 <input id="as-vista-vehiculos" type="checkbox" role="switch" aria-label="Ver por vehículos">
 <span aria-hidden="true"></span>
@@ -53,5 +55,5 @@
 </dialog>
 </section>
 {% endblock %}
-{% block scripts %}<script src="/static/js/leaflet.js"></script><script type="module" src="/static/js/asistencia.js?v=17"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/leaflet.js"></script><script type="module" src="/static/js/asistencia.js?v=18"></script>{% endblock %}
 

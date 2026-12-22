@@ -737,3 +737,5 @@ body .am-ventana .am-punto{background:transparent!important;border:0!important;t
 body .am-ventana .am-vehiculo-fotos.am-grandes .am-foto { width: 100%; height: auto; max-height: none; aspect-ratio: 3 / 2; object-fit: contain; background: #0f172a; margin-bottom: 4px; }
 .am-vehiculo-fotos.am-grandes figcaption { font-size: 13px; font-weight: 600; }
 .am-vehiculo-nota { margin: 0 0 10px; font-size: 12px; color: var(--ios-secondary, #64748b); }
+
+.attendance-topbar label[hidden] { display: none !important; }
