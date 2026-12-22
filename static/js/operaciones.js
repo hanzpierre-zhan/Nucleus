@@ -451,6 +451,9 @@
 
   function accionesRegular(c, modal) {
     const lista = [accionEntregables(c)];
+    if (tab === 'pdt_programar' || tab === 'en_ejecucion') {
+      lista.push(['N.º WO y site', 'cn-azul', 'fa-pen', () => editarWoSite(c)]);
+    }
     if (tab === 'culminado') lista.push(['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]);
     if (!puedeGestionar) return lista;
     if (tab === 'pdt_programar') {
