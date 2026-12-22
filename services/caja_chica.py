@@ -859,6 +859,7 @@ def _sincronizar_cotizacion_deposito(sol, usuario, ahora):
         datos['FOTO PAGO'] = foto_url
     datos['PAGADO POR'] = sol.depositado_por or usuario
     datos['MONTO PAGADO'] = monto_txt
+    datos['_FOTOS_PAGO'] = [foto_url] if foto_url else []
     datos.pop('_PAGO_PENDIENTE', None)
     if str(datos.get('TIPO GASTO APROBACION') or '').strip().casefold() in ('transito', 'tránsito'):
         from services.cotizacion_transito import provision

@@ -71,15 +71,27 @@
   }
 
   // Cámara dentro de Nucleus: no hay galería ni archivos; las fotos solo salen de este visor.
-  function apagarCamara() { if (flujo) flujo.getTracks().forEach(t => t.stop()); flujo = null; $('asis-camara').hidden = true; }
+  function restaurarSlot(clave) {
+    const ui = FOTO[clave];
+    if (!ui) return;
+    const hay = !!fotos[clave];
+    $(ui.abrir).hidden = hay;
+    $(ui.previa).hidden = !hay;
+    $(ui.repetir).hidden = !hay;
+  }
+  function apagarCamara(restaurar = true) {
+    if (flujo) flujo.getTracks().forEach(t => t.stop());
+    flujo = null; $('asis-camara').hidden = true;
+    if (restaurar && objetivo) restaurarSlot(objetivo);
+  }
   async function abrirCamara(clave) {
+    error(''); apagarCamara();
     objetivo = clave;
     const ui = FOTO[clave];
-    error(''); apagarCamara();
-    if (!navigator.mediaDevices?.getUserMedia) return error('Tu navegador no permite usar la cámara. Abre Nucleus en Chrome o Safari.');
+    if (!navigator.mediaDevices?.getUserMedia) { restaurarSlot(clave); return error('Tu navegador no permite usar la cámara. Abre Nucleus en Chrome o Safari.'); }
     try {
       flujo = await navigator.mediaDevices.getUserMedia({video: {facingMode: frontal ? 'user' : {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1080}}, audio: false});
-    } catch (_) { return error('Nucleus no tiene permiso para usar la cámara. Actívalo en los permisos del navegador y vuelve a intentar.'); }
+    } catch (_) { restaurarSlot(clave); return error('Nucleus no tiene permiso para usar la cámara. Actívalo en los permisos del navegador y vuelve a intentar.'); }
     $('asis-video').srcObject = flujo;
     $('asis-camara').hidden = false;
     $(ui.abrir).hidden = true; $(ui.previa).hidden = true; $(ui.repetir).hidden = true;
@@ -91,6 +103,8 @@
     $(ui.repetir).addEventListener('click', () => { fotos[clave] = null; abrirCamara(clave); });
   }
   $('asis-girar').addEventListener('click', () => { frontal = !frontal; abrirCamara(objetivo); });
+  // Guardar la tecla actual de la cámara para que al cambiar de foto no quede oculto el botón anterior.
+
   $('asis-disparar').addEventListener('click', () => {
     const v = $('asis-video');
     if (!v.videoWidth) return;
@@ -98,12 +112,15 @@
     lienzo.getContext('2d').drawImage(v, 0, 0);
     lienzo.toBlob(b => {
       const clave = objetivo, ui = FOTO[clave];
-      fotos[clave] = b; apagarCamara();
+      fotos[clave] = b;
+      if (flujo) flujo.getTracks().forEach(t => t.stop());
+      flujo = null; $('asis-camara').hidden = true;
       $(ui.previa).src = URL.createObjectURL(b); $(ui.previa).hidden = false; $(ui.repetir).hidden = false;
       pedirUbicacion();
+      $(ui.previa).scrollIntoView({block: 'center', behavior: 'smooth'});
     }, 'image/jpeg', 0.9);
   });
-  window.addEventListener('pagehide', apagarCamara);
+  window.addEventListener('pagehide', () => apagarCamara(false));
   $('asis-placa').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase(); });
   // A pie: no se pide placa ni fotos del vehículo. Solo: no se pide compañero.
   // Retoma parcial: si rechazaron solo la foto de la persona o solo las del vehículo, se pide solo eso.

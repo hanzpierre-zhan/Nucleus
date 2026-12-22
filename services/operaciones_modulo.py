@@ -291,6 +291,16 @@ def estatus_operacion(datos):
     return ''
 
 
+def fotos_deposito(datos):
+    urls = datos.get('_FOTOS_PAGO')
+    if isinstance(urls, list):
+        urls = [str(u or '').strip() for u in urls if str(u or '').strip()]
+        if urls:
+            return list(dict.fromkeys(urls))
+    url = foto_deposito(datos)
+    return [url] if url else []
+
+
 def foto_deposito(datos):
     url = str(datos.get('FOTO PAGO') or '').strip()
     if url:
@@ -465,6 +475,7 @@ def fila_operacion(rid, key, datos):
         'fecha_aprobacion': str(datos.get('FECHA APROBACION') or '').strip(),
         'fecha_pago': str(datos.get('FECHA PAGO') or '').strip(),
         'foto_pago': foto_deposito(datos),
+        'fotos_pago': fotos_deposito(datos),
         'monto_pagado': str(datos.get('MONTO PAGADO') or '').strip(),
         'proveedor': str(datos.get('NOMBRE DE PROVEEDOR') or '').strip(),
         'factura': str(datos.get('NUMERO FACTURA PROVEEDOR') or '').strip(),

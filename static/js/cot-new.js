@@ -93,7 +93,11 @@
   }
   // Fotos del depósito: pago registrado aquí y depósitos de Caja Chica ya hechos.
   // En la tabla, solo la captura del pago registrado aquí; las fotos de Caja Chica van junto a cada depósito (ventana Depósitos).
-  const fotosDeposito = c => c['FOTO PAGO'] ? [{url: c['FOTO PAGO'], titulo: 'Pago · ' + (c['FECHA PAGO'] || '')}] : [];
+  const fotosDeposito = c => {
+    const urls = Array.isArray(c._FOTOS_PAGO) && c._FOTOS_PAGO.length ? c._FOTOS_PAGO : (c['FOTO PAGO'] ? [c['FOTO PAGO']] : []);
+    const unicas = [...new Set(urls.filter(Boolean))];
+    return unicas.map((url, i) => ({url, titulo: 'Pago' + (unicas.length > 1 ? ' ' + (i + 1) : '') + ' · ' + (c['FECHA PAGO'] || '')}));
+  };
   const listaWo = v => String(v || '').split(/\s*[,;|\n]\s*/).map(t => t.trim()).filter(Boolean);
   const acumuladoCC = c => (c.depositos_cc || []).reduce((t, d) => t + Number(d.monto || 0), 0);
   // ── Columnas ──
@@ -966,29 +970,30 @@
     const esProveedor = atencion(c) === 'Proveedor';
     const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-money-bill-wave'), el('span', null, esProveedor ? 'Voucher de depósito' : 'Pago')); caja.append(h);
     const esTransito = atencion(c) === 'Tránsito', aPagar = esTransito ? (num(c['MONTO TRANSITO']) || num(c.monto)) : num(c.monto);
-    // Un solo campo editable: trae por defecto el monto solicitado y permite corregirlo por lo pagado.
-    const montoPagado = Object.assign(el('input'), {type: 'text', inputMode: 'decimal', placeholder: '0.00', value: aPagar ? aPagar.toFixed(2) : ''});
-    montoPagado.setAttribute('aria-label', 'Monto solicitado · ' + (atencion(c) || '') + ' (S/)');
+    // El monto se escribe según la captura del depósito; el total solo es referencia.
+    const montoPagado = Object.assign(el('input'), {type: 'text', inputMode: 'decimal', placeholder: aPagar ? aPagar.toFixed(2) : '0.00', value: ''});
+    montoPagado.setAttribute('aria-label', 'Monto pagado (S/)');
     const monto = el('label', 'cn-total cn-monto-pago');
-    monto.append(el('span', null, 'Monto solicitado · ' + (atencion(c) || '') + ' (S/)'), montoPagado);
-    // Solo la captura (imagen) del depósito; no se acepta PDF.
-    const foto = zonaArchivo(esProveedor ? 'Voucher de depósito' : 'Captura del depósito', 'Toca para elegirla, arrástrala aquí o pégala con Ctrl+V', 'image/png,image/jpeg,image/webp', true);
-    const pegar = e => { if (dialogo.open && foto.isConnected) foto.usar(e.clipboardData?.files); };
+    monto.append(el('span', null, 'Monto pagado (S/)'), montoPagado);
+    // Capturas del depósito: se pueden adjuntar todas las fotos que hagan falta.
+    const fotosPago = zonaArchivoMultiple(esProveedor ? 'Vouchers de depósito' : 'Capturas del depósito', 'Haz clic para elegir una o más fotos (o arrástralas / pégalas con Ctrl+V)', 'image/png,image/jpeg,image/webp');
+    const pegar = e => { if (dialogo.open && fotosPago.isConnected) fotosPago.usar(e.clipboardData?.files); };
     document.addEventListener('paste', pegar);
     dialogo.addEventListener('close', () => document.removeEventListener('paste', pegar), {once: true});
     const tras = atencion(c) === 'Tránsito' ? ' y pasa a Tránsito hasta encontrar proveedor' : '';
     caja.append(monto);
-    caja.append(el('p', 'cc-nota', 'Puedes cambiar el monto por lo realmente pagado.'), foto, el('p', 'cc-nota', esProveedor
+    caja.append(el('p', 'cc-nota', 'Sub total + FEE: ' + dinero(aPagar) + '. Escribe el monto que realmente se pagó según la captura.'), fotosPago, el('p', 'cc-nota', esProveedor
       ? 'La fecha y hora del depósito se registran solas al confirmar. El caso pasará a la pestaña OC para completar Factura, OC, total y adjuntos.'
       : 'La fecha y hora del pago se registran solas al confirmar. Sale de Caja chica' + (esTransito ? tras + '.' : ' y pasa a Atendido.')));
     const error = errorCaja(); caja.append(error);
     derecha.append(fichaItems(c), caja);
     ventana((esProveedor ? 'Voucher de depósito' : 'Registrar pago') + ' · ' + (c['N° COTIZACION'] || c.key), izquierda, derecha, [...botonCorreo(c), [esProveedor ? 'Confirmar depósito' : 'Confirmar pago', 'cn-verde', 'fa-check', conErrorEn(error, async () => {
-      if (!foto.input.files.length) throw Error('Adjunta la captura del depósito.');
+      if (!fotosPago.archivos.length) throw Error('Adjunta la captura del depósito.');
       const montoTexto = montoPagado.value.trim();
-      if (!montoTexto) throw Error('Escribe el monto pagado.');
-      const subido = await subir('/api/cotizacion/subir_pago', c.key, foto.input.files[0]);
-      const r = await fetch('/api/cot-new/pagar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key, foto: subido.url, monto: montoTexto})});
+      if (!montoTexto || !(num(montoTexto) > 0)) throw Error('Escribe el monto pagado.');
+      const urls = [];
+      for (const archivo of fotosPago.archivos) urls.push((await subir('/api/cotizacion/subir_pago', c.key, archivo)).url);
+      const r = await fetch('/api/cot-new/pagar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key, foto: urls[0], fotos: urls, monto: montoTexto})});
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw Error(j.error || 'No se pudo registrar el pago.');
       dialogo.close();
@@ -1036,7 +1041,8 @@
     const info = el('div', 'cn-pago-info');
     info.append(el('span', null, 'Pagado el: ' + (c['FECHA PAGO'] ? fechaHoraCorta(c['FECHA PAGO']) : '-')),
       el('span', null, 'Pagado por: ' + (c['PAGADO POR'] ? nombreDe(c['PAGADO POR']) : '-')));
-    caja.append(info, capturaDeposito(c['FOTO PAGO']));
+    caja.append(info);
+    fotosDeposito(c).forEach(f => caja.append(capturaDeposito(f.url, f.titulo)));
     for (const d of (c.depositos_cc || []).filter(x => x.foto)) {
       caja.append(capturaDeposito(d.foto, 'Depósito de Caja Chica · ' + d.codigo + ' · ' + dinero(d.monto)));
     }
@@ -1227,6 +1233,49 @@
     zona.addEventListener('drop', e => { e.preventDefault(); zona.classList.remove('arrastrando'); zona.usar(e.dataTransfer.files); });
     zona.input = input; return zona;
   }
+  // Varias capturas del depósito/pago: se acumulan y se pueden quitar antes de guardar.
+  function zonaArchivoMultiple(texto, ayuda, acepta) {
+    const zona = el('div', 'cc-validacion-zona cn-zona-multiple');
+    const input = Object.assign(el('input'), {type: 'file', accept: acepta, multiple: true, hidden: true});
+    const boton = el('label', 'cn-archivo-boton');
+    boton.append(input, icono('fa-paperclip'), el('strong', null, texto));
+    const pie = el('small', null, ayuda);
+    const tira = el('div', 'cn-archivo-tira');
+    const archivos = [], urls = new Map();
+    const clave = f => [f.name, f.size, f.lastModified].join('|');
+    const pintar = () => {
+      tira.replaceChildren(...archivos.map(item => {
+        const fig = el('figure', 'cn-archivo-mini');
+        const img = el('img'); img.src = item.url; img.alt = item.archivo.name;
+        const quitar = el('button', 'cn-archivo-quitar'); quitar.type = 'button'; quitar.title = 'Quitar'; quitar.setAttribute('aria-label', 'Quitar ' + item.archivo.name);
+        quitar.append(icono('fa-xmark'));
+        quitar.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); quitarArchivo(item); });
+        fig.append(img, quitar); return fig;
+      }));
+      zona.classList.toggle('con-archivo', archivos.length > 0);
+      pie.textContent = archivos.length ? archivos.length + ' foto' + (archivos.length === 1 ? '' : 's') + ' seleccionada' + (archivos.length === 1 ? '' : 's') : ayuda;
+    };
+    function quitarArchivo(item) {
+      const i = archivos.indexOf(item); if (i < 0) return;
+      archivos.splice(i, 1); URL.revokeObjectURL(item.url); urls.delete(item.clave); pintar();
+    }
+    function agregar(lista) {
+      let nuevos = 0;
+      for (const f of (lista || [])) {
+        if (!f || (f.type && !f.type.startsWith('image/'))) continue;
+        const k = clave(f); if (urls.has(k)) continue;
+        const url = URL.createObjectURL(f); urls.set(k, url); archivos.push({archivo: f, clave: k, url}); nuevos++;
+      }
+      if (nuevos) pintar();
+    }
+    input.addEventListener('change', () => { agregar([...input.files]); input.value = ''; });
+    zona.usar = lista => agregar([...(lista || [])]);
+    zona.addEventListener('dragover', e => { e.preventDefault(); zona.classList.add('arrastrando'); });
+    zona.addEventListener('dragleave', () => zona.classList.remove('arrastrando'));
+    zona.addEventListener('drop', e => { e.preventDefault(); zona.classList.remove('arrastrando'); zona.usar(e.dataTransfer.files); });
+    zona.append(boton, tira, pie);
+    zona.input = input; zona.archivos = archivos; return zona;
+  }
   // Botón redondo para ver el correo de aprobación del cliente (si se adjuntó).
   const botonCorreo = c => c['ADJUNTO CORREO CLIENTE'] ? [['Ver correo de aprobación del cliente', 'cn-azul', 'fa-envelope-open-text', () => window.open(c['ADJUNTO CORREO CLIENTE'], '_blank', 'noopener')]] : [];
   // Captura del depósito: se ve en grande; si no carga, dice por qué y deja abrirla aparte.
@@ -1341,12 +1390,13 @@
   function proveedor(c) {
     const izquierda = fichasDetalle(c);
     const derecha = el('div', 'cc-validacion-derecha cn-columna-archivos');
-    if (c['FOTO PAGO']) {
+    const fotosProv = fotosDeposito(c);
+    if (fotosProv.length) {
       const comprobante = ficha('fa-receipt', 'Voucher de depósito', [
         ['Fecha de pago', c['FECHA PAGO']],
         ['Monto pagado', c['MONTO PAGADO'] && dinero(c['MONTO PAGADO'])],
       ]);
-      comprobante.append(capturaDeposito(c['FOTO PAGO'], 'Voucher de depósito del proveedor'));
+      fotosProv.forEach(f => comprobante.append(capturaDeposito(f.url, 'Voucher de depósito del proveedor' + (fotosProv.length > 1 ? ' · ' + f.titulo : ''))));
       derecha.append(comprobante);
     }
     const caja = el('section', 'cc-ficha');
@@ -1710,7 +1760,8 @@
       return caja;
     })();
     const pago = ficha('fa-money-bill-wave', 'Pago', [['Interacción', atencion(c)], ['Pagado', c['FECHA PAGO'] && (c['FECHA PAGO'] + ' · ' + nombreDe(c['PAGADO POR']))]]);
-    if (c['FOTO PAGO']) { const a = el('a', 'cc-codigo-link', 'Ver foto del pago'); a.href = c['FOTO PAGO']; a.target = '_blank'; a.rel = 'noopener'; pago.append(a); }
+    const fotosPago = fotosDeposito(c);
+    if (fotosPago.length) fotosPago.forEach(f => { const a = el('a', 'cc-codigo-link', 'Ver foto del pago' + (fotosPago.length > 1 ? ' ' + (fotosPago.indexOf(f) + 1) : '')); a.href = f.url; a.target = '_blank'; a.rel = 'noopener'; pago.append(a); });
     // Una sola columna, en el orden de la ficha clásica: datos, ubicación, descripción, evidencia.
     const columna = el('div', 'cn-op-columna');
     columna.append(datosForm, ubic, desc, fichaItems(c), evid);
@@ -1814,9 +1865,17 @@
         descargar(await r.blob(), (c['N° COTIZACION'] || c.key) + '.pdf');
       } catch (e) { avisar(e.message); }
     }]];
+    function verFotosPago(c) {
+      const fotos = fotosDeposito(c);
+      const caja = el('section', 'cc-ficha');
+      const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-camera'), el('span', null, 'Fotos del depósito (' + fotos.length + ')')); caja.append(h);
+      if (!fotos.length) caja.append(el('p', 'cc-nota', 'Sin fotos del depósito.'));
+      fotos.forEach((f, i) => caja.append(capturaDeposito(f.url, 'Foto ' + (i + 1) + ' · ' + (c['FECHA PAGO'] || ''))));
+      ventana('Fotos del depósito · ' + (c['N° COTIZACION'] || c.key), caja, null, []);
+    }
     const fotos = fotosDeposito(c);
     const agregarFoto = () => {
-      if (fotos.length) lista.push(['Ver foto del depósito', 'cn-cian', 'fa-camera', () => window.open(fotos[0].url, '_blank', 'noopener')]);
+      if (fotos.length) lista.push([fotos.length > 1 ? 'Ver fotos del depósito (' + fotos.length + ')' : 'Ver foto del depósito', 'cn-cian', 'fa-camera', () => verFotosPago(c)]);
     };
     if (!puedeGestionar) { agregarFoto(); return lista; }
     const verCaja = () => { if (c.vinculo_cc && c.vinculo_cc.id) lista.push(['Ver solicitud de Caja Chica', 'cn-azul', 'fa-wallet', () => window.open('/caja-chica/#solicitud-' + c.vinculo_cc.id, '_blank', 'noopener')]); };
@@ -1998,7 +2057,9 @@
         ['Monto pagado', c['MONTO PAGADO'] && dinero(c['MONTO PAGADO'])],
       ]);
       const depositos = (c.depositos_cc || []).filter(d => d.foto);
-      if (c['FOTO PAGO'] || !depositos.length) comprobante.append(capturaDeposito(c['FOTO PAGO']));
+      const fotosPago = fotosDeposito(c);
+      if (fotosPago.length) fotosPago.forEach(f => comprobante.append(capturaDeposito(f.url, f.titulo)));
+      else if (!depositos.length) comprobante.append(capturaDeposito(''));
       for (const deposito of depositos) {
         comprobante.append(capturaDeposito(deposito.foto, 'Depósito de Caja Chica · ' + deposito.codigo));
       }

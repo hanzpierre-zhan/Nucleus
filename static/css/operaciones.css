@@ -160,3 +160,5 @@
 .op-entregables-item i { width: 16px; text-align: center; color: var(--ios-secondary, #64748b); }
 .op-entregables-item small { margin-left: auto; font-size: 10.5px; color: var(--ios-secondary, #64748b); }
 .op-entregables-item:disabled { opacity: .45; cursor: not-allowed; color: var(--ios-secondary, #64748b); }
+
+.op-deposito-foto .op-deposito-fotos { margin-top: 0; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }

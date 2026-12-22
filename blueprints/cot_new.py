@@ -47,7 +47,7 @@ CAMPOS = ('N° ORDEN', 'N° COTIZACION', 'FECHA', 'CLIENTE', 'NOMBRE CLIENTE', '
           'CODIGO INTERNO', 'COMENTARIO APROBACION', 'ITEMS_JSON', 'ADJUNTO CORREO CLIENTE', 'NOMBRE CORREO CLIENTE',
           'ADJUNTO COTIZACION PROVEEDOR', 'ADJUNTO FACTURA PROVEEDOR', '_PROVEEDOR_REGISTROS', '_PROVEEDOR_MONTOS_OC', '_SUSTENTO_APROBADO',
           'OBSERVACION SUSTENTO', 'FECHA ATENCION', 'GENERADA', 'TIPO DE CONCEPTO', 'PROYECTO FLM', 'CODIGO SITE',
-          'DISTRITO', 'PROVINCIA', 'REGION', 'COTIZADOR', 'COTIZADOR USUARIO', 'FECHA PAGO', 'FOTO PAGO', 'PAGADO POR',
+          'DISTRITO', 'PROVINCIA', 'REGION', 'COTIZADOR', 'COTIZADOR USUARIO', 'FECHA PAGO', 'FOTO PAGO', '_FOTOS_PAGO', 'PAGADO POR',
           'MONTO PAGADO', '_PAGO_PENDIENTE', '_TRANSITO_A_PROVEEDOR', 'MONTO TRANSITO', 'PROVISION',
           'FECHA FACTURA PROVEEDOR')
 
@@ -792,10 +792,17 @@ def pagar():
     if not regular and str(datos.get('FECHA PAGO') or '').strip():
         return jsonify(error='El depósito/pago de esta cotización ya está registrado.'), 409
     from werkzeug.utils import secure_filename
-    foto = str(entrada.get('foto') or '').strip()
     prefijo = '/api/cotizacion/correo/%d/%s/pago_' % (modulo.id, secure_filename(fila.key_value))
-    if not foto.startswith(prefijo) or any(c in foto for c in '<>"\'\\'):
+    recibidas = entrada.get('fotos')
+    fotos = [str(u or '').strip() for u in recibidas if str(u or '').strip()] if isinstance(recibidas, list) else []
+    foto = str(entrada.get('foto') or '').strip()
+    if foto and foto not in fotos:
+        fotos.insert(0, foto)
+    if not fotos:
         return jsonify(error='Adjunta la foto del pago.'), 400
+    if any(not u.startswith(prefijo) or any(c in u for c in '<>"\'\\') for u in fotos):
+        return jsonify(error='Adjunta la foto del pago.'), 400
+    foto = fotos[0]
     usuario = _usuario()
     datos.pop('_PAGO_PENDIENTE', None)
     from blueprints.refacturable import _monto as _monto_entrada, _importe
@@ -804,7 +811,7 @@ def pagar():
         monto_depositado = _monto_entrada(entrada.get('monto'))
         if monto_depositado is None or monto_depositado <= 0:
             return jsonify(error='Escribe el monto pagado (mayor a 0).'), 400
-    datos.update({'FOTO PAGO': foto, 'PAGADO POR': usuario, 'MONTO PAGADO': _monto(datos) or ''})
+    datos.update({'FOTO PAGO': foto, '_FOTOS_PAGO': fotos, 'PAGADO POR': usuario, 'MONTO PAGADO': _monto(datos) or ''})
     if monto_depositado is not None:
         datos['MONTO PAGADO'] = _importe(monto_depositado)
         if tipo_atencion(datos) == 'Tránsito':

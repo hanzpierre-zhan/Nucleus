@@ -252,6 +252,34 @@ def test_flujo_pago_caja_chica_proveedor_transito(app, auth_client):
             NucleusData.query.filter(NucleusData.key_value.in_(['CN-PAGO-T', 'CN-PAGO-C'])).delete(); db.session.commit()
 
 
+def test_pago_guarda_varias_fotos(app, auth_client):
+    with app.app_context():
+        pid = Proyecto.query.filter_by(nombre='Cotizaciones').one().id
+        db.session.add(NucleusData(proyecto_id=pid, key_value='CN-PAGO-FOTOS', data_json=json.dumps({
+            'CLIENTE': 'CLARO', 'ESTADO COTIZACION': 'Aprobado', 'TIPO GASTO APROBACION': 'Caja Chica',
+            '_PAGO_PENDIENTE': '1', 'SUB TOTAL + FEE': '100.00'})))
+        db.session.commit()
+    base = '/api/cotizacion/correo/%d/CN-PAGO-FOTOS/pago_' % pid
+    urls = [base + '1.jpg', base + '2.jpg', base + '3.jpg']
+    try:
+        malo = auth_client.post('/api/cot-new/pagar', json={'key': 'CN-PAGO-FOTOS', 'fotos': [urls[0], '/otra/foto.jpg']})
+        assert malo.status_code == 400
+        r = auth_client.post('/api/cot-new/pagar', json={'key': 'CN-PAGO-FOTOS', 'foto': urls[0], 'fotos': urls, 'monto': '90'})
+        assert r.status_code == 200, r.json
+        fila = next(c for c in auth_client.get('/api/cot-new/lista').json['cotizaciones'] if c['key'] == 'CN-PAGO-FOTOS')
+        assert fila['FOTO PAGO'] == urls[0]
+        assert fila['_FOTOS_PAGO'] == urls
+        assert fila['MONTO PAGADO'] == '90.00'
+        with app.app_context():
+            from services.operaciones_modulo import fila_operacion
+            caso = fila_operacion(1, 'CN-PAGO-FOTOS', json.loads(NucleusData.query.filter_by(
+                proyecto_id=pid, key_value='CN-PAGO-FOTOS').one().data_json))
+            assert caso['fotos_pago'] == urls and caso['foto_pago'] == urls[0]
+    finally:
+        with app.app_context():
+            NucleusData.query.filter_by(proyecto_id=pid, key_value='CN-PAGO-FOTOS').delete(); db.session.commit()
+
+
 def test_estado_de_pago_y_operativo():
     from blueprints.cot_new import estado_operativo, estado_pago
     base = {'ESTADO COTIZACION': 'Aprobado'}

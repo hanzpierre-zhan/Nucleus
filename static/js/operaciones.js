@@ -250,12 +250,21 @@
     return chip;
   }
 
+  function fotosPagoDe(c) {
+    const urls = Array.isArray(c.fotos_pago) && c.fotos_pago.length ? c.fotos_pago : (c.foto_pago ? [c.foto_pago] : []);
+    return [...new Set(urls.filter(Boolean))];
+  }
   function bloqueFotoDeposito(c) {
-    if (!c.foto_pago) return null;
+    const fotos = fotosPagoDe(c);
+    if (!fotos.length) return null;
     const bloque = el('div', 'op-deposito-foto');
-    bloque.append(el('span', 'op-deposito-foto-titulo', 'Foto del dep\u00f3sito'));
-    const a = el('a', 'op-reporte-fotos'); a.href = c.foto_pago; a.target = '_blank'; a.rel = 'noopener';
-    const img = el('img'); img.src = c.foto_pago; img.alt = 'Foto del dep\u00f3sito'; a.append(img); bloque.append(a);
+    bloque.append(el('span', 'op-deposito-foto-titulo', fotos.length > 1 ? 'Fotos del dep\u00f3sito (' + fotos.length + ')' : 'Foto del dep\u00f3sito'));
+    const grid = el('div', 'op-reporte-fotos op-deposito-fotos');
+    fotos.forEach((url, i) => {
+      const a = el('a', 'op-reporte-fotos'); a.href = url; a.target = '_blank'; a.rel = 'noopener';
+      const img = el('img'); img.src = url; img.alt = 'Foto del dep\u00f3sito' + (fotos.length > 1 ? ' ' + (i + 1) : ''); a.append(img); grid.append(a);
+    });
+    bloque.append(grid);
     return bloque;
   }
 
@@ -356,10 +365,15 @@
   }
 
   function fichaFotoDeposito(c) {
-    if (!c.foto_pago) return null;
+    const fotos = fotosPagoDe(c);
+    if (!fotos.length) return null;
     const caja = ficha('fa-receipt', 'Depósito / Pago', [['Fecha', c.fecha_pago && fechaTexto(c.fecha_pago)], ['Monto', c.monto_pagado && dinero(c.monto_pagado)]]);
-    const a = el('a', 'op-reporte-fotos'); a.href = c.foto_pago; a.target = '_blank'; a.rel = 'noopener';
-    const img = el('img'); img.src = c.foto_pago; img.alt = 'Comprobante de depósito'; a.append(img); caja.append(a);
+    const grid = el('div', 'op-reporte-fotos');
+    fotos.forEach((url, i) => {
+      const a = el('a', 'op-reporte-fotos'); a.href = url; a.target = '_blank'; a.rel = 'noopener';
+      const img = el('img'); img.src = url; img.alt = 'Comprobante de depósito' + (fotos.length > 1 ? ' ' + (i + 1) : ''); a.append(img); grid.append(a);
+    });
+    caja.append(grid);
     return caja;
   }
 

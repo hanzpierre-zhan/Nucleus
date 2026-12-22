@@ -2031,6 +2031,9 @@ def _fotos_totales_sustento(cot, d, nuevo, claves):
             agregar_fichas(ficha_registro)
         except Exception:
             continue
+    for url in (d.get('_FOTOS_PAGO') if isinstance(d.get('_FOTOS_PAGO'), list) else []):
+        if str(url or '').strip():
+            urls.append(str(url).strip())
     for url in (d.get('OP_COMPROBANTE_FOTO'), d.get('FOTO PAGO')):
         if str(url or '').strip():
             urls.append(str(url).strip())

@@ -52,13 +52,13 @@ def test_pago_tiene_un_solo_monto_editable(app, auth_client, servidor, tipo, tab
             pagina.locator('#cn-lista a.cc-codigo-link', has_text=clave).click()
             dialogo = pagina.locator('#cc-solicitud-dialogo[open]')
             dialogo.get_by_role('button', name=accion, exact=True).click()
-            rotulo = 'Monto solicitado · ' + ('Caja chica' if tipo == 'Caja Chica' else tipo) + ' (S/)'
+            rotulo = 'Monto pagado (S/)'
             monto = dialogo.get_by_label(rotulo, exact=True)
             pw.expect(monto).to_be_visible()
-            assert monto.input_value() == '100.80'
+            assert monto.input_value() == ''
             pw.expect(dialogo.locator('input[type="text"]')).to_have_count(1)
             pw.expect(dialogo.get_by_text('Monto a depositar (S/)', exact=True)).to_have_count(0)
-            # El mismo campo se puede corregir por el importe realmente pagado.
+            # El monto se escribe según la captura del depósito (puede ser distinto al subtotal + FEE).
             monto.fill('50')
             monto.blur()
             dialogo.locator('input[type="file"]').set_input_files(
@@ -67,6 +67,7 @@ def test_pago_tiene_un_solo_monto_editable(app, auth_client, servidor, tipo, tab
                 dialogo.get_by_role('button', name=confirmar, exact=True).click()
             assert resp.value.ok, resp.value.text()
             assert resp.value.request.post_data_json['monto'] == '50'
+            assert len(resp.value.request.post_data_json['fotos']) == 1
             ok = pagina.locator('#nucleus-dialog-ok')
             pw.expect(ok).to_be_visible()
             ok.click()
