@@ -76,6 +76,8 @@
   const atencion = c => ({'caja chica': 'Caja chica', proveedor: 'Proveedor', transito: 'Tránsito', 'tránsito': 'Tránsito'})[String(c['TIPO GASTO APROBACION'] || '').trim().toLowerCase()] || '';
   // Estados independientes de la pestaña: corren desde que el cliente aprueba.
   const CHIP_PAGO = {'Pendiente Depósito': 'cn-p-pendiente', 'Depositado Caja Chica': 'cn-a-caja', 'Depositado Proveedor': 'cn-a-proveedor', 'Depositado sin proveedor': 'cn-a-transito', 'Facturado Proveedor': 'cn-a-proveedor'};
+  // Etiqueta corta del estado de pago (el detalle completo queda en el tooltip).
+  const PAGO_CORTO = {'Pendiente Depósito': 'Por pagar', 'Depositado Caja Chica': 'Depositado', 'Depositado Proveedor': 'Depositado', 'Depositado sin proveedor': 'Depositado', 'Facturado Proveedor': 'Facturado'};
   const CHIP_OPERATIVO = {'Pdt. ejecutar': 'cn-o-pendiente', 'En ejecución': 'cn-o-ejecucion', 'Ejecutado en campo': 'cn-o-ejecutado', 'Sustentado': 'cn-o-sustentado'};
   const fechaTexto = t => { const v = fechaValor(t); return v ? new Date(v).toLocaleDateString('es-PE') : (t || '—'); };
 
@@ -156,8 +158,8 @@
     }},
     // Junto al cliente: cómo va el caso en la etapa de la pestaña.
     interaccion: {titulo: 'Tipo de atención', ancho: 'minmax(120px, .8fr)', tabs: ['atendido'], texto: c => atencion(c) || '—'},
-    pago: {titulo: 'Estado de pago', ancho: 'minmax(150px, 1fr)', tabs: ['cajachica','transito','proveedor','oc'], texto: c => c.estado_pago || '—',
-           celda: c => c.estado_pago ? el('span', 'cc-chip ' + (CHIP_PAGO[c.estado_pago] || ''), c.estado_pago) : el('span', null, '—')},
+    pago: {titulo: 'Estado de pago', ancho: 'minmax(110px, .8fr)', tabs: ['cajachica','transito','proveedor','oc'], texto: c => PAGO_CORTO[c.estado_pago] || c.estado_pago || '—',
+           celda: c => c.estado_pago ? (() => { const s = el('span', 'cc-chip ' + (CHIP_PAGO[c.estado_pago] || ''), PAGO_CORTO[c.estado_pago] || c.estado_pago); s.title = c.estado_pago; return s; })() : el('span', null, '—')},
     operativo: {titulo: 'Estado operativo', ancho: 'minmax(140px, .9fr)', tabs: T_OPERACION, texto: c => c.estado_operativo || '—',
                 celda: c => c.estado_operativo ? el('span', 'cc-chip ' + (CHIP_OPERATIVO[c.estado_operativo] || ''), c.estado_operativo) : el('span', null, '—')},
     inicioEjecucion: {titulo: 'Inicio de ejecución', ancho: 'minmax(155px, .9fr)', tabs: T_OPERACION, texto: c => fechaTexto(c.inicio_ejecucion), orden: c => fechaValor(c.inicio_ejecucion)},
@@ -1986,8 +1988,8 @@
       lista.push(['A Proveedor', 'cn-morado', 'fa-file-invoice', () => moverA(c, 'cajachica', 'proveedor', 'Proveedor')]);
       lista.push(['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     } else if (p === 'proveedor') {
-      if (regular || !c['FECHA PAGO']) lista.push(['Cargar voucher', 'cn-verde', 'fa-receipt', () => pagar(c)]);
-      else if (atencion(c) === 'Tránsito' && c._TRANSITO_A_PROVEEDOR) lista.push(['A OC', 'cn-morado', 'fa-file-invoice', () => moverA(c, 'proveedor', 'oc', 'OC')]);
+      if (atencion(c) === 'Tránsito' && c._TRANSITO_A_PROVEEDOR && c['FECHA PAGO']) lista.push(['A OC', 'cn-morado', 'fa-file-invoice', () => moverA(c, 'proveedor', 'oc', 'OC')]);
+      else if (regular || !c['FECHA PAGO']) lista.push(['Cargar voucher', 'cn-verde', 'fa-receipt', () => pagar(c)]);
       lista.push(['Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'proveedor', 'cajachica', 'Caja chica')]);
       lista.push(['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     } else if (p === 'oc') {

@@ -183,12 +183,10 @@ def pestanas_de(datos):
 
 def etapa_regularizacion(datos):
     """Etapa pendiente de un caso regularizable, calculada por sus datos (no por el ESTADO).
-    Al regularizar una etapa pasa a la siguiente y deja de mostrarse en la anterior."""
+    Caja Chica: al depositar pasa a Atendido. Tránsito: Caja Chica (sin depósito) -> Tránsito
+    (depositado) -> Proveedor -> OC -> Atendido."""
     tipo = tipo_atencion(datos)
     pago = bool(str(datos.get('FECHA PAGO') or '').strip())
-    vinculo = datos.get('_CAJA_CHICA_SOLICITUD')
-    vinculo_id = isinstance(vinculo, dict) and bool(vinculo.get('id'))
-    archivado = vinculo_id and str(vinculo.get('estado') or '').strip().upper() == 'ARCHIVADO'
     a_proveedor = bool(datos.get('_TRANSITO_A_PROVEEDOR'))
     if tipo == 'Proveedor':
         if not pago:
@@ -198,13 +196,9 @@ def etapa_regularizacion(datos):
         if not pago:
             return 'cajachica'
         if not a_proveedor:
-            if vinculo_id:
-                return 'atendido' if archivado else 'cajachica'
             return 'transito'
-        return 'atendido' if documentos_proveedor(datos) else 'oc'
+        return 'atendido' if documentos_proveedor(datos) else 'proveedor'
     if tipo == 'Caja Chica':
-        if vinculo_id:
-            return 'atendido' if archivado else 'cajachica'
         return 'atendido' if pago else 'cajachica'
     return 'atendido'
 
@@ -216,15 +210,10 @@ def etapas_regularizacion(datos):
     tipo = tipo_atencion(datos)
     flujos = {
         'Caja Chica': ('cajachica', 'atendido'),
-        'Tránsito': ('cajachica', 'transito', 'oc', 'atendido'),
+        'Tránsito': ('cajachica', 'transito', 'proveedor', 'oc', 'atendido'),
         'Proveedor': ('proveedor', 'oc', 'atendido'),
     }
     flujo = flujos.get(tipo, ('atendido',))
-    if tipo == 'Tránsito':
-        vinculo = datos.get('_CAJA_CHICA_SOLICITUD')
-        con_caja = isinstance(vinculo, dict) and bool(vinculo.get('id')) and not datos.get('_TRANSITO_A_PROVEEDOR')
-        if con_caja:
-            flujo = ('cajachica', 'atendido')
     if pendiente not in flujo:
         return [pendiente]
     return list(flujo[flujo.index(pendiente):])

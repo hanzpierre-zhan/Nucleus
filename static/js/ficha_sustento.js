@@ -395,50 +395,51 @@
     cabeceraFicha.querySelectorAll('.cn-modo-pdf').forEach(n => n.remove());
     const conmutadorPdf = Object.assign(el('input'), {type: 'checkbox', checked: cotData._SUSTENTO_MODO === 'pdf' && !!cotData._SUSTENTO_PDF, disabled: !editable});
     const etiquetaPdf = el('label', 'cn-modo-pdf');
-    etiquetaPdf.title = 'Apagado: se genera la ficha. Encendido: se adjunta la ficha ya hecha en PDF.';
-    etiquetaPdf.append(conmutadorPdf, el('span', 'cn-switch-pista'), el('span', 'cn-modo-pdf-texto', 'Adjuntar PDF'));
+    etiquetaPdf.title = 'Apagado: se genera la ficha. Encendido: se adjunta la ficha ya hecha en PDF o Excel.';
+    etiquetaPdf.append(conmutadorPdf, el('span', 'cn-switch-pista'), el('span', 'cn-modo-pdf-texto', 'Adjuntar PDF/Excel'));
     cabeceraFicha.prepend(etiquetaPdf);
     const seccionPdf = el('section', 'cc-ficha');
-    const hPdf = el('h4', 'cc-ficha-titulo'); hPdf.append(icono('fa-file-pdf'), el('span', null, 'Ficha de sustento en PDF')); seccionPdf.append(hPdf);
-    seccionPdf.append(el('p', 'cc-nota', 'Adjunta la ficha ya hecha. Vale igual que la ficha generada y cuenta como reporte fotográfico.'));
+    const hPdf = el('h4', 'cc-ficha-titulo'); hPdf.append(icono('fa-file-pdf'), el('span', null, 'Ficha de sustento (PDF o Excel)')); seccionPdf.append(hPdf);
+    seccionPdf.append(el('p', 'cc-nota', 'Adjunta la ficha ya hecha en PDF o Excel. Vale igual que la ficha generada y cuenta como reporte fotográfico.'));
     const enlacePdf = el('a', 'cc-codigo-link'); enlacePdf.target = '_blank'; enlacePdf.rel = 'noopener';
     const quitarPdf = el('button', 'cn-pdf-quitar'); quitarPdf.type = 'button';
-    quitarPdf.append(icono('fa-trash-can'), el('span', null, ' Quitar PDF'));
+    quitarPdf.append(icono('fa-trash-can'), el('span', null, ' Quitar archivo'));
     quitarPdf.addEventListener('click', async () => {
       const ok = window.nucleusConfirm
-        ? await window.nucleusConfirm('¿Quitar la ficha en PDF adjuntada? Luego podrás adjuntar la correcta.', 'Quitar PDF', {okText: 'Quitar', circular: true})
-        : confirm('¿Quitar el PDF adjuntado?');
+        ? await window.nucleusConfirm('¿Quitar la ficha adjuntada? Luego podrás adjuntar la correcta.', 'Quitar archivo', {okText: 'Quitar', circular: true})
+        : confirm('¿Quitar el archivo adjuntado?');
       if (!ok) return;
       const x = await fetchCot('/api/cotizacion/sustento/pdf/eliminar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key})});
       const y = await leerJson(x);
-      if (!x.ok || !y.success) { estado.textContent = y.error || 'No se pudo quitar el PDF.'; return; }
-      delete cotData._SUSTENTO_PDF; delete cotData._SUSTENTO_MODO; pintarPdf(); estado.textContent = 'PDF quitado. Adjunta el correcto.';
+      if (!x.ok || !y.success) { estado.textContent = y.error || 'No se pudo quitar el archivo.'; return; }
+      delete cotData._SUSTENTO_PDF; delete cotData._SUSTENTO_MODO; pintarPdf(); estado.textContent = 'Archivo quitado. Adjunta el correcto.';
     });
-    const archivoPdf = Object.assign(el('input'), {type: 'file', accept: 'application/pdf,.pdf', hidden: true, disabled: !editable});
+    const archivoPdf = Object.assign(el('input'), {type: 'file', accept: '.pdf,.xls,.xlsx,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', hidden: true, disabled: !editable});
     const zonaPdf = el('label', 'cn-pdf-zona'); zonaPdf.tabIndex = 0;
     const textoPdf = el('small', null, '');
     const ayudaPdf = el('span', 'cn-pdf-ayuda');
-    ayudaPdf.append(icono('fa-file-pdf'), el('strong', null, 'Adjuntar ficha en PDF'), textoPdf);
+    ayudaPdf.append(icono('fa-file-pdf'), el('strong', null, 'Adjuntar ficha en PDF o Excel'), textoPdf);
     zonaPdf.append(archivoPdf, ayudaPdf);
     const pintarPdf = () => {
       const url = cotData._SUSTENTO_PDF || '';
-      enlacePdf.replaceChildren(icono('fa-eye'), el('span', null, ' Ver PDF cargado'));
+      enlacePdf.replaceChildren(icono('fa-eye'), el('span', null, ' Ver archivo cargado'));
       enlacePdf.href = url || '#'; enlacePdf.hidden = !url;
       quitarPdf.hidden = !url || !editable;
-      textoPdf.textContent = url ? 'Toca para cambiar el PDF' : (editable ? 'Toca para elegir el PDF o arrástralo aquí' : 'Sin PDF adjunto');
+      textoPdf.textContent = url ? 'Toca para cambiar el archivo' : (editable ? 'Toca para elegir el PDF o Excel, o arrástralo aquí' : 'Sin archivo adjunto');
       zonaPdf.classList.toggle('con-foto', !!url);
       zonaPdf.style.cursor = editable ? 'pointer' : 'default';
     };
     pintarPdf();
     async function subirPdf(f) {
       if (!editable || !f) return;
-      if (f.type !== 'application/pdf' && !/\.pdf$/i.test(f.name)) { avisar('Selecciona un archivo PDF.'); return; }
-      estado.textContent = 'Subiendo ficha en PDF…';
+      const ext = (String(f.name || '').match(/\.[^.]+$/) || [''])[0].toLowerCase();
+      if (!['.pdf', '.xls', '.xlsx'].includes(ext)) { avisar('Selecciona un archivo PDF o Excel.'); return; }
+      estado.textContent = 'Subiendo ficha…';
       try {
         const cuerpoPdf = new FormData(); cuerpoPdf.append('key', c.key); cuerpoPdf.append('adjunto', f);
         const x = await fetchCot('/api/cotizacion/subir_sustento_pdf', {method: 'POST', body: cuerpoPdf}); const y = await leerJson(x);
-        if (!x.ok || y.error) throw Error(y.error || 'No se pudo subir el PDF.');
-        cotData._SUSTENTO_PDF = y.url; cotData._SUSTENTO_MODO = 'pdf'; pintarPdf(); estado.textContent = 'Ficha en PDF guardada.';
+        if (!x.ok || y.error) throw Error(y.error || 'No se pudo subir el archivo.');
+        cotData._SUSTENTO_PDF = y.url; cotData._SUSTENTO_MODO = 'pdf'; pintarPdf(); estado.textContent = 'Ficha guardada.';
       } catch (e) { estado.textContent = e.message; } finally { archivoPdf.value = ''; }
     }
     archivoPdf.addEventListener('change', () => subirPdf(archivoPdf.files[0]));

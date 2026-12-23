@@ -1540,8 +1540,8 @@ def api_cotizacion_subir_correo():
     es_proveedor = es_factura or es_oc or request.path.endswith('/subir_cotizacion_proveedor')
     es_pago = request.path.endswith('/subir_pago')
     es_sustento_pdf = request.path.endswith('/subir_sustento_pdf')
-    if es_sustento_pdf and ext != '.pdf':
-        return jsonify({'error': 'Adjunta la ficha de sustento en PDF.'}), 400
+    if es_sustento_pdf and ext not in ('.pdf', '.xls', '.xlsx'):
+        return jsonify({'error': 'Adjunta la ficha de sustento en PDF o Excel.'}), 400
     if es_adicional and ext not in ('.pdf', '.doc', '.docx', '.xls', '.xlsx', '.jpg', '.jpeg', '.png', '.webp', '.msg', '.eml'):
         return jsonify(error='Adjunta un PDF, correo, Word, Excel o imagen.'), 400
     if es_pago and ext not in ('.jpg', '.jpeg', '.png', '.webp'):
@@ -2162,7 +2162,7 @@ def _guardar_sustento(datos, finalizar=False):
             pdf_sustento = str(d.get('_SUSTENTO_PDF') or '') if datos.get('modo_pdf') else ''
             if datos.get('modo_pdf') and not pdf_sustento:
                 db.session.rollback()
-                return jsonify({'error':'Adjunta la ficha de sustento en PDF antes de documentar.'}),409
+                return jsonify({'error':'Adjunta la ficha de sustento (PDF o Excel) antes de documentar.'}),409
             if not fotos_sustento and not pdf_sustento:
                 db.session.rollback()
                 return jsonify({'error':'Adjunta al menos una foto en la ficha de sustento antes de documentar.'}),409

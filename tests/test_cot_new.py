@@ -252,6 +252,30 @@ def test_flujo_pago_caja_chica_proveedor_transito(app, auth_client):
             NucleusData.query.filter(NucleusData.key_value.in_(['CN-PAGO-T', 'CN-PAGO-C'])).delete(); db.session.commit()
 
 
+def test_regularizacion_respeta_flujo_caja_chica_y_transito():
+    from blueprints.cot_new import etapa_regularizacion, etapas_regularizacion
+    base = {'ESTADO COTIZACION': 'Aprobado', 'NUMERO WO': 'CM-1', 'NOMBRE SITE': 'SITE',
+            '_CAJA_CHICA_SOLICITUD': {'id': 1, 'codigo': 'COB-1', 'estado': 'ARCHIVADO'}}
+    # Caja Chica: al depositar pasa directo a Atendido.
+    caja = {**base, 'TIPO GASTO APROBACION': 'Caja Chica', 'FECHA PAGO': '2026-12-10 10:00:00'}
+    assert etapa_regularizacion(caja) == 'atendido'
+    assert etapas_regularizacion(caja) == ['atendido']
+    # Tránsito: depósito -> Tránsito -> Proveedor -> OC -> Atendido.
+    transito = {**base, 'TIPO GASTO APROBACION': 'Tránsito', 'FECHA PAGO': '2026-12-10 10:00:00'}
+    assert etapa_regularizacion(transito) == 'transito'
+    assert etapas_regularizacion(transito) == ['transito', 'proveedor', 'oc', 'atendido']
+    transito['_TRANSITO_A_PROVEEDOR'] = '1'
+    assert etapa_regularizacion(transito) == 'proveedor'
+    assert etapas_regularizacion(transito) == ['proveedor', 'oc', 'atendido']
+    transito['TIPO GASTO APROBACION'] = 'Proveedor'  # tras "A OC"
+    assert etapa_regularizacion(transito) == 'oc'
+    assert etapas_regularizacion(transito) == ['oc', 'atendido']
+    transito.update({'NUMERO FACTURA PROVEEDOR': 'F1', 'NUMERO OC PROVEEDOR': 'OC1',
+                     'ADJUNTO FACTURA PROVEEDOR': '/f.pdf', 'SUBTOTAL FACTURA PROVEEDOR': '10'})
+    assert etapa_regularizacion(transito) == 'atendido'
+    assert etapas_regularizacion(transito) == ['atendido']
+
+
 def test_pago_guarda_varias_fotos(app, auth_client):
     with app.app_context():
         pid = Proyecto.query.filter_by(nombre='Cotizaciones').one().id

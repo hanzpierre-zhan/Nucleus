@@ -65,6 +65,19 @@ def cotizacion(app, monkeypatch, tmp_path):
         db.session.commit()
 
 
+def test_ficha_sustento_admite_pdf_y_excel_nada_mas(auth_client, cotizacion):
+    pid, key = cotizacion
+    auth_client.get('/switch_project/%s' % pid)
+    for nombre, extension in (('ficha.pdf', '.pdf'), ('ficha.xlsx', '.xlsx'), ('ficha.xls', '.xls')):
+        r = auth_client.post('/api/cotizacion/subir_sustento_pdf', data={
+            'key': key, 'adjunto': (io.BytesIO(b'archivo de prueba'), nombre)})
+        assert r.status_code == 200, r.json
+        assert r.json['url'].split('?')[0].endswith(extension)
+    malo = auth_client.post('/api/cotizacion/subir_sustento_pdf', data={
+        'key': key, 'adjunto': (io.BytesIO(b'foto'), 'ficha.jpg')})
+    assert malo.status_code == 400 and 'PDF o Excel' in malo.json['error']
+
+
 def test_aprobar_con_proveedor_y_pdf(app, auth_client, cotizacion):
     pid, key = cotizacion
     contenido = b'%PDF-1.4\nProveedor test'
