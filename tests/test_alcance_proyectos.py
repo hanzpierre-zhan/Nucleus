@@ -303,6 +303,61 @@ def test_supervisor_descarga_importa_y_elimina_solo_su_proyecto(app, client, uni
         assert NucleusData.query.filter_by(proyecto_id=ids['SITE'], key_value='SCOPE-SITE-ENTEL').first() is not None
 
 
+def test_gestor_ve_dashboard_de_sus_proyectos_y_no_de_otros(app, client, universo):
+    asignar(app, universo, ['FLM - ENTEL'])
+    uid, ids, _ = universo
+    with app.app_context():
+        db.session.get(Usuario, uid).rol = 'gestor'
+        for fila in NucleusData.query.filter(NucleusData.key_value.like('SCOPE-Cotizaciones-%')):
+            fila.data_json = json.dumps(dict(json.loads(fila.data_json), **{'ESTADO COTIZACION': 'En aprobación'}))
+        db.session.commit()
+    with client.session_transaction() as s:
+        s.update(user_id=uid, rol='gestor', username='alcance-prueba',
+                 current_proyecto_id=ids['FLM - ENTEL'], current_proyecto_nombre='FLM - ENTEL')
+    # /analytics lleva al dashboard de su proyecto asignado y el enlace queda visible.
+    r = client.get('/analytics', follow_redirects=True)
+    assert r.status_code == 200 and r.request.path == '/analytics/entel'
+    html = r.get_data(as_text=True)
+    assert 'href="/analytics"' in html and 'href="/analytics/entel"' in html
+    assert 'href="/analytics/claro"' not in html
+    # Dashboard gerencial permitido para gestor (con sus proyectos).
+    assert client.get('/analytics/gerencial').status_code == 200
+    # Un proyecto no asignado no se abre.
+    otro = client.get('/analytics/claro')
+    assert otro.status_code == 302 and otro.headers['Location'].endswith('/')
+    # El dashboard de Cotizaciones también muestra solo su proyecto.
+    cot = client.get('/analytics/cotizaciones')
+    assert cot.status_code == 200
+    texto = cot.get_data(as_text=True)
+    assert 'SCOPE-Cotizaciones-ENTEL' in texto and 'SCOPE-Cotizaciones-CLARO' not in texto
+
+
+@pytest.mark.parametrize('rol', ['supervisor', 'suport'])
+def test_supervisor_y_suport_ven_dashboards_de_todos_los_proyectos(app, client, universo, rol):
+    asignar(app, universo, ['FLM - ENTEL'])
+    uid, ids, _ = universo
+    clave = 'CM-SCOPE-CLARO-DASH'
+    with app.app_context():
+        p = Proyecto.query.filter_by(nombre='FLM - CLARO').one()
+        fila = NucleusData(proyecto_id=p.id, key_value=clave, data_json=json.dumps({
+            'Ticket Id': clave, 'Task Status': 'completed', 'Create Time': '2026-10-01 10:00:00'}))
+        db.session.add(fila)
+        db.session.get(Usuario, uid).rol = rol
+        db.session.commit()
+        rid = fila.id
+    try:
+        with client.session_transaction() as s:
+            s.update(user_id=uid, rol=rol, username='alcance-prueba',
+                     current_proyecto_id=ids['FLM - ENTEL'], current_proyecto_nombre='FLM - ENTEL')
+        r = client.get('/analytics/claro')
+        assert r.status_code == 200 and clave in r.get_data(as_text=True)
+        assert client.get('/analytics/gerencial').status_code == 200
+    finally:
+        with app.app_context():
+            db.session.delete(db.session.get(NucleusData, rid))
+            db.session.commit()
+
+
 @pytest.mark.parametrize('modulo,ruta', [('Cotizaciones', 'cotizaciones'), ('Rendicion', 'rendicion')])
 def test_dashboard_muestra_todos_los_proyectos(app, client, universo, modulo, ruta):
     # Analytics es una vista global: el dashboard muestra todos los proyectos

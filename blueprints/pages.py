@@ -614,6 +614,61 @@ def index():
     return html.replace(_MARCADOR_DATOS_TABLA, datos_json)
 
 
+# Roles que ven todos los proyectos en los dashboards (sin depender de su menú).
+ROLES_DASHBOARD_TODOS = ('zeno', 'suport', 'supervisor', 'admin')
+
+
+def _rol_dashboard():
+    return str(session.get('rol') or '').strip().lower()
+
+
+def _proyectos_todos_dashboard():
+    from services.utilidades import PROYECTOS_REMOVIDOS
+    return Proyecto.query.filter(Proyecto.nombre.notin_(PROYECTOS_REMOVIDOS)).order_by(Proyecto.id).all()
+
+
+def _resolver_proyecto_dor(nombres):
+    """Proyecto y restricciones para el dashboard operativo (DOR).
+    Gestor: solo sus proyectos asignados (su menú). Supervisor/suport/zeno/admin:
+    cualquier proyecto; zeno y suport sin restricciones, supervisor respeta las
+    restricciones explícitas que tenga asignadas.
+    """
+    rol = _rol_dashboard()
+    user_id = session.get('user_id')
+    if rol == 'contrata':
+        return None, None
+    proyectos = get_menu_proyectos(user_id, rol)
+    if rol in ROLES_DASHBOARD_TODOS:
+        proy = None
+        for nombre in nombres:
+            proy = Proyecto.query.filter_by(nombre=nombre).first()
+            if proy:
+                break
+        if proy is None:
+            return None, None
+        if rol in ('zeno', 'suport'):
+            return proy, {}
+        acceso = AccesoProyecto.query.filter_by(usuario_id=user_id, proyecto_id=proy.id).first()
+        if acceso and str(acceso.restricciones or '{}').strip() not in ('', '{}'):
+            try:
+                return proy, json.loads(acceso.restricciones or '{}')
+            except (ValueError, TypeError):
+                return proy, {}
+        return proy, {}
+    por_nombre = {p.nombre.strip().upper(): p for p in proyectos}
+    proy = next((por_nombre[nombre] for nombre in nombres if nombre in por_nombre), None)
+    if proy is None:
+        return None, None
+    acceso = AccesoProyecto.query.filter_by(usuario_id=user_id, proyecto_id=proy.id).first()
+    restricciones = {}
+    if acceso:
+        try:
+            restricciones = json.loads(acceso.restricciones or '{}')
+        except (ValueError, TypeError):
+            restricciones = {}
+    return proy, restricciones
+
+
 @bp.route('/dashboard')
 @login_required
 def dashboard():
@@ -632,19 +687,9 @@ def analytics_operativo():
         'pages.analytics_integratel': ('FLM - INTEGRATEL',),
         'pages.analytics_pext': ('FLM - PEXT', 'PEXT'),
     }.get(request.endpoint, ('FLM - ENTEL',))
-    por_nombre = {p.nombre.strip().upper(): p for p in proyectos}
-    proy = next((por_nombre[nombre] for nombre in nombres if nombre in por_nombre), None)
-    if user_rol in ('contrata', 'gestor') or proy is None:
+    proy, restricciones = _resolver_proyecto_dor(nombres)
+    if proy is None:
         return redirect(url_for('pages.index'))
-    restricciones = {}
-    if user_rol != 'zeno':
-        acceso = AccesoProyecto.query.filter_by(usuario_id=user_id, proyecto_id=proy.id).first()
-        if not acceso:
-            return redirect(url_for('pages.index'))
-        try:
-            restricciones = json.loads(acceso.restricciones or '{}')
-        except (ValueError, TypeError):
-            restricciones = {}
     def registros():
         from services.flm_excel import filas_si_activo
         filas_excel = filas_si_activo(proy.nombre)
@@ -665,7 +710,13 @@ def analytics_operativo():
     # Integratel, Entel y PEXT usan el mismo dashboard de operación diaria CM que Claro.
     operador = {'pages.analytics_integratel': 'INTEGRATEL', 'pages.analytics_pext': 'PEXT'}.get(request.endpoint, 'ENTEL')
     from services.dashboard_dor import indicadores as indicadores_dor, ultima_importacion
-    return render_template('dashboard_dor.html', dashboard=indicadores_dor(registros(), operador), ultima_import=ultima_importacion(proy.id),
+    if user_rol in ROLES_DASHBOARD_TODOS:
+        from services.alcance_proyectos import vista_global
+        with vista_global():
+            dashboard = indicadores_dor(registros(), operador)
+    else:
+        dashboard = indicadores_dor(registros(), operador)
+    return render_template('dashboard_dor.html', dashboard=dashboard, ultima_import=ultima_importacion(proy.id),
                            proyectos_list=proyectos, proyecto_nombre=proy.nombre, proyecto_id=proy.id)
 
 
@@ -673,15 +724,29 @@ def analytics_operativo():
 @login_required
 def analytics():
     user_id, user_rol, _ = get_session_info()
-    if puede_cotizaciones(user_id, user_rol, session.get('current_proyecto_nombre')):
-        return redirect(url_for('pages.analytics_liquidaciones'))
-    proyectos = {p.nombre.strip().upper() for p in get_menu_proyectos(user_id, user_rol)}
-    if user_rol not in ('contrata', 'gestor'):
+    if user_rol == 'gestor':
+        proyectos = get_menu_proyectos(user_id, user_rol)
+        nombres = {p.nombre.strip().upper() for p in proyectos}
         for nombre, endpoint in (('FLM - ENTEL', 'analytics_entel'), ('FLM - CLARO', 'analytics_claro'),
                                  ('FLM - INTEGRATEL', 'analytics_integratel'), ('FLM - PEXT', 'analytics_pext'),
                                  ('PEXT', 'analytics_pext')):
-            if nombre in proyectos:
+            if nombre in nombres:
                 return redirect(url_for('pages.' + endpoint))
+        if puede_cotizaciones(user_id, user_rol, session.get('current_proyecto_nombre')):
+            return redirect(url_for('pages.analytics_liquidaciones'))
+        if any(n in ('Caja Chica', 'Rendicion') for n in nombres):
+            return redirect(url_for('pages.analytics_rendicion'))
+        return redirect(url_for('pages.index'))
+    if user_rol == 'contrata':
+        return redirect(url_for('pages.index'))
+    if puede_cotizaciones(user_id, user_rol, session.get('current_proyecto_nombre')):
+        return redirect(url_for('pages.analytics_liquidaciones'))
+    proyectos = {p.nombre.strip().upper() for p in get_menu_proyectos(user_id, user_rol)}
+    for nombre, endpoint in (('FLM - ENTEL', 'analytics_entel'), ('FLM - CLARO', 'analytics_claro'),
+                             ('FLM - INTEGRATEL', 'analytics_integratel'), ('FLM - PEXT', 'analytics_pext'),
+                             ('PEXT', 'analytics_pext')):
+        if nombre in proyectos or (user_rol in ROLES_DASHBOARD_TODOS and Proyecto.query.filter_by(nombre=nombre).first()):
+            return redirect(url_for('pages.' + endpoint))
     return redirect(url_for('pages.index'))
 
 
@@ -694,20 +759,27 @@ def analytics_liquidaciones():
     from blueprints.refacturable import _registros
     from services.cotizacion_conceptos import clasificar
     from services.dashboard_liquidaciones import indicadores
-    fuentes = {}
-    registros = _registros(resumen=True, fuentes_control=fuentes)
-    for registro in registros:
-        datos = (fuentes.get(registro.get('id')) or ({}, None))[0] or {}
-        tipo, subtipo = clasificar(datos)
-        registro['tipo'] = tipo or str(datos.get('TIPO DE COTIZACION') or datos.get('TIPO DE CONCEPTO') or '').strip()
-        registro['subtipo'] = subtipo or str(datos.get('SUBTIPO DE COTIZACION') or datos.get('SUBTIPO DE CONCEPTO') or '').strip()
-    dashboard = indicadores(registros, mes=request.args.get('mes'),
-                            proyecto=request.args.get('proyecto', ''), etapa=request.args.get('etapa', ''),
-                            pagina=request.args.get('pagina', 1, type=int),
-                            casuistica=request.args.get('casuistica', ''),
-                            subtipo=request.args.get('subtipo', ''),
-                            estado=request.args.get('estado', ''),
-                            cotizacion=request.args.get('cotizacion', ''))
+    from services.alcance_proyectos import vista_global
+    def construir():
+        fuentes = {}
+        registros = _registros(resumen=True, fuentes_control=fuentes)
+        for registro in registros:
+            datos = (fuentes.get(registro.get('id')) or ({}, None))[0] or {}
+            tipo, subtipo = clasificar(datos)
+            registro['tipo'] = tipo or str(datos.get('TIPO DE COTIZACION') or datos.get('TIPO DE CONCEPTO') or '').strip()
+            registro['subtipo'] = subtipo or str(datos.get('SUBTIPO DE COTIZACION') or datos.get('SUBTIPO DE CONCEPTO') or '').strip()
+        return indicadores(registros, mes=request.args.get('mes'),
+                           proyecto=request.args.get('proyecto', ''), etapa=request.args.get('etapa', ''),
+                           pagina=request.args.get('pagina', 1, type=int),
+                           casuistica=request.args.get('casuistica', ''),
+                           subtipo=request.args.get('subtipo', ''),
+                           estado=request.args.get('estado', ''),
+                           cotizacion=request.args.get('cotizacion', ''))
+    if user_rol in ROLES_DASHBOARD_TODOS:
+        with vista_global():
+            dashboard = construir()
+    else:
+        dashboard = construir()
     return render_template('dashboard_liquidaciones.html', dashboard=dashboard,
                            proyectos_list=get_menu_proyectos(user_id, user_rol))
 
@@ -716,13 +788,23 @@ def analytics_liquidaciones():
 @login_required
 def analytics_gerencial():
     user_id, user_rol, _ = get_session_info()
-    if user_rol in ('contrata', 'gestor'):
+    if user_rol == 'contrata':
         return redirect(url_for('pages.index'))
-    proyectos = get_menu_proyectos(user_id, user_rol)
-    # Operación FLM, Caja Chica, cotizaciones y alertas.
     from services.dashboard_gerencial_v2 import resumen as resumen_v2
+    if user_rol in ROLES_DASHBOARD_TODOS:
+        from services.alcance_proyectos import vista_global
+        proyectos = _proyectos_todos_dashboard()
+        with vista_global():
+            dashboard = resumen_v2(proyectos, request.args.get('periodo', 'mes'))
+    else:
+        proyectos = get_menu_proyectos(user_id, user_rol)
+        familias = None
+        if user_rol == 'gestor':
+            from services.recursos_flm import familias_permitidas
+            familias = familias_permitidas()
+        dashboard = resumen_v2(proyectos, request.args.get('periodo', 'mes'), familias=familias)
     return render_template('dashboard_gerencial_v2.html', proyectos_list=proyectos,
-                           dashboard=resumen_v2(proyectos, request.args.get('periodo', 'mes')))
+                           dashboard=dashboard)
 
 
 @bp.route('/analytics/claro')
@@ -731,15 +813,9 @@ def analytics_gerencial():
 def analytics_claro():
     user_id,user_rol,pid=get_session_info()
     proyectos=get_menu_proyectos(user_id,user_rol)
-    proy=next((p for p in proyectos if p.nombre.strip().upper()=='FLM - CLARO'),None)
-    if user_rol in ('contrata','gestor') or proy is None:
+    proy, restricciones = _resolver_proyecto_dor(('FLM - CLARO',))
+    if proy is None:
         return redirect(url_for('pages.index'))
-    restricciones={}
-    if user_rol!='zeno':
-        acceso=AccesoProyecto.query.filter_by(usuario_id=user_id,proyecto_id=proy.id).first()
-        if not acceso:return redirect(url_for('pages.index'))
-        try:restricciones=json.loads(acceso.restricciones or '{}')
-        except (ValueError,TypeError):return redirect(url_for('pages.index'))
     def registros():
         from services.flm_excel import filas_si_activo
         filas_excel = filas_si_activo(proy.nombre)
@@ -763,7 +839,13 @@ def analytics_claro():
             try:d=json.loads(fila.data_json)
             except (ValueError,TypeError):continue
             if isinstance(d,dict):d['_key']=fila.key_value;yield d
-    return render_template('dashboard_dor.html',dashboard=indicadores_dor(registros(),'CLARO',filas_dataper()),ultima_import=ultima_importacion(proy.id),
+    if user_rol in ROLES_DASHBOARD_TODOS:
+        from services.alcance_proyectos import vista_global
+        with vista_global():
+            dashboard = indicadores_dor(registros(),'CLARO',filas_dataper())
+    else:
+        dashboard = indicadores_dor(registros(),'CLARO',filas_dataper())
+    return render_template('dashboard_dor.html',dashboard=dashboard,ultima_import=ultima_importacion(proy.id),
                            proyectos_list=proyectos,proyecto_nombre=proy.nombre,proyecto_id=proy.id)
 
 
@@ -781,7 +863,10 @@ def analytics_cotizaciones():
         return redirect(url_for('pages.index'))
     from services.alcance_proyectos import vista_global
     from services import dashboard_refacturable
-    with vista_global():
+    if user_rol in ROLES_DASHBOARD_TODOS:
+        with vista_global():
+            dashboard = dashboard_refacturable.indicadores(dashboard_refacturable.filas_cotizaciones(proy.id))
+    else:
         dashboard = dashboard_refacturable.indicadores(dashboard_refacturable.filas_cotizaciones(proy.id))
     return render_template('dashboard_cotizaciones.html', dashboard=dashboard,
                            proyectos_list=proyectos, proyecto_nombre='Cotizaciones', proyecto_id=proy.id)
@@ -791,16 +876,22 @@ def analytics_cotizaciones():
 @login_required
 def analytics_rendicion():
     """Dashboard de Caja Chica: el refacturable (lo que cobraremos al cliente) contado
-    como historia. Analytics es una vista global: muestra todos los proyectos."""
+    como historia. Supervisor/suport/zeno ven todos los proyectos; el gestor, solo los suyos."""
     user_id, user_rol, pid = get_session_info()
     proyectos = get_menu_proyectos(user_id, user_rol)
-    if not any(p.nombre in ('Caja Chica', 'Rendicion') for p in proyectos):
+    if user_rol == 'contrata':
+        return redirect(url_for('pages.index'))
+    if user_rol not in ROLES_DASHBOARD_TODOS and not any(p.nombre in ('Caja Chica', 'Rendicion') for p in proyectos):
         return redirect(url_for('pages.analytics'))
     from services import dashboard_caja_chica
     from services.operaciones import ahora_peru
     hoy = ahora_peru().date()
-    dashboard = dashboard_caja_chica.indicadores(
-        dashboard_caja_chica.filas_caja_chica(dashboard_caja_chica.desde_de(hoy)), hoy)
+    filas = dashboard_caja_chica.filas_caja_chica(dashboard_caja_chica.desde_de(hoy))
+    if user_rol not in ROLES_DASHBOARD_TODOS:
+        from services.recursos_flm import familias_permitidas
+        familias = familias_permitidas()
+        filas = (f for f in filas if str(f.get('c') or '').upper() in familias)
+    dashboard = dashboard_caja_chica.indicadores(filas, hoy)
     return render_template('dashboard_rendicion.html', dashboard=dashboard,
                            proyectos_list=proyectos, proyecto_nombre='Caja Chica', proyecto_id=None)
 
@@ -819,7 +910,12 @@ def analytics_cobranza():
         return redirect(url_for('pages.analytics'))
     from blueprints.refacturable import _registros
     from services.dashboard_cobranza import indicadores
-    dashboard = indicadores(_registros())
+    from services.alcance_proyectos import vista_global
+    if user_rol in ROLES_DASHBOARD_TODOS:
+        with vista_global():
+            dashboard = indicadores(_registros())
+    else:
+        dashboard = indicadores(_registros())
     return render_template('dashboard_cobranza.html', dashboard=dashboard,
                            proyectos_list=proyectos, proyecto_nombre='Cobranza',
                            proyecto_id=None, data_total=dashboard['total'], data_limite=dashboard['total'])

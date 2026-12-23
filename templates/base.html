@@ -79,7 +79,7 @@
                 {% set _flm_nombres = ['FLM - ENTEL','FLM - INTEGRATEL','FLM - CLARO','FLM - PEXT'] %}
                 {% set _ve_flm = _nombres | select('in', _flm_nombres) | list %}
 
-                {% if _rol not in ['gestor', 'contrata'] %}
+                {% if _rol != 'contrata' %}
                 <div class="sidebar-section-label">Indicadores</div>
                 <a href="/analytics" class="sidebar-link {% if request.path.startswith('/analytics') or request.path == '/dashboard' %}active{% endif %}" data-nav="/analytics" title="Liquidaciones">
                     <i class="fa-solid fa-chart-pie"></i> <span class="sidebar-link-text">Liquidaciones</span>

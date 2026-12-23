@@ -11,6 +11,9 @@
         ('/analytics/pext', 'img:pext', 'PEXT'),
     ]),
 ] %}
+{% set _rol_dash = (session.get('rol') or '')|lower %}
+{% set _nombres_dash = (proyectos_list | map(attribute='nombre') | list) if proyectos_list is defined else [] %}
+{% set _urls_operadores = ['/analytics/entel', '/analytics/claro', '/analytics/integratel', '/analytics/pext'] %}
 <nav class="dash-switch" aria-label="Elegir dashboard">
     {% for titulo, items in _grupos %}
     {% if not loop.first %}<span class="dash-switch-sep" aria-hidden="true"></span>{% endif %}
@@ -18,10 +21,13 @@
         <span class="dash-switch-grupo-titulo" aria-hidden="true">{{ titulo }}</span>
         <div class="dash-switch-pista">
             {% for url, icon, label in items %}
+            {% set _mostrar = _rol_dash != 'gestor' or url not in _urls_operadores or ('FLM - ' ~ (url.rsplit('/', 1)[-1]|upper)) in _nombres_dash or (label == 'PEXT' and 'PEXT' in _nombres_dash) %}
+            {% if _mostrar %}
             {% set activo = request.path == url %}
             <a href="{{ url }}" class="dash-switch-item{% if activo %} is-active{% endif %}"{% if activo %} aria-current="page"{% endif %}>
                 {% if icon.startswith('img:') %}<img class="dash-switch-logo" src="/static/img/project-{{ icon[4:] }}.svg?v=1" width="14" height="14" alt="" aria-hidden="true">{% else %}<i class="fa-solid {{ icon }}" aria-hidden="true"></i>{% endif %} {{ label }}
             </a>
+            {% endif %}
             {% endfor %}
         </div>
     </div>

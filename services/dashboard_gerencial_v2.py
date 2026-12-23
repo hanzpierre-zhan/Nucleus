@@ -78,14 +78,16 @@ def _operacion(menu, desde, hasta):
     return salida
 
 
-def _caja_chica(hoy):
+def _caja_chica(hoy, familias=None):
     """Lo depositado y aún no cerrado: por rendir (con antigüedad), en revisión, rechazado sin corregir y rendido."""
     from models import CajaChicaItem, CajaChicaSolicitud
-    filas = (CajaChicaItem.query.join(CajaChicaSolicitud, CajaChicaSolicitud.id == CajaChicaItem.solicitud_id)
-             .filter(CajaChicaSolicitud.estado == 'DEPOSITADO')
-             .with_entities(CajaChicaItem.estado, CajaChicaItem.monto, CajaChicaItem.monto_gastado,
-                            CajaChicaSolicitud.id, CajaChicaSolicitud.codigo, CajaChicaSolicitud.tecnico,
-                            CajaChicaSolicitud.proyecto, CajaChicaSolicitud.depositado_en).all())
+    consulta = (CajaChicaItem.query.join(CajaChicaSolicitud, CajaChicaSolicitud.id == CajaChicaItem.solicitud_id)
+                .filter(CajaChicaSolicitud.estado == 'DEPOSITADO'))
+    if familias is not None:
+        consulta = consulta.filter(CajaChicaSolicitud.proyecto.in_(sorted(familias)))
+    filas = (consulta.with_entities(CajaChicaItem.estado, CajaChicaItem.monto, CajaChicaItem.monto_gastado,
+                                    CajaChicaSolicitud.id, CajaChicaSolicitud.codigo, CajaChicaSolicitud.tecnico,
+                                    CajaChicaSolicitud.proyecto, CajaChicaSolicitud.depositado_en).all())
     total = {'por_rendir': Decimal(0), 'rechazado': Decimal(0), 'en_revision': Decimal(0), 'rendido': Decimal(0)}
     cuenta = defaultdict(int)
     sol_rechazo = set()
@@ -156,13 +158,13 @@ def _cotizaciones(hoy):
             'en_cliente': sorted(en_cliente, key=lambda x: -x['dias']), 'sin_wo': sin_wo, 'sin_fotos': sin_fotos}
 
 
-def resumen(proyectos, periodo='mes', hoy=None):
+def resumen(proyectos, periodo='mes', hoy=None, familias=None):
     hoy = hoy or _hoy()
     periodo = periodo if periodo in PERIODOS else 'mes'
     desde, hasta = rango(periodo, hoy)
     menu = {p.nombre for p in proyectos}
     operacion = _operacion(menu, desde, hasta)
-    caja = _caja_chica(hoy) if 'Caja Chica' in menu else None
+    caja = _caja_chica(hoy, familias=familias) if 'Caja Chica' in menu else None
     cot = _cotizaciones(hoy) if 'Cotizaciones' in menu else None
     vencidos = sorted((v for o in operacion for v in o['vencidos']), key=lambda x: -x['horas'])
     for o in operacion:
