@@ -2,7 +2,7 @@
 .di-page.dl-page {
   display: flex; flex-direction: column; gap: 8px;
   flex: 1 1 auto; min-height: 0; height: 100%; width: 100%;
-  padding: 9px 15px 11px; overflow: hidden; box-sizing: border-box;
+  padding: 14px 20px 11px; overflow: hidden; box-sizing: border-box;
   color: var(--ios-label, #16253b);
   --dl-panel: var(--ios-card-bg, #ffffff);
   --dl-linea: var(--ios-hairline, #d8e0eb);
@@ -15,8 +15,8 @@
 /* Cabecera + filtros completos (incluye Cotización). */
 .dl-page .dashboard-switch-bar { margin-bottom: 0; padding: 2px 8px; border-radius: 12px; }
 .di-page.dl-page .dashboard-header {
-  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'title' 'filters';
-  gap: 6px; align-items: stretch; margin: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'filters';
+  gap: 0; align-items: stretch; margin: 0;
 }
 .di-page.dl-page .dashboard-header .dashboard-title-line { grid-area: title; }
 .di-page.dl-page .dashboard-header h1 { font-size: 19px; line-height: 23px; margin: 0; letter-spacing: -.4px; }

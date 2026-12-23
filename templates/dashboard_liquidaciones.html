@@ -2,14 +2,14 @@
 {% block title %}Liquidaciones · Nucleus{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/analytics-comun.css', v=10) }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard-liquidaciones.css', v=10) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard-liquidaciones.css', v=11) }}">
 {% from '_dashboard_header.html' import dashboard_header with context %}
 {% set d = dashboard %}
 {% macro soles(monto) -%}S/ {{ '{:,.2f}'.format(monto or 0) }}{%- endmacro %}
 {% macro pct(parte, base) -%}{{ ((parte / base * 100) if base else 0)|round(1) }} %{%- endmacro %}
 {% macro ancho(parte, base) -%}{{ ((parte / base * 100) if base else 0)|round(1) }}{%- endmacro %}
 <section class="di-page dl-page" aria-label="Liquidaciones">
-  {% call dashboard_header('Liquidaciones', '', '', 6) %}
+  {% call dashboard_header('', '', '', 6) %}
     <form class="di-filters dl-filtros" method="get">
       <label>Mes
         <select name="mes">

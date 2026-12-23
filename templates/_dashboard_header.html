@@ -2,7 +2,7 @@
 {% macro dashboard_header(title, subtitle='', context_text='', filter_count=4) -%}
 <div class="dashboard-switch-bar">{% include '_dash_switch.html' %}</div>
 <header class="dash-header dashboard-header" style="--dash-filter-count:{{ filter_count }}">
-  <div class="dash-heading dashboard-title-line"><h1>{{ title }}</h1>{% if subtitle %}<span>{{ subtitle }}</span>{% endif %}</div>
+  {% if title %}<div class="dash-heading dashboard-title-line"><h1>{{ title }}</h1>{% if subtitle %}<span>{{ subtitle }}</span>{% endif %}</div>{% endif %}
   {{ caller() }}
   {% if context_text %}<p class="dashboard-header-context">{{ context_text }}</p>{% endif %}
 </header>
