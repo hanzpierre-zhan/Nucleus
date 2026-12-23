@@ -992,7 +992,7 @@
       const montoTexto = montoPagado.value.trim();
       if (!montoTexto || !(num(montoTexto) > 0)) throw Error('Escribe el monto pagado.');
       const urls = [];
-      for (const archivo of fotosPago.archivos) urls.push((await subir('/api/cotizacion/subir_pago', c.key, archivo)).url);
+      for (const item of fotosPago.archivos) urls.push((await subir('/api/cotizacion/subir_pago', c.key, item.archivo)).url);
       const r = await fetch('/api/cot-new/pagar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key, foto: urls[0], fotos: urls, monto: montoTexto})});
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw Error(j.error || 'No se pudo registrar el pago.');
@@ -1894,6 +1894,7 @@
     else if (p === 'cajachica') {
       if (c.vinculo_cc && c.vinculo_cc.id) verCaja();
       else lista.push(['Registrar pago', 'cn-verde', 'fa-money-bill-wave', () => pagar(c)]);
+      lista.push(['Derivar a Proveedor', 'cn-morado', 'fa-file-invoice', () => moverA(c, 'cajachica', 'proveedor', 'Proveedor')]);
       lista.push(['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     } else if (p === 'proveedor') {
       if (regular || !c['FECHA PAGO']) lista.push(['Cargar voucher de depósito', 'cn-verde', 'fa-receipt', () => pagar(c)]);

@@ -34,7 +34,7 @@ def test_pago_tiene_un_solo_monto_editable(app, auth_client, servidor, tipo, tab
             'FECHA APROBACION': '2026-12-18 10:00:00',
         })))
         db.session.commit()
-    url_foto = '/api/cotizacion/correo/%d/%s/pago_prueba.png?v=1' % (pid, clave)
+    prefijo_foto = '/api/cotizacion/correo/%d/%s/pago_' % (pid, clave)
     try:
         with pw.sync_playwright() as play:
             navegador = play.chromium.launch()
@@ -44,13 +44,13 @@ def test_pago_tiene_un_solo_monto_editable(app, auth_client, servidor, tipo, tab
             pagina = contexto.new_page()
             pagina.route('**/api/perfil-personal', lambda ruta: ruta.fulfill(
                 json={'perfil': {'fecha_nacimiento': '1990-01-01'}, 'cumpleanos': []}))
-            pagina.route('**/api/cotizacion/subir_pago', lambda ruta: ruta.fulfill(
-                json={'success': True, 'url': url_foto, 'nombre': 'pago_prueba.png'}))
             pagina.goto(servidor + '/cot-new/')
             pagina.locator('.cn-tab[data-tab="%s"]' % tab).click()
             pagina.locator('#cc-buscar').fill(clave)
             pagina.locator('#cn-lista a.cc-codigo-link', has_text=clave).click()
             dialogo = pagina.locator('#cc-solicitud-dialogo[open]')
+            if tab == 'cajachica':
+                pw.expect(dialogo.get_by_role('button', name='Derivar a Proveedor', exact=True)).to_be_visible()
             dialogo.get_by_role('button', name=accion, exact=True).click()
             rotulo = 'Monto pagado (S/)'
             monto = dialogo.get_by_label(rotulo, exact=True)
@@ -61,13 +61,17 @@ def test_pago_tiene_un_solo_monto_editable(app, auth_client, servidor, tipo, tab
             # El monto se escribe según la captura del depósito (puede ser distinto al subtotal + FEE).
             monto.fill('50')
             monto.blur()
-            dialogo.locator('input[type="file"]').set_input_files(
-                {'name': 'pago_prueba.png', 'mimeType': 'image/png', 'buffer': _png()})
+            dialogo.locator('input[type="file"]').set_input_files([
+                {'name': 'pago_prueba_1.png', 'mimeType': 'image/png', 'buffer': _png()},
+                {'name': 'pago_prueba_2.png', 'mimeType': 'image/png', 'buffer': _png()},
+            ])
             with pagina.expect_response(lambda r: '/api/cot-new/pagar' in r.url and r.request.method == 'POST') as resp:
                 dialogo.get_by_role('button', name=confirmar, exact=True).click()
             assert resp.value.ok, resp.value.text()
             assert resp.value.request.post_data_json['monto'] == '50'
-            assert len(resp.value.request.post_data_json['fotos']) == 1
+            urls = resp.value.request.post_data_json['fotos']
+            assert len(urls) == 2 and len(set(urls)) == 2
+            assert all(url.startswith(prefijo_foto) and url.split('?')[0].endswith('.png') for url in urls)
             ok = pagina.locator('#nucleus-dialog-ok')
             pw.expect(ok).to_be_visible()
             ok.click()
@@ -75,8 +79,11 @@ def test_pago_tiene_un_solo_monto_editable(app, auth_client, servidor, tipo, tab
         with app.app_context():
             datos = json.loads(NucleusData.query.filter_by(proyecto_id=pid, key_value=clave).one().data_json)
             assert datos['MONTO PAGADO'] == '50.00'
-            assert datos['FOTO PAGO'] == url_foto
+            assert datos['FOTO PAGO'] == urls[0]
+            assert datos['_FOTOS_PAGO'] == urls
             assert datos['FECHA PAGO']
+        assert auth_client.get(urls[0]).status_code == 200
+        assert auth_client.get(urls[1]).status_code == 200
     finally:
         with app.app_context():
             NucleusData.query.filter_by(proyecto_id=pid, key_value=clave).delete()
