@@ -433,9 +433,11 @@ def test_material_y_dataper_formularios(auth_client, servidor):
                     pw.expect(fila.locator('.vn-cargo')).to_contain_text('TÉCNICO DE MANTENIMIENTO')
                     estilo_fila = fila.evaluate('''e => {
                       const s = getComputedStyle(e);
-                      return {font: parseFloat(s.fontSize), alto: parseFloat(s.minHeight), interlineado: parseFloat(s.lineHeight)};
+                      return {font: parseFloat(s.fontSize), alto: parseFloat(s.minHeight),
+                        interlineado: parseFloat(s.lineHeight), relleno: parseFloat(s.paddingTop)};
                     }''')
-                    assert estilo_fila['font'] >= 13 and estilo_fila['alto'] >= 54 and estilo_fila['interlineado'] > estilo_fila['font']
+                    assert estilo_fila['font'] >= 12 and estilo_fila['alto'] <= 44
+                    assert estilo_fila['interlineado'] < 17 and estilo_fila['relleno'] <= 6
                     page.get_by_role('button', name='Acciones de Persona de prueba', exact=True).click()
                     menuitems = page.get_by_role('menuitem').all_text_contents()
                     assert [x.strip() for x in menuitems] == ['Editar', 'Reactivar', 'Resetear']

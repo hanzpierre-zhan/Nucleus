@@ -440,17 +440,17 @@ body.dark-mode .vn-cargo {
 }
 /* Dataper: filas con más aire y texto más legible, como la tabla de Usuarios. */
 .vn-dataper .cc-tabla .cc-resumen {
-  min-height: 56px; padding: 14px 16px; gap: 14px;
-  font-size: 13.5px; line-height: 1.45; font-weight: 500;
+  box-sizing: border-box; min-height: 44px; padding: 6px 14px; gap: 12px;
+  font-size: 12.5px; line-height: 1.3; font-weight: 500;
 }
 .vn-dataper .cc-tabla .cc-resumen > span:not(.cc-seleccion):not(.cc-col-acciones) {
-  min-width: 0; font-size: 13px; line-height: 1.4; font-weight: 500;
+  min-width: 0; font-size: 12.5px; line-height: 1.3; font-weight: 500;
   letter-spacing: 0; overflow-wrap: anywhere;
 }
 .vn-dataper .cc-tabla .cc-resumen > .cc-col-acciones { gap: 8px !important; }
-.vn-dataper .cc-tabla .vn-cargo { font-size: 12px; padding: 5px 10px; }
+.vn-dataper .cc-tabla .vn-cargo { font-size: 11.5px; padding: 4px 8px; }
 @media (max-width: 700px) {
-  .vn-dataper .cc-tabla .cc-resumen { min-height: 50px; padding-block: 11px; gap: 10px; }
+  .vn-dataper .cc-tabla .cc-resumen { min-height: 42px; padding-block: 5px; gap: 9px; }
 }
 
 /* Ficha Dataper y ejemplos de alta de Material. */
