@@ -396,6 +396,26 @@ body.dark-mode .cc-tabla .cc-fila-solicitud.vn-fila-cesada:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Dataper: tuerca de acciones + foto del técnico en círculo. */
+body .cn-gestion .cc-acciones-rapidas .cn-redondo.vn-tuerca { background: #334155 !important; }
+body .cn-gestion .cc-acciones-rapidas .cn-redondo.vn-tuerca:hover,
+body .cn-gestion .cc-acciones-rapidas .cn-redondo.vn-tuerca[aria-expanded="true"] { background: #1d4ed8 !important; }
+.vn-tuerca i { transition: transform .25s; }
+.vn-tuerca[aria-expanded="true"] i { transform: rotate(60deg); }
+.vn-avatar {
+  display: inline-grid; place-items: center; flex: none; box-sizing: border-box;
+  width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; overflow: hidden;
+  background: linear-gradient(135deg, #64748b, #334155); color: #fff;
+  font: 800 11px/1 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .3px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ios-label, #fff) 22%, transparent), 0 2px 6px rgba(0, 0, 0, .28);
+}
+button.vn-avatar.vn-avatar-foto { cursor: pointer; transition: transform .15s, box-shadow .15s; }
+button.vn-avatar.vn-avatar-foto:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 0 0 2px #3b82f6, 0 2px 8px rgba(0, 0, 0, .3);
+}
+button.vn-avatar:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
+.vn-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 /* Ficha Dataper y ejemplos de alta de Material. */
 .vn-ficha-personal {

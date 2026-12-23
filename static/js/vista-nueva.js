@@ -45,7 +45,7 @@
   // ── Encabezado con ordenar, filtrar y buscar por columna ──
   function plantilla() {
     const anchos = columnas.map(c => c.length > 18 ? 'minmax(170px, 1.4fr)' : 'minmax(120px, 1fr)');
-    const anchoAcciones = cfg.slug === 'dataper' && filas.some(f => f.foto_perfil) ? 140 : 112;
+    const anchoAcciones = esDataper ? 92 : 112;
     $('cn-tabla').style.setProperty('--cc-min', (columnas.length * 150 + anchoAcciones + (eliminar ? 52 : 0)) + 'px');
     return [...(eliminar ? ['52px'] : []), anchoAcciones + 'px', ...anchos].join(' ');
   }
@@ -163,6 +163,89 @@
   const botonEstado = (f, grande) => esCesado(f)
     ? redondo('Reactivar (pasar a ACTIVO)', 'cn-verde', 'fa-user-check', () => cambiarEstado(f), grande)
     : redondo('Cesar (pasar a CESADO)', 'cn-rojo', 'fa-user-xmark', () => cambiarEstado(f), grande);
+  // Dataper: las acciones van en la tuerca y la foto del técnico en una bola.
+  let menuAcciones = null, anclaMenuAcciones = null;
+  function cerrarMenuAcciones() {
+    if (anclaMenuAcciones) anclaMenuAcciones.setAttribute('aria-expanded', 'false');
+    if (menuAcciones) menuAcciones.remove();
+    menuAcciones = null; anclaMenuAcciones = null;
+  }
+  function opcionesDataper(f) {
+    const lista = [{texto: cfg.editar ? 'Ver y editar' : 'Ver detalle', clase: cfg.editar ? 'cn-azul' : 'cn-neutro',
+      icono: cfg.editar ? 'fa-pen' : 'fa-eye', accion: () => verDetalle(f)}];
+    if (cfg.editar) lista.push(esCesado(f)
+      ? {texto: 'Reactivar (pasar a ACTIVO)', clase: 'cn-verde', icono: 'fa-user-check', accion: () => cambiarEstado(f)}
+      : {texto: 'Cesar (pasar a CESADO)', clase: 'cn-rojo', icono: 'fa-user-xmark', accion: () => cambiarEstado(f)});
+    if (cfg.clave_portal) lista.push({texto: 'Restablecer clave del portal', clase: 'cn-naranja', icono: 'fa-key', accion: () => restablecerClave(f)});
+    if (f.foto_perfil) lista.push({texto: 'Ver foto de perfil', clase: 'cn-morado', icono: 'fa-image', accion: () => verFotoPerfil(f)});
+    return lista;
+  }
+  function abrirMenuDataper(f, boton) {
+    if (menuAcciones && anclaMenuAcciones === boton) { cerrarMenuAcciones(); return; }
+    cerrarMenuAcciones();
+    const menu = el('div', 'cn-menu vn-menu-acciones');
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'Acciones de ' + (f.datos.TECNICO || f.key));
+    for (const op of opcionesDataper(f)) {
+      const b = el('button', 'cn-menu-item' + (op.clase ? ' ' + op.clase : ''));
+      b.type = 'button'; b.setAttribute('role', 'menuitem');
+      b.append(icono(op.icono), el('span', null, op.texto));
+      b.addEventListener('click', e => {
+        e.stopPropagation(); cerrarMenuAcciones();
+        Promise.resolve().then(op.accion).catch(err => avisar(err.message));
+      });
+      menu.append(b);
+    }
+    menu.addEventListener('click', e => e.stopPropagation());
+    document.body.append(menu);
+    const rect = boton.getBoundingClientRect(), caja = menu.getBoundingClientRect();
+    const zoom = menu.offsetWidth ? caja.width / menu.offsetWidth : 1;
+    let left = rect.right + 6;
+    if (left + caja.width > innerWidth - 8) left = rect.left - caja.width - 6;
+    left = Math.max(8, Math.min(left, innerWidth - caja.width - 8));
+    const top = Math.max(8, Math.min(rect.top + rect.height / 2 - caja.height / 2, innerHeight - caja.height - 8));
+    menu.style.top = (top / zoom) + 'px';
+    menu.style.left = (left / zoom) + 'px';
+    boton.setAttribute('aria-expanded', 'true');
+    menuAcciones = menu; anclaMenuAcciones = boton;
+  }
+  document.addEventListener('click', e => { if (menuAcciones && !menuAcciones.contains(e.target)) cerrarMenuAcciones(); });
+  window.addEventListener('resize', cerrarMenuAcciones);
+  document.addEventListener('scroll', cerrarMenuAcciones, true);
+  function tuercaDataper(f) {
+    const nombre = f.datos.TECNICO || f.key;
+    const b = el('button', 'cc-rapida cn-redondo cn-neutro vn-tuerca');
+    b.type = 'button'; b.title = 'Acciones de ' + nombre; b.setAttribute('aria-label', 'Acciones de ' + nombre);
+    b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false');
+    b.append(icono('fa-gear'));
+    b.addEventListener('click', e => { e.stopPropagation(); abrirMenuDataper(f, b); });
+    return b;
+  }
+  function inicialesDataper(nombre) {
+    const partes = String(nombre || '').trim().split(/\s+/).filter(Boolean);
+    if (!partes.length) return '?';
+    if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+    return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
+  }
+  function avatarDataper(f) {
+    const nombre = f.datos.TECNICO || f.key;
+    if (!f.foto_perfil) {
+      const bola = el('span', 'vn-avatar vn-avatar-iniciales', inicialesDataper(nombre));
+      bola.setAttribute('aria-hidden', 'true'); bola.title = 'Sin foto de perfil';
+      return bola;
+    }
+    const b = el('button', 'vn-avatar vn-avatar-foto');
+    b.type = 'button'; b.title = 'Ver foto de perfil de ' + nombre; b.setAttribute('aria-label', 'Ver foto de perfil de ' + nombre);
+    const img = el('img'); img.src = f.foto_perfil; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+    img.addEventListener('error', () => {
+      img.remove(); b.append(el('span', null, inicialesDataper(nombre)));
+      b.classList.remove('vn-avatar-foto'); b.classList.add('vn-avatar-iniciales');
+      b.disabled = true; b.style.cursor = 'default'; b.title = 'Sin foto de perfil'; b.removeAttribute('aria-label');
+    });
+    b.append(img);
+    b.addEventListener('click', e => { e.stopPropagation(); Promise.resolve().then(() => verFotoPerfil(f)).catch(err => avisar(err.message)); });
+    return b;
+  }
   function acciones(f) {
     const lista = [redondo(cfg.editar ? 'Ver y editar' : 'Ver detalle', cfg.editar ? 'cn-azul' : 'cn-neutro', cfg.editar ? 'fa-pen' : 'fa-eye', () => verDetalle(f))];
     if (cfg.slug === 'dataper' && cfg.editar) lista.push(botonEstado(f));
@@ -424,6 +507,7 @@
 
   // ── Pintar ──
   function pintar() {
+    cerrarMenuAcciones();
     document.querySelectorAll('.cn-tab').forEach(b => { b.classList.toggle('activa', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
     document.querySelectorAll('[data-cuenta]').forEach(n => { n.textContent = filas.filter(f => coincidePestana(f, n.dataset.cuenta)).length.toLocaleString('es-PE'); });
     if (cfg.suma) document.querySelectorAll('[data-plata]').forEach(p => {
@@ -449,7 +533,8 @@
         fila.append(celda);
       }
       const controles = el('span', 'cc-acciones-rapidas cc-col-acciones');
-      controles.append(...(esUsuarios ? [redondo('Ver y editar', 'cn-azul', 'fa-pen', () => verUsuario(f))] : acciones(f)));
+      if (esDataper) controles.append(tuercaDataper(f), avatarDataper(f));
+      else controles.append(...(esUsuarios ? [redondo('Ver y editar', 'cn-azul', 'fa-pen', () => verUsuario(f))] : acciones(f)));
       fila.append(controles);
       for (const c of columnas) {
         const texto = valor(f, c);
@@ -527,7 +612,7 @@
     if (a === 'restablecer') { columnas = [...columnasBase]; try { localStorage.removeItem(memoria + '-columnas'); } catch (_) {} }
     limite = POR_PAGINA; pintar();
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('cn-filtro').hidden = true; cerrarMenu(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('cn-filtro').hidden = true; cerrarMenu(); cerrarMenuAcciones(); } });
 
   async function cargar() {
     const r = await fetch('/api/vista/' + cfg.slug + '/lista'); const j = await r.json().catch(() => ({}));

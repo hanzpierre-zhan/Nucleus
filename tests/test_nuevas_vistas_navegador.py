@@ -419,7 +419,8 @@ def test_material_y_dataper_formularios(auth_client, servidor):
                         colores = fila.evaluate('''fila => [fila, ...fila.querySelectorAll('.cc-seleccion, .cc-col-acciones')]
                             .map(celda => getComputedStyle(celda).backgroundColor)''')
                         assert len(colores) == 3 and len(set(colores)) == 1
-                    page.get_by_role('button', name='Ver y editar', exact=True).first.click()
+                    page.get_by_role('button', name='Acciones de Persona de prueba', exact=True).click()
+                    page.get_by_role('menuitem', name='Ver y editar', exact=True).click()
                     pw.expect(dialogo.get_by_role('heading', name='Identificación', exact=True)).to_be_visible()
                     pw.expect(dialogo.locator('[data-campo="DOCUMENTO"]')).to_have_value('99999999')
         finally:
