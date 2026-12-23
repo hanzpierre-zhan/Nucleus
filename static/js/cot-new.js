@@ -22,6 +22,8 @@
   const puedeAdminCampos = seccion.dataset.adminCampos === 'si';
   // zeno, suport y admin: pueden devolver un sustento aprobado a Sustentar.
   const puedeReabrirSustento = seccion.dataset.adminSustento === 'si';
+  // Temporal: datos bancarios del depósito en la ventana Aprobar (solicitud REF-). Ocultos hasta definirlos.
+  const CAMPOS_DEPOSITO_APROBACION = false;
   const seleccionadas = new Set();
   const botonEliminar = $('cc-eliminar');
   let eliminando = false;
@@ -35,6 +37,7 @@
   dialogo.querySelector('form[method="dialog"]').addEventListener('submit', cerrarDetalle);
   dialogo.addEventListener('cancel', cerrarDetalle);
   dialogo.addEventListener('close', () => {
+    cerrarDesplegable();
     if (!dialogo.open) guardarAlCerrar = null;
   });
   const NOMBRE_TAB = Object.fromEntries([...document.querySelectorAll('.cn-tab')].map(b => [b.dataset.tab, b.textContent.trim().replace(/\s+\d+\s+S\/.*$/s, '').trim()]));
@@ -262,8 +265,9 @@
   const plano = t => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
   function plantilla() {
-    const maxBotones = puedeGestionar ? 5 + Number(soloPendientes) : 1;
-    const anchoAcciones = Math.max(88, maxBotones * 30 + (maxBotones - 1) * 6 + 16);
+    // Solo dos botones por fila: Entregables y Acciones (o Ver detalle).
+    const maxBotones = 2;
+    const anchoAcciones = maxBotones * 30 + (maxBotones - 1) * 6 + 16;
     const cols = columnasTab();
     const minimo = cols.reduce((s, c) => s + parseInt(COLUMNAS[c].ancho.slice(7), 10), 0) + 12 * cols.length + anchoAcciones + 28 + (puedeEliminar ? 52 : 0);
     $('cn-tabla').style.setProperty('--cc-min', minimo + 'px');
@@ -987,7 +991,7 @@
       : 'La fecha y hora del pago se registran solas al confirmar. Sale de Caja chica' + (esTransito ? tras + '.' : ' y pasa a Atendido.')));
     const error = errorCaja(); caja.append(error);
     derecha.append(fichaItems(c), caja);
-    ventana((esProveedor ? 'Voucher de depósito' : 'Registrar pago') + ' · ' + (c['N° COTIZACION'] || c.key), izquierda, derecha, [...botonCorreo(c), [esProveedor ? 'Confirmar depósito' : 'Confirmar pago', 'cn-verde', 'fa-check', conErrorEn(error, async () => {
+    ventana((esProveedor ? 'Voucher de depósito' : 'Registrar pago') + ' · ' + (c['N° COTIZACION'] || c.key), izquierda, derecha, [accionEntregables(c), [esProveedor ? 'Confirmar depósito' : 'Confirmar pago', 'cn-verde', 'fa-check', conErrorEn(error, async () => {
       if (!fotosPago.archivos.length) throw Error('Adjunta la captura del depósito.');
       const montoTexto = montoPagado.value.trim();
       if (!montoTexto || !(num(montoTexto) > 0)) throw Error('Escribe el monto pagado.');
@@ -1058,7 +1062,7 @@
     caja.append(resumen, el('p', 'cc-nota cn-pago-nota', 'El 20 % es una sugerencia para negociar con el proveedor.'));
     const error = errorCaja(); caja.append(error);
     derecha.append(fichaItems(c), caja);
-    ventana('Pasar a Proveedor · ' + (c['N° COTIZACION'] || c.key), izquierda, derecha, [...botonCorreo(c), ['Pasar a Proveedor', 'cn-morado', 'fa-file-invoice', conErrorEn(error, async () => {
+    ventana('Pasar a Proveedor · ' + (c['N° COTIZACION'] || c.key), izquierda, derecha, [accionEntregables(c), ['Pasar a Proveedor', 'cn-morado', 'fa-file-invoice', conErrorEn(error, async () => {
       const r = await fetch('/api/cot-new/mover', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key, desde: 'transito', hacia: 'proveedor'})});
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw Error(j.error || 'No se pudo mover la cotización.');
@@ -1100,6 +1104,7 @@
     return j;
   }
   function ventana(titulo, izquierda, derecha, botones, claseColumnas = '') {
+    cerrarDesplegable();
     guardarAlCerrar = null;
     $('cc-solicitud-titulo').textContent = titulo;
     const acciones = $('cn-dialogo-acciones');
@@ -1276,8 +1281,6 @@
     zona.append(boton, tira, pie);
     zona.input = input; zona.archivos = archivos; return zona;
   }
-  // Botón redondo para ver el correo de aprobación del cliente (si se adjuntó).
-  const botonCorreo = c => c['ADJUNTO CORREO CLIENTE'] ? [['Ver correo de aprobación del cliente', 'cn-azul', 'fa-envelope-open-text', () => window.open(c['ADJUNTO CORREO CLIENTE'], '_blank', 'noopener')]] : [];
   // Captura del depósito: se ve en grande; si no carga, dice por qué y deja abrirla aparte.
   function capturaDeposito(url, etiqueta = 'Captura del depósito') {
     const caja = el('div', 'cn-captura');
@@ -1325,7 +1328,7 @@
     const verMonto = () => {
       const tipoVal = tipo.value;
       lMonto.hidden = tipoVal !== 'Tránsito';
-      ccCampos.hidden = !['Caja Chica', 'Tránsito'].includes(tipoVal);
+      ccCampos.hidden = !CAMPOS_DEPOSITO_APROBACION || !['Caja Chica', 'Tránsito'].includes(tipoVal);
     };
     // Datos bancarios para crear la solicitud REF- en Caja Chica (Depósito).
     const ccCampos = el('div', 'cn-cc-campos');
@@ -1364,7 +1367,7 @@
       if (!correo.input.files.length) throw Error('Adjunta el correo de aprobación del cliente.');
       if (tipo.value === 'Tránsito' && !(num(montoTransito.value) > 0)) throw Error('Escribe el monto a depositar para Tránsito.');
       let cajaDatos = null;
-      if (['Caja Chica', 'Tránsito'].includes(tipo.value)) {
+      if (CAMPOS_DEPOSITO_APROBACION && ['Caja Chica', 'Tránsito'].includes(tipo.value)) {
         if (!supervisor.value.trim()) throw Error('Escribe el supervisor a quien se depositará.');
         if (!banco.value) throw Error('Selecciona el banco del depósito.');
         const cuentaLimpia = cuenta.value.replace(/\s+/g, '');
@@ -1855,16 +1858,102 @@
       $('cc-solicitud-contenido').prepend(wos);
     }
   }
+  // ── Menús desplegables: Entregables (descargas) y Acciones (engranaje) ──
+  let menuAbierto = null, limpiarMenuAbierto = null, anclaMenu = null;
+  function cerrarDesplegable() {
+    if (menuAbierto) { menuAbierto.remove(); menuAbierto = null; }
+    if (limpiarMenuAbierto) { limpiarMenuAbierto(); limpiarMenuAbierto = null; }
+    anclaMenu = null;
+  }
+  function abrirDesplegable(evento, etiqueta, items) {
+    const ancla = evento?.currentTarget || null;
+    // Un segundo clic en el mismo botón cierra el menú.
+    if (menuAbierto && ancla && anclaMenu === ancla) { cerrarDesplegable(); return; }
+    cerrarDesplegable();
+    const menu = el('div', 'cn-menu');
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', etiqueta);
+    for (const item of items) {
+      const b = el('button', 'cn-menu-item' + (item.clase ? ' ' + item.clase : ''));
+      b.type = 'button'; b.setAttribute('role', 'menuitem');
+      b.disabled = !item.disponible;
+      b.title = item.titulo;
+      b.append(icono(item.icono), el('span', null, item.titulo));
+      if (item.disponible) b.addEventListener('click', async ev => {
+        ev.stopPropagation(); cerrarDesplegable();
+        try { await item.fn(); } catch (error) { avisar(error.message); }
+      });
+      menu.append(b);
+    }
+    const contenedor = dialogo && dialogo.open ? dialogo : document.body;
+    contenedor.append(menu);
+    const rect = evento?.currentTarget?.getBoundingClientRect?.() || {top: 80, bottom: 80, left: innerWidth / 2, right: innerWidth / 2};
+    const caja = menu.getBoundingClientRect();
+    const zoom = menu.offsetWidth ? (caja.width / menu.offsetWidth) : 1;
+    // Se muestra al lado del botón: a la derecha si cabe; si no, a la izquierda.
+    let left = rect.right + 6;
+    if (left + caja.width > innerWidth - 8) left = rect.left - caja.width - 6;
+    left = Math.max(8, Math.min(left, innerWidth - caja.width - 8));
+    const top = Math.max(8, Math.min(rect.top + rect.height / 2 - caja.height / 2, innerHeight - caja.height - 8));
+    menu.style.top = (top / zoom) + 'px';
+    menu.style.left = (left / zoom) + 'px';
+    menuAbierto = menu;
+    anclaMenu = ancla;
+    const cerrarFuera = ev => { if (menuAbierto && !menuAbierto.contains(ev.target)) cerrarDesplegable(); };
+    const tecla = ev => { if (ev.key === 'Escape') cerrarDesplegable(); };
+    document.addEventListener('click', cerrarFuera);
+    document.addEventListener('keydown', tecla);
+    limpiarMenuAbierto = () => {
+      document.removeEventListener('click', cerrarFuera);
+      document.removeEventListener('keydown', tecla);
+    };
+  }
+  function facturasUrls(c) {
+    const urls = [];
+    const registros = Array.isArray(c._PROVEEDOR_REGISTROS) ? c._PROVEEDOR_REGISTROS : [];
+    for (const r of registros) {
+      if (Array.isArray(r?.urls)) urls.push(...r.urls);
+      else if (r?.url) urls.push(r.url);
+    }
+    if (c['ADJUNTO FACTURA PROVEEDOR']) urls.push(c['ADJUNTO FACTURA PROVEEDOR']);
+    return [...new Set(urls.map(u => String(u || '').trim()).filter(Boolean))];
+  }
+  async function descargarCotizacionPDF(c) {
+    const r = await fetch('/api/cot-new/pdf', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key})});
+    if (!r.ok) throw Error((await leerJson(r)).error || 'No se pudo descargar la cotización.');
+    descargar(await r.blob(), (c['N° COTIZACION'] || c.key) + '.pdf');
+  }
+  function descargarCorreoCliente(c) {
+    if (!c['ADJUNTO CORREO CLIENTE']) throw Error('Este caso no tiene correo de aprobación.');
+    window.location.assign(c['ADJUNTO CORREO CLIENTE']);
+  }
+  async function descargarFacturasProveedor(c) {
+    const url = '/api/cot-new/' + encodeURIComponent(c.key) + '/facturas';
+    const r = await fetch(url);
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      throw Error(j.error || 'No se pudieron descargar las facturas.');
+    }
+    window.location.assign(url);
+  }
+  function entregablesDe(c) {
+    return [
+      {titulo: 'Cotización', icono: 'fa-file-pdf', disponible: true, fn: () => descargarCotizacionPDF(c)},
+      {titulo: 'Correo', icono: 'fa-envelope-open-text', disponible: !!c['ADJUNTO CORREO CLIENTE'], fn: () => descargarCorreoCliente(c)},
+      {titulo: 'Facturas', icono: 'fa-file-invoice', disponible: facturasUrls(c).length > 0, fn: () => descargarFacturasProveedor(c)},
+    ];
+  }
+  const accionEntregables = c => ['Entregables', 'cn-azul', 'fa-download', evento => abrirDesplegable(evento, 'Entregables', entregablesDe(c))];
+  function botonEntregables(c, tamano) { return botonRedondo(accionEntregables(c), tamano); }
+  function botonAcciones(acciones, tamano) {
+    if (!acciones.length) return null;
+    const items = acciones.map(([titulo, clase, iconoNombre, fn]) => ({titulo, clase, icono: iconoNombre, disponible: true, fn}));
+    return botonRedondo(['Acciones', 'cn-neutro', 'fa-gear', evento => abrirDesplegable(evento, 'Acciones', items)], tamano);
+  }
   function accionesDe(c) {
     const regular = modoRegularizacion && !!c.regularizable;
     const p = tab === TAB_COTIZACIONES ? (regular ? 'regular_cot' : c.pestanas[0]) : tab;
-    const lista = [['Descargar cotización (PDF)', 'cn-azul', 'fa-file-arrow-down', async () => {
-      try {
-        const r = await fetch('/api/cot-new/pdf', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: c.key})});
-        if (!r.ok) throw Error((await leerJson(r)).error || 'No se pudo descargar la cotización.');
-        descargar(await r.blob(), (c['N° COTIZACION'] || c.key) + '.pdf');
-      } catch (e) { avisar(e.message); }
-    }]];
+    const lista = [];
     function verFotosPago(c) {
       const fotos = fotosDeposito(c);
       const caja = el('section', 'cc-ficha');
@@ -1875,46 +1964,42 @@
     }
     const fotos = fotosDeposito(c);
     const agregarFoto = () => {
-      if (fotos.length) lista.push([fotos.length > 1 ? 'Ver fotos del depósito (' + fotos.length + ')' : 'Ver foto del depósito', 'cn-cian', 'fa-camera', () => verFotosPago(c)]);
+      if (fotos.length) lista.push([fotos.length > 1 ? 'Fotos (' + fotos.length + ')' : 'Foto', 'cn-cian', 'fa-camera', () => verFotosPago(c)]);
     };
     if (!puedeGestionar) { agregarFoto(); return lista; }
-    const verCaja = () => { if (c.vinculo_cc && c.vinculo_cc.id) lista.push(['Ver solicitud de Caja Chica', 'cn-azul', 'fa-wallet', () => window.open('/caja-chica/#solicitud-' + c.vinculo_cc.id, '_blank', 'noopener')]); };
+    const verCaja = () => { if (c.vinculo_cc && c.vinculo_cc.id) lista.push(['Ver solicitud', 'cn-azul', 'fa-wallet', () => window.open('/caja-chica/#solicitud-' + c.vinculo_cc.id, '_blank', 'noopener')]); };
     // Lápiz: se edita hasta que el cliente la aprueba (Registro y Cliente).
     if (p === 'regular_cot') lista.push(
-      ['Editar cotización', 'cn-neutro', 'fa-pen', () => editorCotizacion(c)],
-      ['Generar cotización', 'cn-verde', 'fa-file-invoice-dollar', () => editorCotizacion(c)],
-      ['Registrar aprobación del cliente', 'cn-verde', 'fa-check', () => aprobar(c)],
+      ['Editar', 'cn-neutro', 'fa-pen', () => editorCotizacion(c)],
+      ['Generar', 'cn-verde', 'fa-file-invoice-dollar', () => editorCotizacion(c)],
+      ['Aprobar', 'cn-verde', 'fa-check', () => aprobar(c)],
       ['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
-    else if (p === 'registro') lista.push(['Editar cotización', 'cn-neutro', 'fa-pen', () => editorCotizacion(c)],
-      ['Generar cotización', 'cn-verde', 'fa-file-invoice-dollar', () => editorCotizacion(c)],
+    else if (p === 'registro') lista.push(['Editar', 'cn-neutro', 'fa-pen', () => editorCotizacion(c)],
+      ['Generar', 'cn-verde', 'fa-file-invoice-dollar', () => editorCotizacion(c)],
       ['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
-    else if (p === 'cliente') lista.push(['Editar cotización (antes de la aprobación del cliente)', 'cn-neutro', 'fa-pen', () => editorCotizacion(c)],
-      ['Registrar aprobación del cliente', 'cn-verde', 'fa-check', () => aprobar(c)],
+    else if (p === 'cliente') lista.push(['Editar', 'cn-neutro', 'fa-pen', () => editorCotizacion(c)],
+      ['Aprobar', 'cn-verde', 'fa-check', () => aprobar(c)],
       ['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     else if (p === 'cajachica') {
       if (c.vinculo_cc && c.vinculo_cc.id) verCaja();
       else lista.push(['Registrar pago', 'cn-verde', 'fa-money-bill-wave', () => pagar(c)]);
-      lista.push(['Derivar a Proveedor', 'cn-morado', 'fa-file-invoice', () => moverA(c, 'cajachica', 'proveedor', 'Proveedor')]);
+      lista.push(['A Proveedor', 'cn-morado', 'fa-file-invoice', () => moverA(c, 'cajachica', 'proveedor', 'Proveedor')]);
       lista.push(['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     } else if (p === 'proveedor') {
-      if (regular || !c['FECHA PAGO']) lista.push(['Cargar voucher de depósito', 'cn-verde', 'fa-receipt', () => pagar(c)]);
-      else if (atencion(c) === 'Tránsito' && c._TRANSITO_A_PROVEEDOR) lista.push(['Pasar a OC', 'cn-morado', 'fa-file-invoice', () => moverA(c, 'proveedor', 'oc', 'OC')]);
-      lista.push(['Derivar a Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'proveedor', 'cajachica', 'Caja chica')]);
+      if (regular || !c['FECHA PAGO']) lista.push(['Cargar voucher', 'cn-verde', 'fa-receipt', () => pagar(c)]);
+      else if (atencion(c) === 'Tránsito' && c._TRANSITO_A_PROVEEDOR) lista.push(['A OC', 'cn-morado', 'fa-file-invoice', () => moverA(c, 'proveedor', 'oc', 'OC')]);
+      lista.push(['Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'proveedor', 'cajachica', 'Caja chica')]);
       lista.push(['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     } else if (p === 'oc') {
-      lista.push(['Factura y OC del proveedor', 'cn-morado', 'fa-file-arrow-up', () => proveedor(c)]);
-      lista.push(['Derivar a Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'oc', 'cajachica', 'Caja chica')]);
+      lista.push(['Factura', 'cn-morado', 'fa-file-arrow-up', () => proveedor(c)]);
+      lista.push(['Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'oc', 'cajachica', 'Caja chica')]);
     } else if (p === 'transito') {
-      lista.push(['Pasar a Proveedor (se encontró proveedor)', 'cn-morado', 'fa-file-invoice', () => transitoAProveedor(c)]);
-      lista.push(['Regresar a Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'transito', 'cajachica', 'Caja chica')]);
+      lista.push(['A Proveedor', 'cn-morado', 'fa-file-invoice', () => transitoAProveedor(c)]);
+      lista.push(['Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'transito', 'cajachica', 'Caja chica')]);
       lista.push(['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     }
     if (soloPendientes && c.pestanas.includes('pendientes')) lista.push(
-      ['Completar WO y site', 'cn-naranja', 'fa-location-dot', () => completarWoSite(c)]);
-    if (p === 'atendido' && c['ADJUNTO CORREO CLIENTE']) {
-      lista.push(['Descargar correo de aprobación', 'cn-azul', 'fa-envelope-open-text',
-        () => window.location.assign(c['ADJUNTO CORREO CLIENTE'])]);
-    }
+      ['WO/Site', 'cn-naranja', 'fa-location-dot', () => completarWoSite(c)]);
     agregarFoto();
     return lista;
   }
@@ -1947,7 +2032,7 @@
     // Fila: mismo botón redondo de Caja Chica (cc-rapida); ventana: botón grande junto a la X.
     const b = el('button', (tamano ? 'cc-dialogo-icono cn-redondo ' : 'cc-rapida cn-redondo ') + clase + (tamano ? ' ' + tamano : '')); b.type = 'button';
     b.title = titulo; b.setAttribute('aria-label', titulo); b.append(icono(simbolo));
-    b.addEventListener('click', async e => { e.stopPropagation(); b.disabled = true; try { await fn(); } finally { b.disabled = false; } });
+    b.addEventListener('click', async e => { e.stopPropagation(); b.disabled = true; try { await fn(e); } finally { b.disabled = false; } });
     return b;
   }
 
@@ -2046,12 +2131,16 @@
     return caja;
   }
   function verDetalle(c) {
+    cerrarDesplegable();
     $('cc-solicitud-titulo').textContent = [c['N° COTIZACION'] || c.key, CLIENTES[c.familia] || c.CLIENTE].filter(Boolean).join(' · ');
     const acciones = $('cn-dialogo-acciones');
     acciones.querySelectorAll('.cn-redondo').forEach(b => b.remove());
-    const botonesDetalle = accionesDe(c);
-    if (puedeAdminCampos) botonesDetalle.push(['Editar campos', 'cn-neutro', 'fa-user-pen', () => editarCampos(c)]);
-    acciones.prepend(...botonesDetalle.map(a => botonRedondo(a, 'cn-grande')));
+    const listaAcciones = accionesDe(c);
+    if (puedeAdminCampos) listaAcciones.push(['Campos', 'cn-neutro', 'fa-user-pen', () => editarCampos(c)]);
+    const botonesDetalle = [botonEntregables(c, 'cn-grande')];
+    const menuAcciones = botonAcciones(listaAcciones, 'cn-grande');
+    if (menuAcciones) botonesDetalle.push(menuAcciones);
+    acciones.prepend(...botonesDetalle);
     const izquierda = fichasDetalle(c), derecha = el('div', 'cc-validacion-derecha'); derecha.append(fichaItems(c));
     if (c.pestanas?.includes('transito')) {
       const comprobante = ficha('fa-receipt', 'Comprobante de depósito', [
@@ -2083,6 +2172,7 @@
     botonCargadas.querySelector('.cc-cuenta').textContent = delCliente().filter(c => coincideFiltros(c) && cargadoProveedor(c) && enPestana(c, 'oc')).length;
   }
   function pintar() {
+    cerrarDesplegable();
     pintarCliente();
     actualizarCargados();
     if (botonPendientes) {
@@ -2119,7 +2209,9 @@
     for (const c of visibles) {
       const fila = el('div', 'cc-card cc-resumen cc-fila-solicitud');
       const controles = el('span', 'cc-acciones-rapidas cc-col-acciones');
-      const botones = accionesDe(c).map(a => botonRedondo(a));
+      const botones = [botonEntregables(c)];
+      const menuAcciones = botonAcciones(accionesDe(c));
+      if (menuAcciones) botones.push(menuAcciones);
       if (botones.length === 1) botones.push(botonRedondo(['Ver detalle', 'cn-neutro', 'fa-eye', () => verDetalle(c)]));
       controles.append(...botones);
       if (puedeEliminar) {
@@ -2243,7 +2335,7 @@
   botonPendientes?.addEventListener('click', () => { soloPendientes = !soloPendientes; pintar(); });
   botonCargadas?.addEventListener('click', () => { soloCargadas = !soloCargadas; pintar(); });
   $('cn-nueva')?.addEventListener('click', nuevoRegistro);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('cn-filtro').hidden = true; cerrarMenu(); cerrarExportar(); cerrarCliente(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('cn-filtro').hidden = true; cerrarMenu(); cerrarExportar(); cerrarCliente(); cerrarDesplegable(); } });
 
   botonEliminar?.addEventListener('click', async () => {
     const keys = [...seleccionadas];

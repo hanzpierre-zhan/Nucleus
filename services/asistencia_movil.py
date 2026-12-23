@@ -67,7 +67,9 @@ def ficha(tecnico):
     d = json.loads(fila.data_json or '{}') if fila else {}
     texto = lambda k: str(valor(d, k) or '').strip()
     return {'nombre': tecnico['nombre'], 'documento': tecnico['documento'], 'proyecto': tecnico['proyecto'],
-            'departamento': tecnico.get('departamento') or texto('DEPARTAMENTO'), 'supervisor': tecnico.get('supervisor') or texto('SUPERVISOR'),
+            'departamento': tecnico.get('departamento') or texto('DEPARTAMENTO'),
+            'provincia': tecnico.get('provincia') or texto('PROVINCIA'),
+            'supervisor': tecnico.get('supervisor') or texto('SUPERVISOR'),
             'cargo': cargo_homologado(texto('CARGO')) or texto('CARGO'),
             'celular': texto('CELULAR'), 'contrata': texto('CONTRATA')}
 
@@ -306,10 +308,20 @@ def registrar(tecnico, form, archivo, dispositivo='', archivo_frontal=None, arch
              'jul.', 'ago.', 'sep.', 'oct.', 'nov.', 'dic.')
     hora = ahora.strftime('%I:%M:%S').lstrip('0')
     periodo = 'a. m.' if ahora.hour < 12 else 'p. m.'
+    departamento = str(tecnico.get('departamento') or '').strip()
+    provincia = str(tecnico.get('provincia') or '').strip()
+    if (not departamento or not provincia) and tecnico.get('id'):
+        datos_tecnico = ficha(tecnico)
+        departamento = departamento or str(datos_tecnico.get('departamento') or '').strip()
+        provincia = provincia or str(datos_tecnico.get('provincia') or '').strip()
+    lugar = []
+    if departamento: lugar.append(f'Departamento: {departamento}')
+    if provincia: lugar.append(f'Provincia: {provincia}')
     texto = [f'{ahora.day} {meses[ahora.month - 1]} {ahora.year}, {hora} {periodo}',
              f'{lat:.6f}, {lng:.6f}',
-             f"Placa {placa}" if placa else 'A pie',
-             f"{tecnico['nombre']} con {junior['nombre']}" if junior else f"{tecnico['nombre']} (solo)"]
+             f"Placa {placa}" if placa else 'A pie']
+    if lugar:
+        texto.append(' · '.join(lugar))
     salida_persona = _foto_con_datos(archivo, texto) if necesita_persona else None
     salida_frontal = salida_trasera = None
     if necesita_vehiculo:

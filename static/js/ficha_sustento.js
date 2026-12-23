@@ -115,7 +115,13 @@
     };
     dialogoGlobal.querySelector('form[method="dialog"]')?.addEventListener('submit', cerrarFicha);
     dialogoGlobal.addEventListener('cancel', cerrarFicha);
-    dialogoGlobal.addEventListener('close', () => { if (!dialogoGlobal.open) guardarAlCerrar = null; });
+    dialogoGlobal.addEventListener('close', () => {
+      if (!dialogoGlobal.open) {
+        guardarAlCerrar = null;
+        // El interruptor "Adjuntar PDF" es solo de la ficha; no debe quedar para otros cuadros.
+        dialogoGlobal.querySelectorAll('.cn-modo-pdf').forEach(n => n.remove());
+      }
+    });
   }
 
   function ventanaFicha(titulo, contenido, botones) {

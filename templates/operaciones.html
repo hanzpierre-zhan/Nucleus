@@ -3,7 +3,7 @@
 {% block content %}
 {# Mismo diseño que Cotizaciones y Caja Chica: clases cc-*/cn-*. #}
 <link rel="stylesheet" href="/static/css/caja-chica.css?v=117">
-<link rel="stylesheet" href="/static/css/cot-new.css?v=58">
+<link rel="stylesheet" href="/static/css/cot-new.css?v=65">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/operaciones.css', v=20) }}">
 <section class="cc-gestion cn-gestion op-gestion" aria-label="Operaciones" data-gestionar="{{ 'si' if puede_gestionar else 'no' }}">
   <div class="cc-barra">
@@ -72,7 +72,7 @@
     <div id="cc-solicitud-contenido"></div>
   </dialog>
 </section>
-<script src="{{ url_for('static', filename='js/ficha_sustento.js', v=11) }}" defer></script>
+<script src="{{ url_for('static', filename='js/ficha_sustento.js', v=12) }}" defer></script>
 <script src="{{ url_for('static', filename='js/filtro-fecha.js', v=1) }}" defer></script>
-<script src="{{ url_for('static', filename='js/operaciones.js', v=52) }}" defer></script>
+<script src="{{ url_for('static', filename='js/operaciones.js', v=56) }}" defer></script>
 {% endblock %}

@@ -314,14 +314,16 @@
     dni.focus();
   }
   function accionesRapidas(sol) {
-    if (sol.historico_entel) return botonRapido(sol, 'Ver histórico', 'cc-ver', 'fa-eye', () => verDetalle(sol));
     const caja = el('span', 'cc-acciones-rapidas');
+    if (sol.historico_entel) {
+      caja.append(botonRapido(sol, 'Ver histórico', 'cc-ver', 'fa-eye', () => verDetalle(sol)));
+      return caja;
+    }
     if (soloPendientes && puedeGestionar && tienePendientes(sol)) {
       caja.append(botonRapido(sol, 'Completar CM / Site', 'cc-ok', 'fa-pen', () => completarDatos(sol)));
     }
-    // En "Por rendir": tiempo transcurrido; permite rendir desde PC (oficina propia o gestor apoyando al técnico).
+    // En "Por rendir": permite rendir desde PC (oficina propia o gestor apoyando al técnico).
     if (tab === 'por_rendir') {
-      caja.append(sla(sol));
       if (puedeRendirOficina(sol)) caja.append(botonRapido(sol, 'Rendir', 'cc-ok', 'fa-upload', () => abrirRendirOficina(sol)));
       return caja;
     }
@@ -332,7 +334,6 @@
           botonRapido(sol, 'Rechazar: vuelve a Por rendir', 'cc-rechazar', 'fa-rotate-left', conMotivo(sol, 'rechazar_sustentada', {
             titulo: 'Rechazar sustentada', subtitulo: sol.codigo + ' · ' + (sol.tecnico || ''), sugerencias: SUGERENCIAS.item,
             ayuda: 'Los ítems aprobados vuelven al técnico en Por rendir para que corrija.', okText: 'Rechazar'})));
-        caja.append(slaArchivo(sol));
         if (sol.estado === 'POR_DEVOLVER' && Number(sol.diferencia) > 0) caja.append(el('span', 'cc-nota', 'Falta devolución ' + dinero(sol.diferencia)));
       }
       return caja;
@@ -342,7 +343,6 @@
         if (puedeGestionar) caja.append(botonRapido(sol, 'Rechazar: vuelve a Por rendir', 'cc-rechazar', 'fa-rotate-left', conMotivo(sol, 'rechazar_sustentada', {
           titulo: 'Rechazar archivada', subtitulo: sol.codigo + ' · ' + (sol.tecnico || ''), sugerencias: SUGERENCIAS.item,
           ayuda: 'Los ítems vuelven al técnico en Por rendir para que corrija.', okText: 'Rechazar'})));
-        caja.append(slaArchivo(sol));
       }
       return caja;
     }
@@ -1551,8 +1551,8 @@
   }).then(r => { if (!r.ok) avisar('No se pudo guardar el orden de columnas.'); })
     .catch(() => avisar('No se pudo guardar el orden de columnas.'));
   // Ancho de cada columna: el que el usuario fijó arrastrando o, si no, el automático.
-  // Sustento y Archivado llevan dos botones y el tiempo: se da espacio para verlos en una sola fila.
-  const anchoAcciones = () => (['sustento', 'archivado'].includes(tab) ? 170 : 108) + (soloPendientes && puedeGestionar ? 36 : 0);
+  // Acciones: espacio para dos botones (o tres si está activo «Solo pendientes»); sin chips de tiempo.
+  const anchoAcciones = () => 82 + (soloPendientes && puedeGestionar ? 36 : 0);
   const plantilla = () => {
     // Ancho mínimo de la tabla = suma de columnas + espacios; si no cabe, se desplaza a lo ancho.
     const minimo = columnas.reduce((s, c) => s + (anchos[c] || parseInt(COLUMNAS[c].ancho.slice(7), 10)), 0)

@@ -35,7 +35,8 @@ def test_e2e_seleccionar_y_guardar_supervisor_integratel(app, auth_client, servi
                 json={'perfil': {'fecha_nacimiento': '1990-01-01'}, 'cumpleanos': []}))
             pagina.goto(servidor + '/cot-new/')
             fila_ui = pagina.locator('.cc-fila-solicitud').filter(has_text=clave)
-            fila_ui.get_by_role('button', name='Editar cotización', exact=True).click()
+            fila_ui.get_by_role('button', name='Acciones', exact=True).click()
+            pagina.get_by_role('menuitem', name='Editar', exact=True).click()
             selector = pagina.locator('dialog[open] select').filter(
                 has=pagina.locator('option', has_text='Selecciona el supervisor'))
             pw.expect(selector).to_be_visible()

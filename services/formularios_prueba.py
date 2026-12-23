@@ -131,6 +131,7 @@ def buscar_personal(doc):
             candidates.append({'_por_clave': documento(row.key_value) == doc, 'id': row.id, 'documento': doc, 'nombre': name,
                                'proyecto': str(valor(data, 'PROYECTO')).strip(),
                                'departamento': str(valor(data, 'DEPARTAMENTO')).strip(),
+                               'provincia': str(valor(data, 'PROVINCIA')).strip(),
                                'supervisor': str(valor(data, 'SUPERVISOR')).strip()})
     # La clave manda; si la clave quedó mal escrita, vale el campo DOCUMENTO.
     # Un documento compartido por personas distintas no puede dar acceso.

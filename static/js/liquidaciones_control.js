@@ -179,6 +179,9 @@
     const esquina = el('th', 'lqc-seleccion lqc-grupo-vacio');
     esquina.setAttribute('aria-hidden', 'true');
     filaGrupos.append(esquina);
+    const esquinaAcciones = el('th', 'lqc-col-acciones lqc-grupo-vacio');
+    esquinaAcciones.setAttribute('aria-hidden', 'true');
+    filaGrupos.append(esquinaAcciones);
     for (let i = 0; i < visiblesColumnas.length;) {
       const grupo = visiblesColumnas[i].grupo || 'liquidaciones';
       let j = i + 1;
@@ -206,10 +209,15 @@
     });
     cabeceraSeleccion.append(casillaTodos);
     fila.append(cabeceraSeleccion);
-    let grupoAnterior = '';
+    const cabeceraAcciones = el('th', 'lqc-col-acciones');
+    cabeceraAcciones.scope = 'col';
+    cabeceraAcciones.textContent = 'Acciones';
+    fila.append(cabeceraAcciones);
+    let grupoAnterior = '', primerGrupo = true;
     for (const col of visiblesColumnas) {
       const grupo = col.grupo || 'liquidaciones';
-      const th = el('th', 'lqc-g-' + grupo + (grupo !== grupoAnterior ? ' lqc-grupo-inicio' : ''));
+      const th = el('th', 'lqc-g-' + grupo + (!primerGrupo && grupo !== grupoAnterior ? ' lqc-grupo-inicio' : ''));
+      primerGrupo = false;
       grupoAnterior = grupo;
       th.scope = 'col';
       fijarIdentificador(th, col);
@@ -304,54 +312,60 @@
     return boton;
   }
   const abrirEnPestana = url => () => window.open(url, '_blank', 'noopener');
-  let menuDescarga = null;
+  let menuDescarga = null, anclaDescarga = null;
   function cerrarMenuDescarga() {
     if (menuDescarga) { menuDescarga.remove(); menuDescarga = null; }
+    anclaDescarga = null;
   }
   function opcionesDescarga(caso) {
     const ruta = '/liquidaciones/api/registros/' + caso.id;
-    const opciones = [['Expediente completo (ZIP)', ruta + '/expediente', 'fa-file-zipper']];
-    if (caso.cotizacion_generada) opciones.push(['Cotización (PDF)', ruta + '/pdf', 'fa-file-pdf']);
-    if (caso.reporte_fotografico && caso.reporte_fotografico !== 'Pendiente') {
-      opciones.push(['Reporte fotográfico (ZIP)', ruta + '/expediente?documentos=reporte', 'fa-images']);
-    }
-    if (caso.correo_adjunto) opciones.push(['Correo de validación', caso.correo_adjunto, 'fa-envelope']);
-    (caso.archivos_factura || []).forEach((url, i) => opciones.push([
-      'Factura adjunta' + ((caso.archivos_factura.length > 1) ? ' ' + (i + 1) : ''), url, 'fa-file-invoice']));
-    (caso.archivos_oc || []).forEach((url, i) => opciones.push([
-      'OC adjunta' + ((caso.archivos_oc.length > 1) ? ' ' + (i + 1) : ''), url, 'fa-file-contract']));
-    return opciones;
+    const conReporte = !!caso.reporte_fotografico && caso.reporte_fotografico !== 'Pendiente';
+    return [
+      ['Expediente', ruta + '/expediente', 'fa-file-zipper', true],
+      ['Cotización', ruta + '/pdf', 'fa-file-pdf', !!caso.cotizacion_generada],
+      ['Reporte', ruta + '/expediente?documentos=reporte', 'fa-images', conReporte],
+      ['Correo', caso.correo_adjunto || '', 'fa-envelope', !!caso.correo_adjunto],
+    ];
   }
   function abrirMenuDescarga(caso, boton, etiqueta) {
+    // Un segundo clic en el mismo botón cierra el menú.
+    if (menuDescarga && anclaDescarga === boton) { cerrarMenuDescarga(); return; }
     cerrarMenuDescarga();
-    const menu = el('div', 'lqc-menu-descarga');
+    const menu = el('div', 'cn-menu');
     menu.setAttribute('role', 'menu');
-    menu.setAttribute('aria-label', 'Descargar documentos de ' + etiqueta);
-    menu.append(el('div', 'lqc-menu-titulo', etiqueta));
-    for (const [texto, url, icono] of opcionesDescarga(caso)) {
-      const opcion = el('a', 'lqc-menu-opcion');
-      opcion.href = url;
-      opcion.download = '';
+    menu.setAttribute('aria-label', 'Entregables de ' + etiqueta);
+    for (const [texto, url, icono, disponible] of opcionesDescarga(caso)) {
+      const opcion = el('button', 'cn-menu-item');
+      opcion.type = 'button';
       opcion.setAttribute('role', 'menuitem');
-      opcion.append(el('i', 'fa-solid ' + icono), el('span', null, texto));
-      opcion.addEventListener('click', () => cerrarMenuDescarga());
+      opcion.title = texto;
+      opcion.disabled = !disponible;
+      const icoOpcion = el('i', 'fa-solid ' + icono);
+      icoOpcion.setAttribute('aria-hidden', 'true');
+      opcion.append(icoOpcion, el('span', null, texto));
+      if (disponible) opcion.addEventListener('click', evento => {
+        evento.stopPropagation();
+        cerrarMenuDescarga();
+        const enlace = el('a'); enlace.href = url; enlace.download = '';
+        document.body.append(enlace); enlace.click(); enlace.remove();
+      });
       menu.append(opcion);
     }
-    document.body.append(menu);
+    const dialogo = $('cc-solicitud-dialogo');
+    const contenedor = dialogo && dialogo.open ? dialogo : document.body;
+    contenedor.append(menu);
+    // Mismo posicionamiento que los menús de Entregables y Acciones de Cotizaciones/Operaciones.
+    const rect = boton?.getBoundingClientRect?.() || {top: 80, bottom: 80, left: innerWidth / 2, right: innerWidth / 2};
+    const caja = menu.getBoundingClientRect();
+    const zoom = menu.offsetWidth ? (caja.width / menu.offsetWidth) : 1;
+    let left = rect.right + 6;
+    if (left + caja.width > innerWidth - 8) left = rect.left - caja.width - 6;
+    left = Math.max(8, Math.min(left, innerWidth - caja.width - 8));
+    const top = Math.max(8, Math.min(rect.top + rect.height / 2 - caja.height / 2, innerHeight - caja.height - 8));
+    menu.style.top = (top / zoom) + 'px';
+    menu.style.left = (left / zoom) + 'px';
     menuDescarga = menu;
-    // La app usa zoom en el body; se corrige la posición para que el menú quede junto al botón.
-    const zoom = (document.body.getBoundingClientRect().width / (document.body.offsetWidth || 1)) || 1;
-    const r = boton.getBoundingClientRect();
-    const ancho = menu.offsetWidth || 240;
-    const alto = menu.offsetHeight || 200;
-    const vw = window.innerWidth / zoom;
-    const vh = window.innerHeight / zoom;
-    let left = r.right / zoom - ancho;
-    let top = r.bottom / zoom + 5;
-    left = Math.max(8, Math.min(left, vw - ancho - 8));
-    if (top + alto > vh - 8) top = Math.max(8, r.top / zoom - alto - 5);
-    menu.style.left = left + 'px';
-    menu.style.top = top + 'px';
+    anclaDescarga = boton;
   }
   document.addEventListener('click', evento => {
     if (menuDescarga && !menuDescarga.contains(evento.target)) cerrarMenuDescarga();
@@ -977,6 +991,7 @@
   }
 
   function pintarFilas() {
+    cerrarMenuDescarga();
     const filas = visibles();
     const paginas = Math.max(1, Math.ceil(filas.length / filasPorPagina));
     pagina = Math.min(pagina, paginas - 1);
@@ -999,12 +1014,27 @@
       const celdaSeleccion = el('td', 'lqc-seleccion');
       celdaSeleccion.append(elegir);
       f.append(celdaSeleccion);
-      let grupoAnterior = '';
+      const celdaAcciones = el('td', 'lqc-col-acciones');
+      const botonEntregables = el('button', 'lqc-icono lqc-azul lqc-entregables-btn');
+      botonEntregables.type = 'button';
+      botonEntregables.title = 'Entregables';
+      botonEntregables.setAttribute('aria-label', 'Entregables');
+      const icoEntregables = el('i', 'fa-solid fa-download');
+      icoEntregables.setAttribute('aria-hidden', 'true');
+      botonEntregables.append(icoEntregables);
+      botonEntregables.addEventListener('click', evento => {
+        evento.stopPropagation();
+        abrirMenuDescarga(c, botonEntregables, 'Entregables');
+      });
+      celdaAcciones.append(botonEntregables);
+      f.append(celdaAcciones);
+      let grupoAnterior = '', primerGrupo = true;
       for (const col of columnas) {
         const valor = valorColumna(col, c);
         const grupo = col.grupo || 'liquidaciones';
-        const celda = el('td', 'lqc-g-' + grupo + (grupo !== grupoAnterior ? ' lqc-grupo-inicio' : '')
+        const celda = el('td', 'lqc-g-' + grupo + (!primerGrupo && grupo !== grupoAnterior ? ' lqc-grupo-inicio' : '')
           + (col.money || col.porcentaje ? ' num' : ''));
+        primerGrupo = false;
         grupoAnterior = grupo;
         fijarIdentificador(celda, col);
         const texto = formato(col, valor);
@@ -1041,29 +1071,7 @@
           if (col.k === 'presupuesto' && estado) boton.title = texto + ' · ' + estado;
           if (col.detalle === 'expediente') boton.title = 'Ver documentos del expediente ' + texto;
           boton.addEventListener('click', () => detalle(c, col.detalle, col.t, col.k));
-          if (col.detalle === 'expediente') {
-            const caja = el('span', 'lqc-repo-caja');
-            const descargar = el('a', 'lqc-repo-descargar');
-            descargar.href = '/liquidaciones/api/registros/' + c.id + '/expediente';
-            descargar.download = '';
-            descargar.title = 'Descargar documentos · ' + texto;
-            descargar.setAttribute('aria-label', 'Descargar documentos de ' + texto);
-            descargar.setAttribute('aria-haspopup', 'menu');
-            descargar.addEventListener('click', evento => {
-              evento.preventDefault();
-              evento.stopPropagation();
-              if (menuDescarga && menuDescarga.dataset.caso === String(c.id)) { cerrarMenuDescarga(); return; }
-              abrirMenuDescarga(c, descargar, texto);
-              if (menuDescarga) menuDescarga.dataset.caso = String(c.id);
-            });
-            const icoDescarga = el('i', 'fa-solid fa-download');
-            icoDescarga.setAttribute('aria-hidden', 'true');
-            descargar.append(icoDescarga);
-            caja.append(boton, descargar);
-            celda.append(caja);
-          } else {
-            celda.append(boton);
-          }
+          celda.append(boton);
         } else celda.textContent = col.k === 'po' && !valor ? '' : texto;
         if (col.k === 'presupuesto') celda.classList.add('lqc-codigo');
         if (col.k === 'cliente') celda.replaceChildren(chipProyecto(valor));
@@ -1151,16 +1159,24 @@
   // Tarjetas con los totales del filtro actual.
   function pintarResumen() {
     const filas = visibles();
-    const suma = campo => filas.reduce((total, c) => total + (Number(c[campo]) || 0), 0);
-    const cuenta = campo => filas.filter(c => Number(c[campo]) === 1).length;
-    $('lqc-kpi-expenses').textContent = String(filas.length);
+    const total = filas.length;
+    const suma = campo => filas.reduce((acum, c) => acum + (Number(c[campo]) || 0), 0);
+    const con = campo => filas.filter(c => Number(c[campo]) > 0).length;
+    // Contraste: total de casos / casos que tienen el documento.
+    const contraste = (id, campo, nombre) => {
+      const n = con(campo);
+      const nodo = $(id);
+      nodo.textContent = total + '/' + n;
+      nodo.title = n + ' con ' + nombre + ' de ' + total + ' registro(s)';
+    };
+    $('lqc-kpi-expenses').textContent = String(total);
     $('lqc-kpi-planilla').textContent = 'S/ ' + formatoMoneda.format(suma('total_fee'));
-    $('lqc-kpi-foto').textContent = String(cuenta('reporte_si'));
-    $('lqc-kpi-comprobantes').textContent = String(suma('comprobante'));
-    $('lqc-kpi-cotizacion').textContent = String(cuenta('cotizacion'));
-    $('lqc-kpi-correo').textContent = String(suma('correo_ppto'));
-    const documentacion = filas.length
-      ? Math.round(filas.reduce((total, c) => total + (Number(c.documentacion) || 0), 0) / filas.length)
+    contraste('lqc-kpi-foto', 'reporte_si', 'reporte fotográfico');
+    contraste('lqc-kpi-comprobantes', 'comprobante', 'comprobante');
+    contraste('lqc-kpi-cotizacion', 'cotizacion', 'cotización');
+    contraste('lqc-kpi-correo', 'correo_ppto', 'correo de validación PPTO');
+    const documentacion = total
+      ? Math.round(filas.reduce((acum, c) => acum + (Number(c.documentacion) || 0), 0) / total)
       : 0;
     $('lqc-kpi-documentacion').textContent = documentacion.toLocaleString('es-PE') + ' %';
   }

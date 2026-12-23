@@ -481,6 +481,29 @@ body.dark-mode .cc-tabla .cc-fila-solicitud.vn-fila-cesada:hover {
 @media (max-width: 560px) { .cn-cc-campos { grid-template-columns: 1fr; } }
 
 
+/* Menú desplegable de Entregables y Acciones (mismo estilo que Operaciones). */
+.cn-menu {
+  position: fixed; z-index: 2000; min-width: 230px; padding: 6px;
+  border: 1px solid var(--ios-hairline, #d8e0eb); border-radius: 12px;
+  background: var(--ios-card-bg, #1f1f1f); box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
+  display: grid; gap: 2px;
+}
+.cn-menu-item {
+  display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--ios-label, inherit);
+  font: inherit; font-size: 12.5px; text-align: left; cursor: pointer;
+}
+.cn-menu-item:hover:not(:disabled) { background: var(--ios-fill, rgba(127, 127, 127, .14)); }
+.cn-menu-item i { width: 16px; text-align: center; color: var(--ios-secondary, #64748b); }
+.cn-menu-item:disabled { opacity: .45; cursor: not-allowed; color: var(--ios-secondary, #64748b); }
+.cn-menu-item.cn-rojo i { color: #b91c1c; }
+.cn-menu-item.cn-verde i { color: #217346; }
+.cn-menu-item.cn-azul i { color: #1d4ed8; }
+.cn-menu-item.cn-morado i { color: #6d28d9; }
+.cn-menu-item:disabled i { color: var(--ios-secondary, #64748b); }
+.cn-menu-item.cn-naranja i { color: #a14a08; }
+.cn-menu-item.cn-cian i { color: #0e7490; }
+
 /* Varias capturas del depósito/pago */
 .cn-zona-multiple { cursor: default; align-items: stretch; text-align: left; gap: 10px; }
 .cn-zona-multiple .cn-archivo-boton { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px; border: 1.5px dashed var(--ios-blue); border-radius: 10px; cursor: pointer; color: var(--ios-blue); font-size: 13.5px; }

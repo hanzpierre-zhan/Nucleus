@@ -49,7 +49,9 @@ def test_editar_campos_estado_es_desplegable_y_mueve_de_pestana(app, auth_client
             pagina.locator('.cn-tab[data-tab="atendido"]').click()
             pagina.locator('#cc-buscar').fill(clave)
             pagina.locator('#cn-lista a.cc-codigo-link', has_text=clave).click()
-            pagina.get_by_role('button', name='Editar campos', exact=True).click()
+            dialogo = pagina.locator('#cc-solicitud-dialogo[open]')
+            dialogo.get_by_role('button', name='Acciones', exact=True).click()
+            dialogo.get_by_role('menuitem', name='Campos', exact=True).click()
             selector = pagina.locator('dialog[open] select[aria-label="ESTADO COTIZACION"]')
             pw.expect(selector).to_be_visible()
             assert selector.locator('option').all_text_contents() == OPCIONES

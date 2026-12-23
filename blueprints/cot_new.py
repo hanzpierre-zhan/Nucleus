@@ -903,6 +903,54 @@ def descargar_pdf():
     return api_cotizacion_registro_pdf()
 
 
+@bp.get('/api/cot-new/<path:key>/facturas')
+@login_required
+def facturas_zip(key):
+    """Descarga en ZIP las facturas del proveedor adjuntas a la cotización."""
+    import zipfile
+    from werkzeug.utils import secure_filename
+    modulo = _proyecto()
+    fila = NucleusData.query.filter_by(proyecto_id=modulo.id, key_value=str(key or '').strip()).first()
+    if not fila:
+        return jsonify(error='Cotización no encontrada.'), 404
+    try:
+        datos = json.loads(fila.data_json or '{}')
+    except ValueError:
+        datos = {}
+    registros = datos.get('_PROVEEDOR_REGISTROS') if isinstance(datos.get('_PROVEEDOR_REGISTROS'), list) else []
+    urls = [u for r in registros if isinstance(r, dict)
+            for u in (r.get('urls') if isinstance(r.get('urls'), list) else [r.get('url')]) if u]
+    urls = list(dict.fromkeys(urls or [u for u in (datos.get('_PROVEEDOR_FACTURAS') or []) if isinstance(u, str) and u]))
+    adjunto = str(datos.get('ADJUNTO FACTURA PROVEEDOR') or '').strip()
+    if adjunto and adjunto not in urls:
+        urls.insert(0, adjunto)
+    if not urls:
+        return jsonify(error='Este caso no tiene facturas subidas.'), 404
+    from blueprints.refacturable import _expediente_copiar, _expediente_extension, _expediente_fuente
+    salida, estado = io.BytesIO(), [0]
+    try:
+        with zipfile.ZipFile(salida, 'w', zipfile.ZIP_DEFLATED) as zf:
+            for n, url in enumerate(urls, 1):
+                try:
+                    fuente = _expediente_fuente(url, 'cotizacion/correo', modulo)
+                except Exception:
+                    continue
+                try:
+                    _expediente_copiar(zf, fuente, 'factura_%02d%s' % (n, _expediente_extension(url, '.pdf')),
+                                       estado, 250 * 1024 * 1024)
+                except OverflowError:
+                    return jsonify(error='Las facturas superan el tamaño máximo de descarga.'), 413
+                except Exception:
+                    continue
+                finally:
+                    fuente.close()
+    except OverflowError:
+        return jsonify(error='Las facturas superan el tamaño máximo de descarga.'), 413
+    salida.seek(0)
+    return send_file(salida, as_attachment=True, download_name='Facturas_%s.zip' % secure_filename(key),
+                     mimetype='application/zip')
+
+
 # ── Nuevo registro: proyecto FLM, site registrado (con sus datos) y WO registrados ──
 PROYECTOS_FLM = ('FLM - CLARO', 'FLM - ENTEL', 'FLM - INTEGRATEL', 'FLM - PEXT')
 # PEXT no tiene sites propios en la base de sites: usa los de Entel (por confirmar con el usuario).
@@ -914,7 +962,7 @@ COTIZADORES = (('Luciano Aracca', 'laracca'), ('Diego Rodriguez', 'drodriguez'),
 SUPERVISORES = (
     'Jordan Anibal Gonzales Caceres', 'Dennis Giovanni Quispe Castro', 'Jesus Alfredo Sotelo Torres',
     'Roberto Encarnacion Vega', 'Eloy Huancapaza Condori', 'Dennis Junior Unton Soncco',
-    'Edwin Harold Lopez Vargas',
+    'Edwin Harold Lopez Vargas', 'Oscar Gonza Aleman',
 )
 # Supervisores que solo aparecen en las cotizaciones de ese cliente (además de la lista general).
 SUPERVISORES_CLIENTE = {

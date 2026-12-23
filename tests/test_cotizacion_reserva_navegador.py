@@ -110,7 +110,8 @@ def test_editor_generar_usa_clave_confirmada_y_no_repite_alta_si_falla_pdf(app, 
                 page.route('**/api/cot-new/generar', fallo_pdf)
                 page.goto(servidor + '/cot-new/', wait_until='networkidle')
                 fila_ui = page.locator('.cc-fila-solicitud').filter(has_text=clave)
-                fila_ui.get_by_role('button', name='Editar cotización', exact=True).click()
+                fila_ui.get_by_role('button', name='Acciones', exact=True).click()
+                page.get_by_role('menuitem', name='Editar', exact=True).click()
                 modal = page.locator('#cc-solicitud-dialogo')
                 for _ in range(2):
                     modal.get_by_role('button', name='Generar cotización', exact=True).click()

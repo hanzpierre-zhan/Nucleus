@@ -19,7 +19,7 @@ def _png():
 
 @pytest.mark.parametrize('tipo,tab,accion,confirmar', [
     ('Caja Chica', 'cajachica', 'Registrar pago', 'Confirmar pago'),
-    ('Proveedor', 'proveedor', 'Cargar voucher de depósito', 'Confirmar depósito'),
+    ('Proveedor', 'proveedor', 'Cargar voucher', 'Confirmar depósito'),
 ])
 def test_pago_tiene_un_solo_monto_editable(app, auth_client, servidor, tipo, tab, accion, confirmar):
     clave = 'QA-PAGO-MONTO-' + tipo.split()[0].upper()
@@ -49,9 +49,24 @@ def test_pago_tiene_un_solo_monto_editable(app, auth_client, servidor, tipo, tab
             pagina.locator('#cc-buscar').fill(clave)
             pagina.locator('#cn-lista a.cc-codigo-link', has_text=clave).click()
             dialogo = pagina.locator('#cc-solicitud-dialogo[open]')
+            dialogo.get_by_role('button', name='Entregables', exact=True).click()
+            menu = dialogo.locator('.cn-menu')
+            for titulo, habilitado in (('Cotización', True), ('Correo', False), ('Facturas', False)):
+                item = menu.get_by_role('menuitem', name=titulo, exact=True)
+                pw.expect(item).to_be_visible()
+                if habilitado:
+                    pw.expect(item).to_be_enabled()
+                else:
+                    pw.expect(item).to_be_disabled()
+            dialogo.get_by_role('button', name='Entregables', exact=True).click()
+            pw.expect(dialogo.locator('.cn-menu')).to_have_count(0)
+            dialogo.get_by_role('button', name='Acciones', exact=True).click()
             if tab == 'cajachica':
-                pw.expect(dialogo.get_by_role('button', name='Derivar a Proveedor', exact=True)).to_be_visible()
-            dialogo.get_by_role('button', name=accion, exact=True).click()
+                pw.expect(dialogo.get_by_role('menuitem', name='A Proveedor', exact=True)).to_be_visible()
+            dialogo.get_by_role('button', name='Acciones', exact=True).click()
+            pw.expect(dialogo.locator('.cn-menu')).to_have_count(0)
+            dialogo.get_by_role('button', name='Acciones', exact=True).click()
+            dialogo.get_by_role('menuitem', name=accion, exact=True).click()
             rotulo = 'Monto pagado (S/)'
             monto = dialogo.get_by_label(rotulo, exact=True)
             pw.expect(monto).to_be_visible()

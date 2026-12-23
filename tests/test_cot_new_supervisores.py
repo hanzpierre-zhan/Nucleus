@@ -17,3 +17,10 @@ def test_integracion_configuracion_editor(auth_client):
     assert respuesta.status_code == 200
     contenido = re.search(rb'id="cn-config"[^>]*>(.*?)</script>', respuesta.data, re.S)
     assert set(NOMBRES) <= set(json.loads(contenido.group(1))['supervisores_cliente']['INTEGRATEL'])
+
+def test_oscar_en_catalogo_de_supervisores(auth_client):
+    from blueprints.cot_new import SUPERVISORES
+    assert 'Oscar Gonza Aleman' in SUPERVISORES
+    respuesta = auth_client.get('/cot-new/')
+    contenido = re.search(rb'id="cn-config"[^>]*>(.*?)</script>', respuesta.data, re.S)
+    assert 'Oscar Gonza Aleman' in json.loads(contenido.group(1))['supervisores']

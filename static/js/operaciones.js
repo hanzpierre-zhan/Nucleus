@@ -198,7 +198,7 @@
   } catch (_) {}
   const guardarColumnas = () => { try { localStorage.setItem('op-columnas-v5', JSON.stringify(columnas)); } catch (_) {} };
   const columnasVisibles = () => columnas.filter(id => COLS[id]);
-  const ANCHO_ACCIONES = 176, MINIMO = 1700;
+  const ANCHO_ACCIONES = 82, MINIMO = 1700;
 
   function plantilla() {
     const cols = columnasVisibles();
@@ -225,10 +225,11 @@
     return b;
   }
   function ventana(titulo, izquierda, derecha, botones) {
+    cerrarDesplegable();
     $('cc-solicitud-titulo').textContent = titulo;
     const acciones = $('cn-dialogo-acciones');
-    acciones.querySelectorAll('.cn-redondo').forEach(b => b.remove());
-    acciones.prepend(...botones.map(b => botonRedondo(b, 'cn-grande')));
+    acciones.querySelectorAll('.cn-redondo, .cn-modo-pdf').forEach(b => b.remove());
+    acciones.prepend(...botones.map(b => (b instanceof Node ? b : botonRedondo(b, 'cn-grande'))));
     const cols = el('div', 'cc-validacion-columnas' + (derecha ? ' op-columnas-asim' : ' cc-una-columna'));
     cols.append(izquierda); if (derecha) cols.append(derecha);
     $('cc-solicitud-contenido').replaceChildren(cols);
@@ -464,25 +465,25 @@
   }
 
   function accionesRegular(c, modal) {
-    const lista = [accionEntregables(c)];
+    const lista = [];
     if (tab === 'pdt_programar' || tab === 'en_ejecucion') {
-      lista.push(['N.º WO y site', 'cn-azul', 'fa-pen', () => editarWoSite(c)]);
+      lista.push(['WO/Site', 'cn-azul', 'fa-pen', () => editarWoSite(c)]);
     }
-    if (tab === 'culminado') lista.push(['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]);
+    if (tab === 'culminado') lista.push(['Abrir ficha', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]);
     if (!puedeGestionar) return lista;
     if (tab === 'pdt_programar') {
       lista.push(['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)]);
       lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
     } else if (tab === 'en_ejecucion') {
       if (modal) {
-        lista.push(['Reprogramar fecha', 'cn-azul', 'fa-calendar-days', () => reprogramar(c)]);
+        lista.push(['Reprogramar', 'cn-azul', 'fa-calendar-days', () => reprogramar(c)]);
         lista.push(['Culminar', 'cn-morado', 'fa-flag-checkered', () => culminar(c)]);
       } else {
         lista.push(['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]);
       }
       lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
     } else if (tab === 'culminado') {
-      if (modal) lista.push(['Reporte fotográfico', 'cn-verde', 'fa-camera', () => documentar(c)]);
+      if (modal) lista.push(['Reporte', 'cn-verde', 'fa-camera', () => documentar(c)]);
       lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
     }
     return lista;
@@ -492,16 +493,16 @@
     if (regularizableEnTab(c)) {
       return accionesRegular(c, true);
     }
-    const lista = [accionEntregables(c)];
+    const lista = [];
     if (!puedeGestionar) return lista;
     if (c.estado === 'pdt_programar') lista.push(['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)]);
     if (c.estado === 'en_ejecucion') {
-      lista.push(['Reprogramar fecha', 'cn-azul', 'fa-calendar-days', () => reprogramar(c)]);
+      lista.push(['Reprogramar', 'cn-azul', 'fa-calendar-days', () => reprogramar(c)]);
       lista.push(['Culminar', 'cn-morado', 'fa-flag-checkered', () => culminar(c)]);
     }
     if (c.estado === 'culminado') {
-      lista.push(['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]);
-      lista.push(['Reporte fotográfico', 'cn-verde', 'fa-camera', () => documentar(c)]);
+      lista.push(['Abrir ficha', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]);
+      lista.push(['Reporte', 'cn-verde', 'fa-camera', () => documentar(c)]);
     }
     if (c.estado === 'extorno' && c.extorno_estado !== 'Extornado') lista.push(['Devolver', 'cn-verde', 'fa-receipt', () => extornar(c)]);
     if (['pdt_programar', 'en_ejecucion', 'culminado'].includes(c.estado)) lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
@@ -527,7 +528,10 @@
       cont.append(izquierda);
     }
     if (c.estado !== 'pdt_programar' || (modoRegularizacion && c.regularizable && tab !== 'pdt_programar')) cont.append(fichaBitacora(c));
-    ventana([c.cotizacion || c.key, clienteTexto(c)].filter(Boolean).join(' · '), cont, null, accionesModal(c));
+    const botones = [botonEntregables(c, 'cn-grande')];
+    const menuAcciones = botonAcciones(accionesModal(c), 'cn-grande');
+    if (menuAcciones) botones.push(menuAcciones);
+    ventana([c.cotizacion || c.key, clienteTexto(c)].filter(Boolean).join(' · '), cont, null, botones);
   }
 
   function verBitacora(c) {
@@ -854,34 +858,30 @@
     window.open(c.correo_cliente, '_blank', 'noopener');
   }
 
-  let menuEntregables = null, limpiarEntregables = null;
-  function cerrarEntregables() {
-    if (menuEntregables) { menuEntregables.remove(); menuEntregables = null; }
-    if (limpiarEntregables) { limpiarEntregables(); limpiarEntregables = null; }
+  // ── Menús desplegables: Entregables (descargas) y Acciones (engranaje) ──
+  let menuAbierto = null, limpiarMenuAbierto = null, anclaMenu = null;
+  function cerrarDesplegable() {
+    if (menuAbierto) { menuAbierto.remove(); menuAbierto = null; }
+    if (limpiarMenuAbierto) { limpiarMenuAbierto(); limpiarMenuAbierto = null; }
+    anclaMenu = null;
   }
-  function accionEntregables(c) {
-    return ['Entregables', 'cn-azul', 'fa-download', evento => abrirEntregables(c, evento)];
-  }
-  function abrirEntregables(c, evento) {
-    cerrarEntregables();
-    const items = [
-      ['Cotización', 'fa-file-pdf', true, () => descargarCotizacion(c)],
-      ['Correo', 'fa-envelope-open-text', !!c.correo_cliente, () => descargarCorreoCliente(c)],
-      ['Facturas', 'fa-file-invoice', !!c.tiene_facturas, () => descargarFacturas(c)],
-      ['Ficha de sustento', 'fa-file-excel', !!c.tiene_ficha, () => descargarFichaSustento(c)],
-    ];
-    const menu = el('div', 'op-entregables-menu');
+  function abrirDesplegable(evento, etiqueta, items) {
+    const ancla = evento?.currentTarget || null;
+    // Un segundo clic en el mismo botón cierra el menú.
+    if (menuAbierto && ancla && anclaMenu === ancla) { cerrarDesplegable(); return; }
+    cerrarDesplegable();
+    const menu = el('div', 'cn-menu');
     menu.setAttribute('role', 'menu');
-    menu.setAttribute('aria-label', 'Entregables');
-    for (const [label, simbolo, disponible, fn] of items) {
-      const b = el('button', 'op-entregables-item');
+    menu.setAttribute('aria-label', etiqueta);
+    for (const item of items) {
+      const b = el('button', 'cn-menu-item' + (item.clase ? ' ' + item.clase : ''));
       b.type = 'button'; b.setAttribute('role', 'menuitem');
-      b.disabled = !disponible;
-      b.title = label;
-      b.append(icono(simbolo), el('span', null, label));
-      if (disponible) b.addEventListener('click', async ev => {
-        ev.stopPropagation(); cerrarEntregables();
-        try { await fn(); } catch (error) { avisar(error.message); }
+      b.disabled = !item.disponible;
+      b.title = item.titulo;
+      b.append(icono(item.icono), el('span', null, item.titulo));
+      if (item.disponible) b.addEventListener('click', async ev => {
+        ev.stopPropagation(); cerrarDesplegable();
+        try { await item.fn(); } catch (error) { avisar(error.message); }
       });
       menu.append(b);
     }
@@ -897,15 +897,30 @@
     const top = Math.max(8, Math.min(rect.top + rect.height / 2 - caja.height / 2, innerHeight - caja.height - 8));
     menu.style.top = (top / zoom) + 'px';
     menu.style.left = (left / zoom) + 'px';
-    menuEntregables = menu;
-    const cerrarFuera = ev => { if (menuEntregables && !menuEntregables.contains(ev.target)) cerrarEntregables(); };
-    const tecla = ev => { if (ev.key === 'Escape') cerrarEntregables(); };
+    menuAbierto = menu;
+    anclaMenu = ancla;
+    const cerrarFuera = ev => { if (menuAbierto && !menuAbierto.contains(ev.target)) cerrarDesplegable(); };
+    const tecla = ev => { if (ev.key === 'Escape') cerrarDesplegable(); };
     document.addEventListener('click', cerrarFuera);
     document.addEventListener('keydown', tecla);
-    limpiarEntregables = () => {
+    limpiarMenuAbierto = () => {
       document.removeEventListener('click', cerrarFuera);
       document.removeEventListener('keydown', tecla);
     };
+  }
+  function accionEntregables(c) {
+    return ['Entregables', 'cn-azul', 'fa-download', evento => abrirDesplegable(evento, 'Entregables', [
+      {titulo: 'Cotización', icono: 'fa-file-pdf', disponible: true, fn: () => descargarCotizacion(c)},
+      {titulo: 'Correo', icono: 'fa-envelope-open-text', disponible: !!c.correo_cliente, fn: () => descargarCorreoCliente(c)},
+      {titulo: 'Facturas', icono: 'fa-file-invoice', disponible: !!c.tiene_facturas, fn: () => descargarFacturas(c)},
+      {titulo: 'Ficha sustento', icono: 'fa-file-excel', disponible: !!c.tiene_ficha, fn: () => descargarFichaSustento(c)},
+    ])];
+  }
+  function botonEntregables(c, tamano) { return botonRedondo(accionEntregables(c), tamano); }
+  function botonAcciones(acciones, tamano) {
+    if (!acciones.length) return null;
+    const items = acciones.map(([titulo, clase, iconoNombre, fn]) => ({titulo, clase, icono: iconoNombre, disponible: true, fn}));
+    return botonRedondo(['Acciones', 'cn-neutro', 'fa-gear', evento => abrirDesplegable(evento, 'Acciones', items)], tamano);
   }
 
   function fichaSustento(c) {
@@ -948,35 +963,33 @@
     if (regularizableEnTab(c)) {
       return accionesRegular(c, false);
     }
-    const entregables = accionEntregables(c);
     if (c.estado === 'pdt_programar') {
-      if (!puedeGestionar) return [entregables];
+      if (!puedeGestionar) return [];
       return [
-        entregables,
-        ['N.º WO y site', 'cn-azul', 'fa-pen', () => editarWoSite(c)],
+        ['WO/Site', 'cn-azul', 'fa-pen', () => editarWoSite(c)],
         ['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)],
         ['Anular', 'cn-rojo', 'fa-ban', () => anular(c)],
       ];
     }
     if (c.estado === 'en_ejecucion') {
-      const lista = [entregables, ['N.º WO y site', 'cn-azul', 'fa-pen', () => editarWoSite(c)], ['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
+      const lista = [['WO/Site', 'cn-azul', 'fa-pen', () => editarWoSite(c)], ['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
       if (puedeGestionar) lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
       return lista;
     }
     if (c.estado === 'culminado') {
-      const lista = [entregables, ['Ficha de sustento', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]];
+      const lista = [['Abrir ficha', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]];
       if (puedeGestionar) lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
       return lista;
     }
     if (c.estado === 'extorno') {
-      const lista = [entregables];
+      const lista = [];
       if (puedeGestionar && c.extorno_estado !== 'Extornado') lista.push(['Devolver', 'cn-verde', 'fa-receipt', () => extornar(c)]);
       if (c.foto_pago) lista.push(['Ver depósito', 'cn-azul', 'fa-image', () => window.open(c.foto_pago, '_blank', 'noopener')]);
       lista.push(['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]);
       return lista;
     }
-    if (c.estado === 'documentado') return [entregables];
-    return [entregables, ['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
+    if (c.estado === 'documentado') return [];
+    return [['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
   }
 
   async function descargarCotizacion(c) {
@@ -1151,7 +1164,7 @@
   }
 
   function pintar() {
-    cerrarEntregables();
+    cerrarDesplegable();
     pintarCliente();
     document.querySelectorAll('.op-tab').forEach(b => {
       const activo = b.dataset.tab === tab;
@@ -1182,20 +1195,37 @@
       check.addEventListener('change', () => { if (check.checked) seleccionadas.add(c.key); else seleccionadas.delete(c.key); pintar(); });
       sel.append(check); fila.append(sel);
       const controles = el('span', 'cc-acciones-rapidas cc-col-acciones');
-      controles.append(...accionesDe(c).map(a => botonRedondo(a)));
+      const botones = [botonEntregables(c)];
+      const menuAcciones = botonAcciones(accionesDe(c));
+      if (menuAcciones) botones.push(menuAcciones);
+      controles.append(...botones);
       fila.append(controles);
       for (const id of columnasVisibles()) fila.append(COLS[id].celda(c));
       lista.append(fila);
     }
   }
 
+  // Al cambiar de pestaña se conserva la búsqueda del buscador superior (para ver si el caso está ahí).
   document.querySelectorAll('.op-tab').forEach(b => b.addEventListener('click', () => {
-    tab = b.dataset.tab; busqueda = ''; filtros = new Map(); busquedas = {}; orden = null; seleccionadas.clear();
-    $('cc-buscar').value = '';
+    tab = b.dataset.tab; filtros = new Map(); busquedas = {}; orden = null; seleccionadas.clear();
     try { localStorage.setItem('op-tab', tab); } catch (_) {}
     pintar();
   }));
-  $('cc-buscar').addEventListener('input', e => { busqueda = e.target.value; pintar(); });
+  $('cc-buscar').addEventListener('input', e => {
+    busqueda = e.target.value;
+    // Si en la pestaña actual no hay coincidencias, salta a la primera pestaña donde está el registro.
+    if (busqueda.trim()) {
+      const buscados = delCliente().filter(c => coincideFiltros(c));
+      if (!buscados.some(c => enPestana(c, tab))) {
+        const destino = [...document.querySelectorAll('.op-tab')].map(b => b.dataset.tab).find(t => buscados.some(c => enPestana(c, t)));
+        if (destino) {
+          tab = destino; filtros = new Map(); busquedas = {}; orden = null; seleccionadas.clear();
+          try { localStorage.setItem('op-tab', tab); } catch (_) {}
+        }
+      }
+    }
+    pintar();
+  });
 
   // Cliente (píldora)
   const botonCliente = $('op-cliente-btn'), menuCliente = $('op-cliente-menu');
@@ -1280,7 +1310,7 @@
     if (!$('cc-filtro').hidden && !$('cc-filtro').contains(e.target) && !e.target.closest('.cc-th-btn')) $('cc-filtro').hidden = true;
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { cerrarExportar(); cerrarCliente(); cerrarAjustes(); cerrarEntregables(); $('cc-filtro').hidden = true; }
+    if (e.key === 'Escape') { cerrarExportar(); cerrarCliente(); cerrarAjustes(); cerrarDesplegable(); $('cc-filtro').hidden = true; }
   });
 
   async function iniciar() {

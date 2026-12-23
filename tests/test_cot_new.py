@@ -390,3 +390,36 @@ def test_sla_proveedor_guarda_fecha_al_completar_facturas(app):
     primera = row['FECHA FACTURA PROVEEDOR']
     _marcar_fecha_factura(row)
     assert row['FECHA FACTURA PROVEEDOR'] == primera  # el SLA se cierra una sola vez
+
+
+def test_descargar_facturas_proveedor_en_zip(app, auth_client):
+    import os
+    import shutil
+    import zipfile
+    from werkzeug.utils import secure_filename
+    from blueprints.cotizacion import _cot_folder
+    clave = 'CN-FACT-ZIP'
+    with app.app_context():
+        pid = Proyecto.query.filter_by(nombre='Cotizaciones').one().id
+        url = '/api/cotizacion/correo/%d/%s/factura_proveedor_1.pdf' % (pid, clave)
+        db.session.add(NucleusData(proyecto_id=pid, key_value=clave, data_json=json.dumps({
+            'CLIENTE': 'CLARO', 'ESTADO COTIZACION': 'Aprobado', 'TIPO GASTO APROBACION': 'Proveedor',
+            '_PROVEEDOR_REGISTROS': [{'factura': 'F1', 'oc': 'OC1', 'subtotal': '10', 'url': url, 'urls': [url]}],
+        })))
+        db.session.commit()
+        carpeta = _cot_folder(pid, secure_filename(clave))
+        os.makedirs(carpeta, exist_ok=True)
+        with open(os.path.join(carpeta, 'factura_proveedor_1.pdf'), 'wb') as archivo:
+            archivo.write(b'%PDF-1.4 prueba')
+    try:
+        assert auth_client.get('/api/cot-new/NO-EXISTE/facturas').status_code == 404
+        r = auth_client.get('/api/cot-new/%s/facturas' % clave)
+        assert r.status_code == 200 and r.mimetype == 'application/zip'
+        with zipfile.ZipFile(io.BytesIO(r.data)) as z:
+            nombre = z.namelist()[0]
+            assert nombre.startswith('factura_01') and z.read(nombre) == b'%PDF-1.4 prueba'
+    finally:
+        with app.app_context():
+            NucleusData.query.filter_by(proyecto_id=pid, key_value=clave).delete()
+            db.session.commit()
+        shutil.rmtree(carpeta, ignore_errors=True)
