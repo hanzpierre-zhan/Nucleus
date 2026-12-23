@@ -17,6 +17,10 @@ def test_controles_y_recorrido(auth_client, servidor, tmp_path):
         try:
             page.goto(servidor+'/personal/asistencia', wait_until='networkidle')
             assert page.locator('.attendance-topbar').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
+            assert page.locator('.attendance-topbar > strong').count() == 0
+            assert page.locator('.attendance-validation-hint').count() == 0
+            pw.expect(page.locator('#as-pendientes')).to_be_hidden()
+            pw.expect(page.locator('#as-estado')).to_be_hidden()
             assert page.locator('#as-guardar i').count() == 1
             page.evaluate('''async () => {
                 const {abrirMovil} = await import('/static/js/asistencia/movil.mjs?v=2');

@@ -660,7 +660,7 @@
 /* Controles visibles, sin desplazar horizontalmente la barra. */
 .attendance{padding:16px;gap:12px}
 .attendance .attendance-topbar{display:flex;flex-wrap:wrap;overflow:visible;padding:12px;border:1px solid var(--ios-hairline);border-radius:14px;background:var(--ios-card-bg);gap:12px}
-.attendance .attendance-topbar>strong{font-size:16px;flex-basis:100%}
+.attendance .attendance-topbar [hidden], .attendance > [hidden] { display: none !important; }
 .attendance .attendance-control-group{flex-wrap:wrap;gap:8px;border:0;padding:0;min-width:0}
 .attendance .attendance-control-group label{font-size:11px;gap:6px}
 .attendance .attendance-mark-group{padding-left:12px;border-left:1px solid var(--ios-hairline)}

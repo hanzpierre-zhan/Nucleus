@@ -2,12 +2,11 @@
 {% block title %}Asistencia mensual · Nucleus{% endblock %}
 {% block content %}
 <meta name="asistencia-csrf" content="{{ session.get('asistencia_csrf') }}">
-<link rel="stylesheet" href="/static/css/asistencia.css?v=15">
+<link rel="stylesheet" href="/static/css/asistencia.css?v=16">
 <link rel="stylesheet" href="/static/vendor/css/leaflet.css">
 <link rel="stylesheet" href="/static/css/personal.css?v=2">
 <section class="attendance">
 <div class="attendance-topbar">
-<strong>Asistencia</strong>
 <div class="attendance-control-group" aria-label="Período y filtros">
 <input id="as-buscar" type="search" placeholder="Buscar técnico o documento…" aria-label="Buscar personal">
 <label>Mes<select id="as-mes" aria-label="Mes"></select></label>
@@ -41,9 +40,8 @@
 </div>
 <div class="attendance-stats" id="as-totales" role="group" aria-label="Filtrar estados del mes"></div>
 </div>
-<p class="attendance-validation-hint"><strong>A?</strong> · Pulsa la marcación para ver la evidencia y validar o rechazar.</p>
 <div class="attendance-table" tabindex="0" role="region" aria-label="Planilla de asistencia con desplazamiento horizontal"><table id="as-planilla"><thead id="as-cabecera"></thead><tbody id="as-filas"></tbody></table></div>
-<span id="as-pendientes" class="attendance-hint">Pulsa las celdas para marcar directamente.</span><div id="as-estado" role="status" aria-live="polite"></div>
+<span id="as-pendientes" class="attendance-hint" hidden></span><div id="as-estado" role="status" aria-live="polite" hidden></div>
 
 <dialog id="as-falta-automatica" aria-labelledby="as-falta-titulo">
   <header><strong id="as-falta-titulo">Revisar falta automática</strong></header>
