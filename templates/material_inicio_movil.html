@@ -9,7 +9,7 @@
   <script src="{{ url_for('static', filename='js/form-pruebas-theme.js') }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/form-pruebas.css', v=21) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/abastecimiento.css', v=29) }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/material-movil.css', v=8) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/material-movil.css', v=9) }}">
 </head>
 <body>
   <main class="shell">
@@ -22,10 +22,12 @@
     <nav class="actions ab-mobile-portada" aria-label="Opciones de Material">
       {% if prueba %}
       {{ tarjeta('Liquidación', 'Registra los materiales usados en tu site', '📦', url_for('material.vista_movil_pantalla', nombre='material', vista='liquidacion'), 'request-action') }}
-      {{ tarjeta('Stock', 'Revisa el material asignado', '▤', url_for('material.vista_movil_pantalla', nombre='material', vista='stock')) }}
+      {{ tarjeta('Stock', 'Revisa tu mini-stock asignado', '▤', url_for('material.vista_movil_pantalla', nombre='material', vista='stock')) }}
+      {{ tarjeta('Pedir material', 'Solicita material al almacén', '＋', url_for('material.vista_movil_pantalla', nombre='material', vista='pedido')) }}
       {% else %}
       {{ tarjeta('Liquidación', 'Registra los materiales usados en tu site', '📦', url_for('material.pantalla_movil_liquidacion'), 'request-action') }}
-      {{ tarjeta('Stock', 'Revisa el material asignado', '▤', url_for('material.pantalla_movil_stock')) }}
+      {{ tarjeta('Stock', 'Revisa tu mini-stock asignado', '▤', url_for('material.pantalla_movil_stock')) }}
+      {{ tarjeta('Pedir material', 'Solicita material al almacén', '＋', url_for('material.pantalla_movil_pedido')) }}
       {% endif %}
     </nav>
   </main>

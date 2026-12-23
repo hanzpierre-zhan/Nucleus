@@ -227,6 +227,7 @@ def _migrar_estados():
         ('ticket', "VARCHAR(40) NOT NULL DEFAULT ''"),
         ('grupo', "VARCHAR(40) NOT NULL DEFAULT ''"),
         ('total_guia', 'FLOAT NOT NULL DEFAULT 0'),
+        ('nota', "VARCHAR(300) NOT NULL DEFAULT ''"),
     ]
     for nombre, definicion in nuevas:
         if nombre in columnas:
@@ -244,7 +245,9 @@ def _migrar_estados():
         "WHERE tipo='INGRESO' AND (estado IS NULL OR estado='' OR estado='BANDEJA')"))
     db.session.execute(db.text(
         "UPDATE material_movimientos SET estado='PENDIENTE' "
-        "WHERE tipo='REQUERIMIENTO' AND (estado IS NULL OR estado='' OR estado='BANDEJA')"))
+        "WHERE tipo IN ('REQUERIMIENTO','PEDIDO') AND (estado IS NULL OR estado='' OR estado='BANDEJA')"))
+    db.session.execute(db.text(
+        "UPDATE material_movimientos SET tipo='PEDIDO' WHERE tipo='REQUERIMIENTO'"))
     db.session.commit()
 
 

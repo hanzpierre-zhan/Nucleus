@@ -23,6 +23,7 @@ EVENTOS = {
     'form_pruebas.rendir': 'Rendición', 'caja_chica.portal_devolver_item': 'Devolución',
     'caja_chica.portal_devolucion': 'Devolución', 'caja_chica.portal_deshacer_devolucion': 'Corrigió devolución',
     'material.guardar_movil': 'Material liquidado',
+    'material.guardar_pedido_movil': 'Pedido de material',
 }
 SOLICITUDES_CON_ASISTENCIA = {
     'caja_chica.portal_solicitar': 'caja-chica',

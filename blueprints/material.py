@@ -20,11 +20,15 @@ PESTANAS = (
     ('bandeja', 'Bandeja', 'fa-inbox'),
     ('liquidado', 'Liquidado', 'fa-clipboard-check'),
     ('stock', 'Stock', 'fa-warehouse'),
+    ('entregas', 'Entregas', 'fa-people-carry-box'),
+    ('pedidos', 'Pedidos', 'fa-clipboard-list'),
 )
 TIPOS = {
     'bandeja': ('LIQUIDACION', 'BANDEJA'),
     'liquidado': ('LIQUIDACION', 'LIQUIDADO'),
     'stock': ('INGRESO', None),
+    'entregas': ('ENTREGA', None),
+    'pedidos': ('PEDIDO', None),
 }
 COLUMNAS = {
     'bandeja': [('fecha', 'Fecha', 'fecha'), ('tipo_mtto', 'CM / PM', 'texto'),
@@ -36,9 +40,18 @@ COLUMNAS = {
                   ('codigo', 'Código', 'texto'), ('descripcion', 'Material', 'texto'),
                   ('cantidad', 'Cantidad', 'numero'),
                   ('validado', 'Validado', 'texto')],
-    'stock': [('fecha', 'Fecha', 'fecha'), ('guia', 'Guía', 'texto'), ('oc', 'OC', 'texto'),
-              ('tecnico', 'Técnico', 'texto'), ('codigo', 'Código', 'texto'),
-              ('descripcion', 'Material', 'texto'), ('cantidad', 'Cantidad', 'numero')],
+    'stock': [('codigo', 'Código', 'texto'), ('descripcion', 'Material', 'texto'),
+              ('unidad', 'Unidad', 'texto'), ('ingresado', 'Ingresado', 'numero'),
+              ('entregado', 'Entregado', 'numero'), ('disponible', 'Disponible', 'numero'),
+              ('registrado_por', 'Registrado por', 'texto')],
+    'entregas': [('tecnico', 'Técnico', 'texto'), ('codigo', 'Código', 'texto'),
+                 ('descripcion', 'Material', 'texto'), ('unidad', 'Unidad', 'texto'),
+                 ('entregado', 'Entregado', 'numero'), ('en_bandeja', 'En bandeja', 'numero'),
+                 ('liquidado', 'Liquidado', 'numero'), ('disponible', 'Disponible', 'numero')],
+    'pedidos': [('fecha', 'Fecha', 'fecha'), ('tecnico', 'Técnico', 'texto'),
+                ('site', 'Site', 'texto'), ('codigo', 'Código', 'texto'),
+                ('descripcion', 'Material', 'texto'), ('cantidad', 'Cantidad', 'numero'),
+                ('estado', 'Estado', 'texto'), ('nota', 'Nota', 'texto')],
 }
 
 
@@ -109,19 +122,48 @@ def _consulta(pestana, consulta=''):
     return base.order_by(MaterialMovimiento.fecha.desc(), MaterialMovimiento.id.desc())
 
 
+def _filas_stock(consulta=''):
+    filas = mat.stock_almacen()
+    texto = str(consulta or '').strip().casefold()
+    if texto:
+        filas = [f for f in filas if texto in ' '.join(str(f.get(k, '')) for k in
+                 ('codigo', 'descripcion', 'unidad', 'registrado_por')).casefold()]
+    return filas
+
+
+def _filas_entregas(consulta=''):
+    filas = mat.stock_tecnico()
+    texto = str(consulta or '').strip().casefold()
+    if texto:
+        filas = [f for f in filas if texto in ' '.join(str(f.get(k, '')) for k in
+                 ('tecnico_nombre', 'tecnico_documento', 'codigo', 'descripcion', 'unidad')).casefold()]
+    return filas
+
+
 def _cuentas():
     """Registros e ítems (suma de cantidades) por pestaña."""
     cuentas, totales = {}, {}
-    for clave, (tipo, estado) in TIPOS.items():
+    for clave in ('bandeja', 'liquidado'):
+        tipo, estado = TIPOS[clave]
         consulta = db.session.query(
             func.count(MaterialMovimiento.id),
             func.coalesce(func.sum(MaterialMovimiento.cantidad), 0),
-        ).filter(MaterialMovimiento.tipo == tipo)
-        if estado:
-            consulta = consulta.filter(MaterialMovimiento.estado == estado)
+        ).filter(MaterialMovimiento.tipo == tipo, MaterialMovimiento.estado == estado)
         registros, cantidad = consulta.one()
         cuentas[clave] = registros or 0
         totales[clave] = float(cantidad or 0)
+    stock = mat.stock_almacen()
+    cuentas['stock'] = sum(1 for s in stock if (s['disponible'] or 0) > 0)
+    totales['stock'] = round(sum(s['disponible'] for s in stock), 3)
+    mini = mat.stock_tecnico()
+    cuentas['entregas'] = len({(m['tecnico_documento'], m['tecnico_nombre']) for m in mini if (m['entregado'] or 0) > 0})
+    totales['entregas'] = round(sum(m['disponible'] for m in mini), 3)
+    registros, cantidad = db.session.query(
+        func.count(MaterialMovimiento.id),
+        func.coalesce(func.sum(MaterialMovimiento.cantidad), 0),
+    ).filter(MaterialMovimiento.tipo == 'PEDIDO', MaterialMovimiento.estado == 'PENDIENTE').one()
+    cuentas['pedidos'] = registros or 0
+    totales['pedidos'] = float(cantidad or 0)
     return cuentas, totales
 
 
@@ -131,7 +173,12 @@ def pagina():
     _acceso()
     pestana = _pestana(request.args.get('tab'))
     consulta = request.args.get('q', '').strip()[:100]
-    movimientos = _consulta(pestana, consulta).limit(500).all()
+    if pestana == 'stock':
+        movimientos = _filas_stock(consulta)[:500]
+    elif pestana == 'entregas':
+        movimientos = _filas_entregas(consulta)[:500]
+    else:
+        movimientos = _consulta(pestana, consulta).limit(500).all()
     cuentas, totales = _cuentas()
     return render_template(
         'material.html', pestana=pestana, pestanas=PESTANAS, movimientos=movimientos,
@@ -141,6 +188,7 @@ def pagina():
         hoy=ahora_peru().date().isoformat(),
         sugerencias_tecnicos=mat.sugerencias_tecnicos(),
         siguiente_codigo=mat.siguiente_codigo(), cuentas=cuentas, totales=totales,
+        stock_actual={s['codigo']: s['disponible'] for s in mat.stock_almacen()},
         aviso=request.args.get('aviso', ''), error=request.args.get('error', ''),
         proyectos_list=get_menu_proyectos(session.get('user_id'), session.get('rol')),
     )
@@ -154,7 +202,8 @@ def guardar():
         abort(403)
     _comprobar_csrf()
     accion = request.form.get('accion', '')
-    pestanas_destino = {'liquidacion': 'bandeja', 'stock': 'stock', 'ingreso': 'stock', 'declarar': 'bandeja'}
+    pestanas_destino = {'liquidacion': 'bandeja', 'stock': 'stock', 'ingreso': 'stock',
+                        'declarar': 'bandeja', 'entrega': 'entregas'}
     pestana = pestanas_destino.get(accion, _pestana(request.form.get('tab')))
     try:
         if accion == 'declarar':
@@ -167,8 +216,30 @@ def guardar():
             })
             aviso = f"Material declarado: {datos['COD_MATERIAL']} · {datos['DESCRIPCION_MATERIAL']}."
             return redirect(url_for('material.pagina', tab=pestana, aviso=aviso))
-        if accion not in ('liquidacion', 'stock', 'ingreso'):
+        if accion not in ('liquidacion', 'stock', 'ingreso', 'entrega'):
             raise ValueError('Acción no válida.')
+        if accion == 'entrega':
+            tecnico = _tecnico_formulario()
+            if not tecnico:
+                raise ValueError('Selecciona al técnico de la lista.')
+            crudo = request.form.get('materiales')
+            try:
+                lista = json.loads(crudo) if crudo else []
+            except (TypeError, ValueError):
+                raise ValueError('Revisa los materiales ingresados.') from None
+            items = mat.preparar_items(lista)
+            mat.validar_stock_almacen(items)
+            grupo = 'ENT-' + secrets.token_hex(6).upper()
+            guardadas = []
+            nota = str(request.form.get('nota') or '').strip()
+            for material, cantidad in items:
+                datos = {**request.form.to_dict(), 'material': material['codigo'],
+                         'cantidad': '%g' % cantidad, 'grupo': grupo, 'nota': nota}
+                guardadas.append(mat.registrar('ENTREGA', tecnico, datos, None,
+                                               creado_por=session.get('username') or '', commit=False))
+            db.session.commit()
+            return redirect(url_for('material.pagina', tab='entregas', aviso=(
+                f"Material asignado a {tecnico['nombre']}: {len(guardadas)} material(es).")))
         if accion in ('stock', 'ingreso'):
             # Stock: uno o más materiales por guía; sin asignación a técnicos.
             guia = str(request.form.get('guia') or '').strip()
@@ -230,7 +301,8 @@ def guardar():
                 datos = {**request.form.to_dict(), 'material': material['codigo'], 'cantidad': cantidad,
                          'total_guia': total_guia, '_foto': foto_nombre, 'accion': 'stock'}
                 guardadas.append(mat.registrar('INGRESO', tecnico, datos, None,
-                                               creado_por=session.get('username') or ''))
+                                               creado_por=session.get('username') or '', commit=False))
+            db.session.commit()
         else:
             tecnico = _tecnico_formulario()
             if not tecnico:
@@ -281,10 +353,26 @@ def rechazar():
         abort(403)
     _comprobar_csrf()
     try:
-        total = mat.rechazar(_ids(), session.get('username') or '')
+        total = mat.rechazar(_ids(), session.get('username') or '', request.form.get('motivo', ''))
     except ValueError as exc:
         return redirect(url_for('material.pagina', tab='bandeja', error=str(exc)))
     return redirect(url_for('material.pagina', tab='bandeja', aviso=f'{total} material(es) rechazado(s).'))
+
+
+@bp.post('/material/pedido/entregar')
+@login_required
+def entregar_pedido():
+    _acceso()
+    if not _puede_gestionar():
+        abort(403)
+    _comprobar_csrf()
+    try:
+        total = mat.entregar_pedidos(_ids(), session.get('username') or '')
+    except ValueError as exc:
+        db.session.rollback()
+        return redirect(url_for('material.pagina', tab='pedidos', error=str(exc)))
+    return redirect(url_for('material.pagina', tab='entregas', aviso=(
+        f'{total} material(es) del pedido pasaron a Entregas y al mini-stock del técnico.')))
 
 
 @bp.post('/material/devolver')
@@ -307,26 +395,46 @@ def exportar():
     _acceso()
     pestana = _pestana(request.args.get('tab'))
     consulta = request.args.get('q', '').strip()[:100]
-    filas = _consulta(pestana, consulta).all()
     salida = io.StringIO()
     escritor = csv.writer(salida, delimiter=';')
-    if pestana in ('bandeja', 'liquidado'):
-        escritor.writerow(['Fecha', 'CM/PM', 'Site', 'Técnico', 'Documento', 'Código', 'Material',
-                           'Cantidad', 'Unidad', 'Estado', 'Validado por', 'Validado en'])
+    if pestana == 'stock':
+        filas = _filas_stock(consulta)
+        escritor.writerow(['Código', 'Material', 'Unidad', 'Ingresado', 'Entregado',
+                           'En bandeja', 'Liquidado', 'Disponible', 'Registrado por'])
+        for f in filas:
+            escritor.writerow([f['codigo'], f['descripcion'], f['unidad'], f['ingresado'],
+                               f['entregado'], f['en_bandeja'], f['liquidado'],
+                               f['disponible'], f['registrado_por']])
+    elif pestana == 'entregas':
+        filas = _filas_entregas(consulta)
+        escritor.writerow(['Técnico', 'Documento', 'Código', 'Material', 'Unidad',
+                           'Entregado', 'En bandeja', 'Liquidado', 'Disponible'])
+        for f in filas:
+            escritor.writerow([f['tecnico_nombre'], f['tecnico_documento'], f['codigo'],
+                               f['descripcion'], f['unidad'], f['entregado'], f['en_bandeja'],
+                               f['liquidado'], f['disponible']])
     else:
-        escritor.writerow(['Fecha', 'Guía', 'OC', 'Técnico', 'Código', 'Material', 'Cantidad', 'Unidad'])
-    for fila in filas:
-        base = [fila.fecha.strftime('%d/%m/%Y')]
+        filas = _consulta(pestana, consulta).all()
         if pestana in ('bandeja', 'liquidado'):
-            base += [fila.tipo_mtto, fila.site, fila.tecnico_nombre, fila.tecnico_documento]
+            escritor.writerow(['Fecha', 'CM/PM', 'Site', 'Técnico', 'Documento', 'Código', 'Material',
+                               'Cantidad', 'Unidad', 'Estado', 'Validado por', 'Validado en', 'Nota'])
         else:
-            base += [fila.guia, fila.oc, fila.tecnico_nombre]
-        base += [fila.material_codigo, fila.material_descripcion, fila.cantidad, fila.unidad]
-        if pestana in ('bandeja', 'liquidado'):
-            base += [fila.estado]
-            base += [fila.validado_por,
-                     fila.validado_en.strftime('%d/%m/%Y %H:%M') if fila.validado_en else '']
-        escritor.writerow(base)
+            escritor.writerow(['Fecha', 'Técnico', 'Documento', 'Site', 'Ticket', 'Código', 'Material',
+                               'Cantidad', 'Unidad', 'Estado', 'Nota'])
+        for fila in filas:
+            base = [fila.fecha.strftime('%d/%m/%Y')]
+            if pestana in ('bandeja', 'liquidado'):
+                base += [fila.tipo_mtto, fila.site, fila.tecnico_nombre, fila.tecnico_documento]
+            else:
+                base += [fila.tecnico_nombre, fila.tecnico_documento, fila.site, fila.ticket]
+            base += [fila.material_codigo, fila.material_descripcion, fila.cantidad, fila.unidad]
+            if pestana in ('bandeja', 'liquidado'):
+                base += [fila.estado, fila.validado_por,
+                         fila.validado_en.strftime('%d/%m/%Y %H:%M') if fila.validado_en else '',
+                         fila.nota or '']
+            else:
+                base += [fila.estado, fila.nota or '']
+            escritor.writerow(base)
     contenido = '\ufeff' + salida.getvalue()
     nombre = f'material_{pestana}_{ahora_peru().strftime("%Y%m%d")}.csv'
     return Response(contenido, mimetype='text/csv',
@@ -381,6 +489,7 @@ def api_detalle(rid):
         'documento': fila.tecnico_documento,
         'ticket': fila.ticket or '',
         'estado': fila.estado,
+        'nota': fila.nota or '',
         'materiales': materiales,
     })
 
@@ -472,15 +581,23 @@ def vista_movil_pantalla(nombre):
                 'material_movil.html',
                 tecnico=tecnico, catalogo=mat.catalogo(), csrf='preview', hoy=hoy,
                 registrados=[], prueba=True,
+                stock=[{'codigo': 'MAT001', 'descripcion': 'Trapo industrial', 'unidad': 'kg',
+                        'tipo': 'Consumible', 'disponible': 25, 'entregado': 25,
+                        'en_bandeja': 0, 'liquidado': 0}],
             )
         if vista == 'stock':
             return render_template(
                 'material_stock_movil.html', tecnico=tecnico, prueba=True,
                 stock=[{
-                    'descripcion': 'Trapo industrial', 'cantidad_texto': '25', 'unidad': 'kg',
-                    'codigo': 'MAT001', 'guia': 'G-001', 'oc': 'OC-001', 'fecha_texto': '14/12/2026',
-                    'foto': False, 'id': 0,
+                    'codigo': 'MAT001', 'descripcion': 'Trapo industrial', 'unidad': 'kg',
+                    'entregado': 25, 'en_bandeja': 0, 'liquidado': 0, 'disponible': 25,
                 }],
+                pedidos=[],
+            )
+        if vista == 'pedido':
+            return render_template(
+                'material_pedido_movil.html', tecnico=tecnico, catalogo=mat.catalogo(),
+                csrf='preview', hoy=hoy, prueba=True, pedidos=[],
             )
         return render_template('material_inicio_movil.html', prueba=True)
     if nombre == 'caja':
@@ -533,11 +650,14 @@ def pantalla_movil_liquidacion():
     from blueprints.formularios_prueba import csrf
     from services.asistencia_movil import ficha
 
+    tecnico_ficha = ficha(tecnico)
+    stock = [r for r in mat.stock_tecnico(tecnico_ficha['documento']) if r['disponible'] > 0]
     return render_template(
-        'material_movil.html', tecnico=ficha(tecnico), catalogo=mat.catalogo(),
+        'material_movil.html', tecnico=tecnico_ficha, catalogo=mat.catalogo(),
+        stock=stock,
         csrf=csrf(), hoy=ahora_peru().date().isoformat(),
         registrados=[mat.a_dict(f) for f in MaterialMovimiento.query.filter_by(
-            tipo='LIQUIDACION', tecnico_documento=tecnico['documento'])
+            tipo='LIQUIDACION', tecnico_documento=tecnico_ficha['documento'])
             .order_by(MaterialMovimiento.id.desc()).limit(20).all()],
     )
 
@@ -549,12 +669,34 @@ def pantalla_movil_stock():
         return redirect(url_for('form_pruebas.inicio'))
     from services.asistencia_movil import ficha
 
-    filas = MaterialMovimiento.query.filter_by(
-        tipo='INGRESO', tecnico_documento=tecnico['documento']
-    ).order_by(MaterialMovimiento.id.desc()).limit(100).all()
+    tecnico_ficha = ficha(tecnico)
+    filas = mat.stock_tecnico(tecnico_ficha['documento'])
+    pedidos = (MaterialMovimiento.query.filter_by(tipo='PEDIDO',
+               tecnico_documento=tecnico_ficha['documento'])
+               .order_by(MaterialMovimiento.id.desc()).limit(20).all())
     return render_template(
-        'material_stock_movil.html', tecnico=ficha(tecnico), prueba=False,
-        stock=[mat.a_dict(f) for f in filas],
+        'material_stock_movil.html', tecnico=tecnico_ficha, prueba=False,
+        stock=[r for r in filas if (r['entregado'] or 0) > 0],
+        pedidos=[mat.a_dict(f) for f in pedidos],
+    )
+
+
+@bp.get('/mobile/material/pedido')
+def pantalla_movil_pedido():
+    tecnico = _tecnico_movil()
+    if not tecnico:
+        return redirect(url_for('form_pruebas.inicio'))
+    from blueprints.formularios_prueba import csrf
+    from services.asistencia_movil import ficha
+
+    tecnico_ficha = ficha(tecnico)
+    pedidos = (MaterialMovimiento.query.filter_by(tipo='PEDIDO',
+               tecnico_documento=tecnico_ficha['documento'])
+               .order_by(MaterialMovimiento.id.desc()).limit(20).all())
+    return render_template(
+        'material_pedido_movil.html', tecnico=tecnico_ficha, catalogo=mat.catalogo(),
+        csrf=csrf(), hoy=ahora_peru().date().isoformat(),
+        pedidos=[mat.a_dict(f) for f in pedidos],
     )
 
 
@@ -576,22 +718,66 @@ def guardar_movil():
         items = [{'material': request.form.get('material'), 'cantidad': request.form.get('cantidad')}]
     if len(items) > 30:
         return jsonify(error='Puedes agregar hasta 30 materiales por envío.'), 400
+    try:
+        preparados = mat.preparar_items(items)
+        mat.validar_stock_tecnico(tecnico['documento'], preparados)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
     comunes = request.form.to_dict()
     grupo = 'LIQ-' + secrets.token_hex(8).upper()
     registros = []
-    for n, item in enumerate(items):
-        if not isinstance(item, dict):
-            return jsonify(error='Revisa los materiales enviados.'), 400
-        datos = {**comunes, 'material': item.get('material'), 'cantidad': item.get('cantidad'), 'grupo': grupo}
-        archivo = request.files.get('foto_%d' % n) or (request.files.get('foto') if len(items) == 1 else None)
-        try:
-            fila = mat.registrar('LIQUIDACION', tecnico, datos, archivo, creado_por=tecnico['nombre'])
-        except ValueError as exc:
-            db.session.rollback()
-            return jsonify(error=str(exc), registros=registros), 400
-        registros.append(mat.a_dict(fila))
+    try:
+        for n, (material, cantidad) in enumerate(preparados):
+            datos = {**comunes, 'material': material['codigo'], 'cantidad': '%g' % cantidad, 'grupo': grupo}
+            archivo = request.files.get('foto_%d' % n) or (request.files.get('foto') if len(preparados) == 1 else None)
+            if archivo is None or not getattr(archivo, 'filename', ''):
+                raise ValueError('Adjunta la foto de %s.' % material['descripcion'])
+            fila = mat.registrar('LIQUIDACION', tecnico, datos, archivo,
+                                 creado_por=tecnico['nombre'], commit=False)
+            registros.append(mat.a_dict(fila))
+        db.session.commit()
+    except ValueError as exc:
+        db.session.rollback()
+        return jsonify(error=str(exc)), 400
     return jsonify(success=True, registros=registros,
                    fotos=[url_for('material.foto_movil', rid=r['id']) for r in registros])
+
+
+@bp.post('/mobile/material/pedido')
+def guardar_pedido_movil():
+    from blueprints.formularios_prueba import comprobar_csrf
+
+    tecnico = _tecnico_movil()
+    if not tecnico:
+        return jsonify(error='Tu sesión venció. Vuelve a ingresar.'), 401
+    comprobar_csrf()
+    crudo = request.form.get('items')
+    try:
+        items = json.loads(crudo) if crudo else []
+    except (TypeError, ValueError):
+        items = []
+    if not isinstance(items, list) or not items:
+        return jsonify(error='Agrega al menos un material.'), 400
+    if len(items) > 30:
+        return jsonify(error='Puedes agregar hasta 30 materiales por pedido.'), 400
+    try:
+        preparados = mat.preparar_items(items)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    comunes = request.form.to_dict()
+    grupo = 'PED-' + secrets.token_hex(8).upper()
+    registros = []
+    try:
+        for material, cantidad in preparados:
+            datos = {**comunes, 'material': material['codigo'], 'cantidad': '%g' % cantidad, 'grupo': grupo}
+            fila = mat.registrar('PEDIDO', tecnico, datos, None,
+                                 creado_por=tecnico['nombre'], commit=False)
+            registros.append(mat.a_dict(fila))
+        db.session.commit()
+    except ValueError as exc:
+        db.session.rollback()
+        return jsonify(error=str(exc)), 400
+    return jsonify(success=True, registros=registros)
 
 
 @bp.get('/mobile/material/sites')

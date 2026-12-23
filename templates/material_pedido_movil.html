@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f7fa"><title>Pedir material · Nucleus Mobile</title><link rel="icon" type="image/svg+xml" href="/static/img/brand-symbol.svg?v=5"><script src="{{ url_for('static', filename='js/form-pruebas-theme.js') }}"></script><link rel="stylesheet" href="{{ url_for('static', filename='css/form-pruebas.css', v=21) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/abastecimiento.css', v=29) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/material-movil.css', v=9) }}"></head>
+<body>
+<main class="shell">
+  <header class="ab-mobile-cabecera">
+    <div class="ab-mobile-titulo">
+      <a class="ab-mobile-volver" href="{{ url_for('material.vista_movil_pantalla', nombre='material') if prueba else url_for('material.pantalla_movil') }}" aria-label="Volver a Material">←</a>
+      <h1>Pedir material</h1>
+    </div>
+  </header>
+  <section class="view">
+    <div class="card mat-movil-identidad">
+      <div class="mat-movil-dato"><span>Nombre</span><strong>{{ tecnico.nombre }}</strong></div>
+      <div class="mat-movil-dato"><span>Documento</span><strong>{{ tecnico.documento or '—' }}</strong></div>
+      <div class="mat-movil-dato"><span>Proyecto</span><strong>{{ tecnico.proyecto or '—' }}</strong></div>
+      <div class="mat-movil-dato"><span>Supervisor</span><strong>{{ tecnico.supervisor or '—' }}</strong></div>
+    </div>
+    {% if request.args.get('ok') %}<div class="card mat-movil-mensaje ok" role="status">Pedido enviado al almacén. Lo verás como Pendiente hasta que te lo entreguen.</div>{% endif %}
+    <form id="mat-pedido-form" class="card" action="{{ url_for('material.guardar_pedido_movil') }}" method="post" data-proyecto="{{ tecnico.proyecto }}" novalidate>
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label for="mat-pedido-fecha">Fecha del pedido</label>
+      <input id="mat-pedido-fecha" name="fecha" type="date" value="{{ hoy }}" required>
+      <label for="mat-pedido-site">Site <small>opcional</small></label>
+      <input id="mat-pedido-site" name="site" list="mat-pedido-sites" maxlength="200" autocomplete="off" placeholder="Escribe el nombre del site">
+      <datalist id="mat-pedido-sites"></datalist>
+      <label for="mat-pedido-nota">Motivo / observación <small>opcional</small></label>
+      <input id="mat-pedido-nota" name="nota" maxlength="300" autocomplete="off" placeholder="Ej. para trabajo programado">
+      <div class="mat-movil-items-cab"><strong>Materiales que necesitas</strong></div>
+      <div id="mat-pedido-items"></div>
+      <template id="mat-pedido-item-plantilla">
+        <section class="mat-movil-item" data-pedido-item>
+          <header class="mat-movil-item-cab">
+            <strong data-pedido-titulo>Material</strong>
+            <button type="button" class="mat-movil-quitar" data-pedido-quitar aria-label="Quitar material" title="Quitar material">✕</button>
+          </header>
+          <label>Material</label>
+          <select data-pedido-material required>
+            <option value="">Selecciona el material</option>
+            {% for item in catalogo %}
+            <option value="{{ item.codigo }}" data-codigo="{{ item.codigo }}" data-unidad="{{ item.unidad }}" data-tipo="{{ item.tipo }}">{{ item.descripcion }} · {{ item.unidad }}</option>
+            {% endfor %}
+          </select>
+          <label>Cantidad</label>
+          <small class="mat-movil-unidad" data-pedido-unidad>según la unidad del material</small>
+          <input data-pedido-cantidad inputmode="decimal" placeholder="0" required>
+        </section>
+      </template>
+      <div id="mat-pedido-mensaje" class="mat-movil-mensaje" role="status" hidden></div>
+      <button type="button" id="mat-pedido-agregar" class="mat-movil-agregar mat-movil-agregar-pie"><span aria-hidden="true">＋</span> Agregar otro material</button>
+      <button class="primary wide" type="submit">Enviar pedido <span aria-hidden="true">→</span></button>
+    </form>
+    <section class="mat-movil-lista" aria-labelledby="mat-pedido-lista-titulo">
+      <h2 id="mat-pedido-lista-titulo">Mis pedidos recientes</h2>
+      <div id="mat-pedido-registros">
+        {% for fila in pedidos %}
+        <article class="card mat-movil-registro">
+          <div>
+            <strong>{{ fila.descripcion }}</strong>
+            <span>{{ fila.cantidad_texto }} {{ fila.unidad }} · {{ 'Pendiente' if fila.estado == 'PENDIENTE' else ('Entregado' if fila.estado == 'ENTREGADO' else fila.estado) }}</span>
+            <small>{{ fila.fecha_texto }}{% if fila.site %} · {{ fila.site }}{% endif %}{% if fila.nota %} · {{ fila.nota }}{% endif %}</small>
+          </div>
+        </article>
+        {% else %}
+        <p class="hint" id="mat-pedido-vacio">Todavía no pediste material.</p>
+        {% endfor %}
+      </div>
+    </section>
+  </section>
+</main>
+<script src="{{ url_for('static', filename='js/material-pedido-movil.js', v=1) }}" defer></script>
+</body></html>

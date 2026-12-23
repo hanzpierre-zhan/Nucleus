@@ -472,10 +472,10 @@ class UbicacionMovil(db.Model):
 
 
 class MaterialMovimiento(db.Model):
-    """Material liquidado por un técnico o ingresado por almacén (un material por fila)."""
+    """Movimientos de Material: ingreso a almacén, entrega a técnico, pedido y liquidación."""
     __tablename__ = 'material_movimientos'
     id = db.Column(db.Integer, primary_key=True)
-    tipo = db.Column(db.String(12), nullable=False, index=True)  # LIQUIDACION | INGRESO
+    tipo = db.Column(db.String(12), nullable=False, index=True)  # INGRESO | ENTREGA | PEDIDO | LIQUIDACION | DEVOLUCION
     fecha = db.Column(db.Date, nullable=False, index=True)
     proyecto = db.Column(db.String(40), nullable=False, default='', index=True)
     tipo_mtto = db.Column(db.String(4), nullable=False, default='')  # CM | PM
@@ -493,6 +493,7 @@ class MaterialMovimiento(db.Model):
     grupo = db.Column(db.String(40), nullable=False, default='', index=True)
     foto = db.Column(db.String(200), nullable=False, default='')
     estado = db.Column(db.String(20), nullable=False, default='BANDEJA', index=True)
+    nota = db.Column(db.String(300), nullable=False, default='')
     validado_por = db.Column(db.String(100), nullable=False, default='')
     validado_en = db.Column(db.DateTime, nullable=True)
     creado_por = db.Column(db.String(100), nullable=False, default='')

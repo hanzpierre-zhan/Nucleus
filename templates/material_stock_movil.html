@@ -8,31 +8,52 @@
   <script src="{{ url_for('static', filename='js/form-pruebas-theme.js') }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/form-pruebas.css', v=21) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/abastecimiento.css', v=29) }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/material-movil.css', v=8) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/material-movil.css', v=9) }}">
 </head>
 <body>
   <main class="shell">
     <header class="ab-mobile-cabecera">
       <div class="ab-mobile-titulo">
         <a class="ab-mobile-volver" href="{{ url_for('material.vista_movil_pantalla', nombre='material') if prueba else url_for('material.pantalla_movil') }}" aria-label="Volver a Material">←</a>
-        <h1>Stock</h1>
+        <h1>Mi mini-stock</h1>
       </div>
     </header>
     <section class="mat-movil-lista mat-movil-stock" aria-labelledby="mat-movil-stock-titulo">
       <h2 id="mat-movil-stock-titulo">Material asignado</h2>
       {% for fila in stock %}
-      <article class="card mat-movil-registro">
-        <div>
+      <article class="card mat-movil-registro mat-movil-stock-item">
+        <div class="mat-movil-stock-cab">
           <strong>{{ fila.descripcion }}</strong>
-          <span>{{ fila.cantidad_texto }} {{ fila.unidad }} · {{ fila.codigo }}</span>
-          <small>Guía {{ fila.guia }}{% if fila.oc %} · OC {{ fila.oc }}{% endif %} · {{ fila.fecha_texto }}</small>
+          <small>{{ fila.codigo }} · {{ fila.unidad }}</small>
         </div>
-        {% if fila.foto %}<a href="{{ url_for('material.foto_movil', rid=fila.id) }}" target="_blank" rel="noopener">Ver foto</a>{% endif %}
+        <div class="mat-movil-stock-linea">
+          <span>Entregado <b>{{ '%g'|format(fila.entregado or 0) }}</b></span>
+          <span>En revisión <b>{{ '%g'|format(fila.en_bandeja or 0) }}</b></span>
+          <span>Liquidado <b>{{ '%g'|format(fila.liquidado or 0) }}</b></span>
+          <span class="disp">Disponible <b>{{ '%g'|format(fila.disponible or 0) }}</b></span>
+        </div>
       </article>
       {% else %}
-      <p class="hint" id="mat-movil-stock-vacio">No tienes material asignado en stock.</p>
+      <p class="hint" id="mat-movil-stock-vacio">No tienes material asignado en tu mini-stock.</p>
       {% endfor %}
     </section>
+    <section class="mat-movil-lista" aria-labelledby="mat-movil-pedidos-titulo">
+      <h2 id="mat-movil-pedidos-titulo">Mis pedidos recientes</h2>
+      {% for p in pedidos %}
+      <article class="card mat-movil-registro">
+        <div>
+          <strong>{{ p.descripcion }}</strong>
+          <span>{{ p.cantidad_texto }} {{ p.unidad }} · {{ 'Pendiente' if p.estado == 'PENDIENTE' else ('Entregado' if p.estado == 'ENTREGADO' else p.estado) }}</span>
+          <small>{{ p.fecha_texto }}{% if p.site %} · {{ p.site }}{% endif %}{% if p.nota %} · {{ p.nota }}{% endif %}</small>
+        </div>
+      </article>
+      {% else %}
+      <p class="hint" id="mat-movil-pedidos-vacio">Todavía no pediste material.</p>
+      {% endfor %}
+    </section>
+    <nav class="mat-movil-acciones-pie">
+      <a class="mat-movil-agregar mat-movil-agregar-pie" href="{{ url_for('material.vista_movil_pantalla', nombre='material', vista='pedido') if prueba else url_for('material.pantalla_movil_pedido') }}"><span aria-hidden="true">＋</span> Pedir material</a>
+    </nav>
   </main>
 </body>
 </html>

@@ -211,13 +211,19 @@ def leer_foto(nombre):
         return origen.read()
 
 
-def registrar(tipo, tecnico, datos, archivo=None, creado_por=''):
+def _normalizar_tipo(tipo):
+    valor = str(tipo or '').strip().upper()
+    return 'PEDIDO' if valor == 'REQUERIMIENTO' else valor
+
+
+def registrar(tipo, tecnico, datos, archivo=None, creado_por='', commit=True):
     """Guarda una fila de material (un material por registro).
 
-    Liquidación → Bandeja; Requerimiento → Pendiente; Ingreso → Registrado.
+    Tipos: INGRESO (almacén), ENTREGA (almacén → técnico), PEDIDO (técnico pide),
+    LIQUIDACION (técnico → Bandeja) o DEVOLUCION (técnico → almacén).
     """
-    tipo = str(tipo or '').strip().upper()
-    if tipo not in ('LIQUIDACION', 'INGRESO', 'REQUERIMIENTO'):
+    tipo = _normalizar_tipo(tipo)
+    if tipo not in ('LIQUIDACION', 'INGRESO', 'ENTREGA', 'PEDIDO', 'DEVOLUCION'):
         raise ValueError('El tipo de movimiento no es válido.')
     material = material_por_codigo(datos.get('material'))
     if not material:
@@ -228,17 +234,22 @@ def registrar(tipo, tecnico, datos, archivo=None, creado_por=''):
     documento = str((tecnico or {}).get('documento') or '').strip()
     if not nombre_tecnico:
         raise ValueError('Selecciona al técnico.')
-    estado_por_defecto = {'LIQUIDACION': 'BANDEJA', 'REQUERIMIENTO': 'PENDIENTE',
-                          'INGRESO': 'REGISTRADO'}[tipo]
-    if tipo in ('LIQUIDACION', 'REQUERIMIENTO'):
+    estado_por_defecto = {'LIQUIDACION': 'BANDEJA', 'PEDIDO': 'PENDIENTE',
+                          'INGRESO': 'REGISTRADO', 'ENTREGA': 'ENTREGADO',
+                          'DEVOLUCION': 'DEVUELTO'}[tipo]
+    if tipo == 'LIQUIDACION':
         tipo_mtto = str(datos.get('tipo_mtto') or '').strip().upper()
         if tipo_mtto not in ('CM', 'PM'):
             raise ValueError('Indica si el trabajo es CM o PM.')
         site = str(datos.get('site') or '').strip()[:200]
         if not site:
             raise ValueError('Escribe el site.')
-        foto = _foto(archivo) if tipo == 'LIQUIDACION' else ''
-    else:
+        foto = _foto(archivo)
+    elif tipo == 'PEDIDO':
+        tipo_mtto = ''
+        site = str(datos.get('site') or '').strip()[:200]
+        foto = ''
+    elif tipo == 'INGRESO':
         tipo_mtto = ''
         site = ''
         foto = str(datos.get('_foto') or '') or (
@@ -247,6 +258,10 @@ def registrar(tipo, tecnico, datos, archivo=None, creado_por=''):
             raise ValueError('Escribe la guía.')
         if not str(datos.get('oc') or '').strip():
             raise ValueError('Escribe la OC.')
+    else:  # ENTREGA | DEVOLUCION
+        tipo_mtto = ''
+        site = ''
+        foto = ''
     total_guia = 0.0
     if tipo == 'INGRESO':
         try:
@@ -267,11 +282,166 @@ def registrar(tipo, tecnico, datos, archivo=None, creado_por=''):
         grupo=str(datos.get('grupo') or '').strip()[:40],
         foto=foto,
         estado=str(datos.get('estado') or estado_por_defecto)[:20],
+        nota=str(datos.get('nota') or '').strip()[:300],
         creado_por=str(creado_por or '')[:100], creado_en=ahora_peru().replace(tzinfo=None),
     )
     db.session.add(fila)
-    db.session.commit()
+    if commit:
+        db.session.commit()
+    else:
+        db.session.flush()
     return fila
+
+
+def preparar_items(items):
+    """Valida y normaliza una lista [{material, cantidad}] del formulario."""
+    if not isinstance(items, list) or not items:
+        raise ValueError('Agrega al menos un material.')
+    resultado, vistos = [], set()
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValueError('Revisa los materiales enviados.')
+        codigo = str(item.get('material') or '').strip().upper()
+        material = material_por_codigo(codigo)
+        if not material:
+            raise ValueError('Selecciona un material de la lista.')
+        if codigo in vistos:
+            raise ValueError('El material está repetido en la lista.')
+        vistos.add(codigo)
+        try:
+            cantidad = _cantidad(item.get('cantidad'))
+        except ValueError:
+            raise ValueError('Escribe una cantidad válida para %s.' % material['descripcion']) from None
+        resultado.append((material, cantidad))
+    return resultado
+
+
+def stock_almacen():
+    """Saldo del almacén por material: ingresado, entregado y disponible."""
+    filas = (MaterialMovimiento.query
+             .filter(MaterialMovimiento.tipo.in_(('INGRESO', 'ENTREGA', 'LIQUIDACION')))
+             .with_entities(MaterialMovimiento.material_codigo, MaterialMovimiento.material_descripcion,
+                            MaterialMovimiento.unidad, MaterialMovimiento.tipo, MaterialMovimiento.estado,
+                            MaterialMovimiento.cantidad, MaterialMovimiento.creado_por)
+             .order_by(MaterialMovimiento.id.asc()).all())
+    reg = {}
+    for codigo, desc, unidad, tipo, estado, cantidad, creado_por in filas:
+        codigo = str(codigo or '').strip()
+        if not codigo:
+            continue
+        d = reg.setdefault(codigo, {
+            'codigo': codigo, 'descripcion': str(desc or '').strip(), 'unidad': str(unidad or '').strip(),
+            'ingresado': 0.0, 'entregado': 0.0, 'en_bandeja': 0.0, 'liquidado': 0.0,
+            'disponible': 0.0, 'registrado_por': ''})
+        cantidad = float(cantidad or 0)
+        if tipo == 'INGRESO':
+            d['ingresado'] += cantidad
+            if creado_por:
+                d['registrado_por'] = str(creado_por)
+        elif tipo == 'ENTREGA':
+            d['entregado'] += cantidad
+        elif tipo == 'LIQUIDACION' and estado == 'BANDEJA':
+            d['en_bandeja'] += cantidad
+        elif tipo == 'LIQUIDACION' and estado == 'LIQUIDADO':
+            d['liquidado'] += cantidad
+    salida = []
+    for d in reg.values():
+        for campo in ('ingresado', 'entregado', 'en_bandeja', 'liquidado'):
+            d[campo] = round(d[campo], 3)
+        d['disponible'] = round(max(d['ingresado'] - d['entregado'], 0), 3)
+        salida.append(d)
+    salida.sort(key=lambda x: (x['descripcion'].casefold(), x['codigo']))
+    return salida
+
+
+def stock_tecnico(documento=None):
+    """Mini-stock por técnico y material: entregado, en bandeja, liquidado y disponible."""
+    consulta = MaterialMovimiento.query.filter(MaterialMovimiento.tipo.in_(('ENTREGA', 'LIQUIDACION')))
+    if documento:
+        consulta = consulta.filter(MaterialMovimiento.tecnico_documento == str(documento).strip())
+    filas = (consulta.with_entities(
+        MaterialMovimiento.tecnico_documento, MaterialMovimiento.tecnico_nombre,
+        MaterialMovimiento.material_codigo, MaterialMovimiento.material_descripcion,
+        MaterialMovimiento.unidad, MaterialMovimiento.tipo, MaterialMovimiento.estado,
+        MaterialMovimiento.cantidad).order_by(MaterialMovimiento.id.asc()).all())
+    reg = {}
+    for doc, nombre, codigo, desc, unidad, tipo, estado, cantidad in filas:
+        codigo = str(codigo or '').strip()
+        if not codigo:
+            continue
+        doc = str(doc or '').strip()
+        nombre = str(nombre or '').strip()
+        clave = (doc, codigo)
+        d = reg.setdefault(clave, {
+            'tecnico_documento': doc, 'tecnico_nombre': nombre,
+            'codigo': codigo, 'descripcion': str(desc or '').strip(), 'unidad': str(unidad or '').strip(),
+            'entregado': 0.0, 'en_bandeja': 0.0, 'liquidado': 0.0, 'disponible': 0.0})
+        if nombre:
+            d['tecnico_nombre'] = nombre
+        cantidad = float(cantidad or 0)
+        if tipo == 'ENTREGA':
+            d['entregado'] += cantidad
+        elif tipo == 'LIQUIDACION' and estado == 'BANDEJA':
+            d['en_bandeja'] += cantidad
+        elif tipo == 'LIQUIDACION' and estado == 'LIQUIDADO':
+            d['liquidado'] += cantidad
+    salida = []
+    for d in reg.values():
+        for campo in ('entregado', 'en_bandeja', 'liquidado'):
+            d[campo] = round(d[campo], 3)
+        d['disponible'] = round(max(d['entregado'] - d['en_bandeja'] - d['liquidado'], 0), 3)
+        salida.append(d)
+    salida.sort(key=lambda x: (x['tecnico_nombre'].casefold(), x['descripcion'].casefold(), x['codigo']))
+    return salida
+
+
+def validar_stock_almacen(items):
+    """Verifica que el almacén tenga saldo para todos los materiales a entregar."""
+    saldos = {r['codigo']: r for r in stock_almacen()}
+    for material, cantidad in items:
+        fila = saldos.get(material['codigo'])
+        disponible = fila['disponible'] if fila else 0
+        if cantidad > disponible + 1e-6:
+            raise ValueError('Stock insuficiente de %s (disponible: %g %s).'
+                             % (material['descripcion'], disponible, material['unidad']))
+
+
+def validar_stock_tecnico(documento, items):
+    """Verifica que el mini-stock del técnico tenga saldo para liquidar."""
+    saldos = {r['codigo']: r for r in stock_tecnico(documento)}
+    for material, cantidad in items:
+        fila = saldos.get(material['codigo'])
+        disponible = fila['disponible'] if fila else 0
+        if cantidad > disponible + 1e-6:
+            raise ValueError('No tienes stock suficiente de %s (disponible: %g %s).'
+                             % (material['descripcion'], disponible, material['unidad']))
+
+
+def entregar_pedidos(ids, usuario=''):
+    """Convierte pedidos pendientes en entregas al técnico (descuenta stock del almacén)."""
+    import uuid
+    from datetime import datetime
+    filas = _filas_con_grupo(ids, 'PEDIDO', 'PENDIENTE')
+    if not filas:
+        raise ValueError('Los pedidos seleccionados ya no están pendientes.')
+    items = preparar_items([{'material': f.material_codigo, 'cantidad': f.cantidad} for f in filas])
+    validar_stock_almacen(items)
+    ahora = ahora_peru().replace(tzinfo=None)
+    grupo = 'ENT-' + uuid.uuid4().hex[:12].upper()
+    for f in filas:
+        entrega = MaterialMovimiento(
+            tipo='ENTREGA', fecha=ahora_peru().date(), proyecto=f.proyecto or '', tipo_mtto='', site='',
+            guia='', oc='', tecnico_documento=f.tecnico_documento or '',
+            tecnico_nombre=f.tecnico_nombre or '', material_codigo=f.material_codigo,
+            material_descripcion=f.material_descripcion, unidad=f.unidad, cantidad=f.cantidad,
+            total_guia=0, ticket='', grupo=grupo, foto='', estado='ENTREGADO',
+            nota='Entrega de pedido %s' % (f.grupo or ''), creado_por=str(usuario or '')[:100], creado_en=ahora)
+        db.session.add(entrega)
+        f.estado = 'ENTREGADO'
+        f.validado_por = str(usuario or '')[:100]
+        f.validado_en = ahora
+    db.session.commit()
+    return len(filas)
 
 
 def _filas_con_grupo(ids, tipo, estado):
@@ -313,8 +483,8 @@ def validar(ids, usuario=''):
     return len(filas)
 
 
-def rechazar(ids, usuario=''):
-    """Rechaza registros de la Bandeja; salen del flujo de liquidación."""
+def rechazar(ids, usuario='', motivo=''):
+    """Rechaza registros de la Bandeja; salen del flujo de liquidación y devuelven el saldo al técnico."""
     if not any(str(i).isdigit() for i in ids):
         raise ValueError('Selecciona al menos un registro de la bandeja.')
     filas = _filas_con_grupo(ids, 'LIQUIDACION', 'BANDEJA')
@@ -324,6 +494,7 @@ def rechazar(ids, usuario=''):
         fila.estado = 'RECHAZADO'
         fila.validado_por = str(usuario or '')[:100]
         fila.validado_en = ahora_peru().replace(tzinfo=None)
+        fila.nota = str(motivo or '').strip()[:300]
     db.session.commit()
     return len(filas)
 
@@ -426,7 +597,8 @@ def a_dict(fila, con_foto=True):
         'descripcion': fila.material_descripcion, 'unidad': fila.unidad,
         'cantidad': fila.cantidad, 'cantidad_texto': ('%g' % (fila.cantidad or 0)),
         'fecha_texto': fila.fecha.strftime('%d/%m/%Y'),
-        'estado': fila.estado, 'validado_por': fila.validado_por,
+        'estado': fila.estado, 'nota': getattr(fila, 'nota', '') or '',
+        'validado_por': fila.validado_por,
         'validado_en': fila.validado_en.strftime('%d/%m/%Y %H:%M') if fila.validado_en else '',
         'creado_por': fila.creado_por,
         'creado_en': fila.creado_en.strftime('%d/%m/%Y %H:%M') if fila.creado_en else '',

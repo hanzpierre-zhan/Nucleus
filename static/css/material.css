@@ -147,48 +147,88 @@
 .mat-menu-panel a:hover { background: var(--ios-fill); }
 .mat-menu-panel i { width: 16px; color: var(--ios-secondary); }
 
-/* ── Pestañas ── */
-.mat-tabs { display: flex; flex-wrap: wrap; gap: 10px; }
-.mat-tabs a {
+/* ── Pestañas: mismo diseño que Operaciones / Cotizaciones / Caja Chica ── */
+.mat-tabs {
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: center;
-  gap: 3px;
-  min-height: 58px;
-  padding: 8px 16px;
-  border-radius: 10px;
-  border: 1px solid var(--ios-hairline);
-  background: var(--ios-card-bg, #fff);
-  color: var(--ios-label);
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: none;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 4px 2px 2px;
+  border-top: 1px solid var(--ios-hairline);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-.mat-tabs a:hover { background: var(--ios-fill); }
-.mat-tab-fila { display: flex; align-items: center; gap: 9px; }
-.mat-tabs a i { font-size: 15px; }
-.mat-tab-detalle { font-size: 14px; font-weight: 700; padding-left: 24px; color: var(--ios-label); }
-.mat-tabs a.mat-tab-bandeja i { color: #2563eb; }
-.mat-tabs a.mat-tab-liquidado i { color: #16a34a; }
-.mat-tabs a.mat-tab-requerimiento i { color: #ea8a0b; }
-.mat-tabs a.mat-tab-ingreso i { color: #64748b; }
-.mat-tab-cuenta {
-  display: inline-grid;
-  place-items: center;
-  min-width: 24px;
-  height: 22px;
-  padding: 0 7px;
+.mat-tabs::-webkit-scrollbar { display: none; }
+.mat-tabs .cc-tab {
+  --cc-color: #2563eb;
+  box-sizing: border-box;
+  flex: none;
+  min-width: max-content;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 7px 12px;
+  border: 1px solid color-mix(in srgb, var(--ios-hairline) 72%, transparent) !important;
+  border-bottom-width: 2px !important;
+  border-radius: 7px 7px 0 0 !important;
+  background: transparent !important;
+  color: var(--ios-secondary) !important;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: none !important;
+}
+.mat-tabs .cc-tab:hover {
+  background: var(--ios-fill) !important;
+  color: var(--ios-label) !important;
+}
+.mat-tabs .cc-tab:focus-visible { outline: 2px solid var(--pl-marca, #2563eb); outline-offset: -2px; }
+.mat-tabs .cc-tab i { color: var(--cc-color) !important; font-size: 13px; }
+.mat-tabs .cc-tab.mat-tab-bandeja { --cc-color: #2563eb; }
+.mat-tabs .cc-tab.mat-tab-liquidado { --cc-color: #16a34a; }
+.mat-tabs .cc-tab.mat-tab-stock { --cc-color: #64748b; }
+.mat-tabs .cc-tab .cc-cuenta {
+  min-width: 20px;
+  padding: 1px 7px;
   border-radius: 999px;
-  background: var(--ios-fill);
-  color: var(--ios-secondary);
+  background: var(--ios-fill) !important;
+  color: var(--ios-secondary) !important;
   font-size: 11px;
   font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
-.mat-tabs a.activo { background: #173e76; border-color: #173e76; color: #fff; }
-.mat-tabs a.activo i { color: #fff; }
-.mat-tabs a.activo .mat-tab-detalle { color: #fff; }
-.mat-tabs a.activo .mat-tab-cuenta { background: rgba(255, 255, 255, .24); color: #fff; }
+.mat-tabs .cc-tab .cc-plata {
+  color: var(--ios-label) !important;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.mat-tabs .cc-tab.activa,
+.mat-tabs .cc-tab[aria-current="page"] {
+  background: var(--pl-seleccion, #174784) !important;
+  border-color: var(--pl-seleccion, #174784) !important;
+  color: #fff !important;
+}
+.mat-tabs .cc-tab.activa:hover,
+.mat-tabs .cc-tab[aria-current="page"]:hover {
+  background: var(--pl-pulsacion, #1f5da9) !important;
+  border-color: var(--pl-pulsacion, #1f5da9) !important;
+}
+.mat-tabs .cc-tab.activa i,
+.mat-tabs .cc-tab[aria-current="page"] i,
+.mat-tabs .cc-tab.activa .cc-plata,
+.mat-tabs .cc-tab[aria-current="page"] .cc-plata { color: #fff !important; }
+.mat-tabs .cc-tab.activa .cc-cuenta,
+.mat-tabs .cc-tab[aria-current="page"] .cc-cuenta {
+  background: rgb(255 255 255 / .2) !important;
+  color: #fff !important;
+}
 
 /* ── Panel de tabla ── */
 .mat-panel {
@@ -382,7 +422,7 @@
   .mat-buscador { max-width: none; flex: 1 1 100%; }
   .mat-barra-acciones { width: 100%; }
   .mat-barra-acciones .mat-btn-primario { flex: 1; justify-content: center; }
-  .mat-tabs a { flex: 1 1 calc(50% - 10px); justify-content: center; padding: 0 10px; }
+  .mat-tabs .cc-tab { padding: 6px 9px; font-size: 11.5px; }
   .mat-dialogo-fila { grid-template-columns: 1fr; }
 }
 
@@ -800,3 +840,35 @@ html body:not(#pl) .mat-page button.mat-accion-redonda[data-action]:hover:not(:d
 }
 .mat-tabla { max-width: 100%; }
 .mat-tabla-caja { max-width: 100%; }
+
+/* ── Pestaña Pedidos / Entregas: interacción clara ── */
+.mat-sin-accion { display: inline-block; color: var(--ios-secondary); font-size: 12px; }
+.mat-dialogo textarea {
+  box-sizing: border-box; width: 100%; min-height: 78px; padding: 8px 10px;
+  border-radius: 9px; border: 1px solid var(--ios-hairline); background: var(--ios-fill);
+  color: var(--ios-label); font: inherit; resize: vertical;
+}
+.mat-tabla-filtros input[type="search"]:focus-visible { outline: 2px solid var(--pl-marca, #2563eb); }
+
+/* ── Tema oscuro: hover y selección más visibles ── */
+body.dark-mode .mat-gestion { background: #1c1c1e; border-color: rgba(255, 255, 255, .14); }
+body.dark-mode .mat-buscador { background: #111214; border-color: rgba(255, 255, 255, .16); }
+body.dark-mode .mat-buscador:focus-within { border-color: #60a5fa; box-shadow: 0 0 0 3px rgba(96, 165, 250, .22); }
+body.dark-mode .mat-tabla-titulos th { background: #222326; color: #f2f2f7; }
+body.dark-mode .mat-tabla-filtros th { background: #1b1c1f; }
+body.dark-mode .mat-tabla-filtros input[type="search"] { background: #111214; border-color: rgba(255, 255, 255, .16); }
+body.dark-mode .mat-tabla-filtros input[type="search"]:focus { border-color: #60a5fa; box-shadow: 0 0 0 3px rgba(96, 165, 250, .22); }
+body.dark-mode .mat-tabla tbody tr:nth-child(even) { background: rgba(255, 255, 255, .035); }
+body.dark-mode .mat-tabla tbody tr:hover { background: rgba(96, 165, 250, .18) !important; box-shadow: inset 3px 0 0 #60a5fa; }
+body.dark-mode .mat-tabla tbody tr.mat-fila-vacia:hover { background: transparent !important; box-shadow: none; }
+body.dark-mode .mat-tabs .cc-tab:hover { background: rgba(96, 165, 250, .16) !important; border-color: rgba(96, 165, 250, .65) !important; color: #fff !important; }
+body.dark-mode .mat-tabs .cc-tab .cc-cuenta { background: rgba(255, 255, 255, .10) !important; color: #f2f2f7 !important; }
+body.dark-mode .mat-tabs .cc-tab.activa,
+body.dark-mode .mat-tabs .cc-tab[aria-current="page"] { background: #2556a0 !important; border-color: #60a5fa !important; box-shadow: 0 0 0 1px rgba(96, 165, 250, .35); }
+body.dark-mode .mat-tabs .cc-tab.activa .cc-cuenta,
+body.dark-mode .mat-tabs .cc-tab[aria-current="page"] .cc-cuenta { background: rgba(255, 255, 255, .22) !important; color: #fff !important; }
+body.dark-mode .mat-pill.pendiente { background: rgba(251, 191, 36, .22); color: #fde68a; }
+body.dark-mode .mat-pill.atendido { background: rgba(74, 222, 128, .20); color: #86efac; }
+body.dark-mode .mat-btn-secundario { background: #2c2c2e; border-color: rgba(255, 255, 255, .16); color: #f2f2f7; }
+body.dark-mode .mat-btn-secundario:hover { background: #3a3a3c; }
+body.dark-mode .mat-menu-panel { background: #242426; }

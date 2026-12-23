@@ -65,6 +65,7 @@
     const codigoDato = nodo.querySelector('[data-item-codigo]');
     const tipoDato = nodo.querySelector('[data-item-tipo]');
     const unidadDato = nodo.querySelector('[data-item-unidad-dato]');
+    const disponibleDato = nodo.querySelector('[data-item-disponible]');
     const foto = nodo.querySelector('[data-item-foto]');
     const textoFoto = nodo.querySelector('[data-item-foto-texto]');
     const previa = nodo.querySelector('[data-item-previa]');
@@ -77,6 +78,12 @@
       if (codigoDato) codigoDato.textContent = opcion?.dataset.codigo || '—';
       if (tipoDato) tipoDato.textContent = opcion?.dataset.tipo || '—';
       if (unidadDato) unidadDato.textContent = medida || '—';
+      if (disponibleDato) {
+        disponibleDato.textContent = opcion?.dataset.disponible !== undefined
+          ? (opcion.dataset.disponible + (medida ? ' ' + medida : '')) : '—';
+      }
+      if (opcion?.dataset.disponible !== undefined) cantidad.max = opcion.dataset.disponible;
+      else cantidad.removeAttribute('max');
     };
 
     seleccion.addEventListener('change', actualizar);
@@ -129,11 +136,30 @@
     datos.append('site', formulario.querySelector('input[name="site"]').value);
     datos.append('ticket', formulario.querySelector('input[name="ticket"]').value);
     const items = [];
+    const usados = new Set();
+    for (const nodo of nodos) {
+      const seleccion = nodo.querySelector('[data-item-material]');
+      const entradaCantidad = nodo.querySelector('[data-item-cantidad]');
+      const material = seleccion.value;
+      const cantidadTexto = String(entradaCantidad.value || '').replace(',', '.');
+      const cantidadNumero = Number(cantidadTexto);
+      if (!material || !(cantidadNumero > 0)) {
+        avisar('Completa el material y una cantidad mayor a cero.', 'error');
+        return;
+      }
+      if (usados.has(material)) {
+        avisar('El mismo material está repetido; úsalo una sola vez.', 'error');
+        return;
+      }
+      usados.add(material);
+      const disponible = Number(seleccion.selectedOptions[0]?.dataset.disponible || 0);
+      if (cantidadNumero > disponible + 1e-9) {
+        avisar(`Solo tienes ${disponible} disponible de ${seleccion.selectedOptions[0]?.textContent || 'ese material'}.`, 'error');
+        return;
+      }
+      items.push({material, cantidad: String(entradaCantidad.value).trim()});
+    }
     nodos.forEach((nodo, i) => {
-      items.push({
-        material: nodo.querySelector('[data-item-material]').value,
-        cantidad: nodo.querySelector('[data-item-cantidad]').value,
-      });
       const archivo = nodo.querySelector('[data-item-foto]').files[0];
       if (archivo) datos.append('foto_' + i, archivo);
     });

@@ -358,6 +358,40 @@ def test_supervisor_y_suport_ven_dashboards_de_todos_los_proyectos(app, client, 
             db.session.commit()
 
 
+def test_ficha_sin_wo_con_origen_antiguo_guarda_sin_bloquear_alcance(app, client, universo):
+    """CL-... sin NUMERO WO y con _SUSTENTO_ORIGENES antiguo no debe perder CLIENTE al guardar."""
+    asignar(app, universo, ['FLM - CLARO'])
+    uid, ids, _ = universo
+    clave = 'CL-2026-10-000540'
+    with app.app_context():
+        fila = NucleusData(proyecto_id=ids['Cotizaciones'], key_value=clave, data_json=json.dumps({
+            'N° COTIZACION': clave, 'CLIENTE': 'CLARO', 'NOMBRE CLIENTE': 'Ernesto Rojas',
+            'PROYECTO FLM': 'FLM - CLARO', 'ESTADO COTIZACION': 'Atendido', 'NUMERO WO': '',
+            'FECHA': '2026-10-29 16:05', 'SUB TOTAL + FEE': '63.00', 'ITEMS_JSON': '[]',
+            '_SUSTENTO_ORIGENES': {'': 'SITE : LH18866_Flor de umari'},
+            '_SUSTENTO_FICHAS': {'': {'wo': '', 'site_name': 'SITE : LH18866_Flor de umari'}},
+        }, ensure_ascii=False))
+        db.session.add(fila)
+        db.session.commit()
+        rid = fila.id
+    try:
+        with client.session_transaction() as s:
+            s.update(user_id=uid, rol='supervisor', username='alcance-prueba',
+                     current_proyecto_id=ids['Cotizaciones'], current_proyecto_nombre='Cotizaciones')
+        r = client.post('/api/cotizacion/sustento/wo', json={
+            'key': clave, 'wo': '', 'evidencia': {},
+            'manual': {'wo': '', 'site_name': 'SITE : LH18866_Flor de umari', 'region': 'Huánuco'},
+        })
+        assert r.status_code == 200, r.json
+        with app.app_context():
+            datos = json.loads(db.session.get(NucleusData, rid).data_json)
+            assert datos['CLIENTE'] == 'CLARO' and datos['NUMERO WO'] == ''
+    finally:
+        with app.app_context():
+            NucleusData.query.filter_by(id=rid).delete()
+            db.session.commit()
+
+
 @pytest.mark.parametrize('modulo,ruta', [('Cotizaciones', 'cotizaciones'), ('Rendicion', 'rendicion')])
 def test_dashboard_muestra_todos_los_proyectos(app, client, universo, modulo, ruta):
     # Analytics es una vista global: el dashboard muestra todos los proyectos

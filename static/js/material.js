@@ -17,6 +17,20 @@
     boton.addEventListener('click', () => abrirDialogo(document.getElementById('mat-declarar-dialogo'))));
   document.querySelectorAll('[data-mat-nuevo]').forEach((boton) =>
     boton.addEventListener('click', () => abrirDialogo(document.getElementById('mat-movimiento-dialogo'))));
+  document.querySelectorAll('[data-mat-asignar]').forEach((boton) =>
+    boton.addEventListener('click', () => abrirDialogo(document.getElementById('mat-entrega-dialogo'))));
+
+  // ── Rechazar liquidación pidiendo el motivo ──
+  const rechazoDialogo = document.getElementById('mat-rechazo-dialogo');
+  document.querySelectorAll('[data-mat-rechazar]').forEach((boton) =>
+    boton.addEventListener('click', () => {
+      if (!rechazoDialogo) return;
+      const campo = rechazoDialogo.querySelector('textarea[name="motivo"]');
+      const ident = rechazoDialogo.querySelector('#mat-rechazo-id');
+      if (ident) ident.value = boton.dataset.id || '';
+      if (campo) { campo.value = ''; setTimeout(() => campo.focus(), 30); }
+      rechazoDialogo.showModal();
+    }));
 
   // ── Ventana de validar: liquidación completa (varios materiales y sus fotos) ──
   const validarDialogo = document.getElementById('cc-solicitud-dialogo');
@@ -222,9 +236,12 @@
     pintarSeleccion();
   }
 
-  // ── Ventana de Nuevo stock: datos del ingreso, foto de guía y varios materiales ──
-  const movimiento = document.getElementById('mat-movimiento-dialogo');
-  if (movimiento) {
+  // ── Ventanas de Nuevo stock y Asignar material: datos, foto y varios materiales ──
+  const stockDisponible = (() => {
+    try { return JSON.parse(document.getElementById('mat-stock-datos')?.textContent || '{}').disponible || {}; }
+    catch (_) { return {}; }
+  })();
+  const prepararDialogoMateriales = (movimiento) => {
     const foto = movimiento.querySelector('[data-mat-foto]');
     const fotoTexto = movimiento.querySelector('[data-mat-foto-texto]');
     const previa = movimiento.querySelector('[data-mat-previa]');
@@ -266,11 +283,16 @@
       const codigo = fila.querySelector('[data-mat-codigo]');
       const tipo = fila.querySelector('[data-mat-tipo-dato]');
       const unidad = fila.querySelector('[data-mat-unidad-dato]');
+      const disponible = fila.querySelector('[data-mat-disponible-dato]');
       const cantidad = fila.querySelector('[data-mat-material-cantidad]');
       const unidadTexto = opcion?.dataset.unidad || '';
       if (codigo) codigo.textContent = opcion?.dataset.codigo || '—';
       if (tipo) tipo.textContent = opcion?.dataset.tipo || '—';
       if (unidad) unidad.textContent = unidadTexto || '—';
+      if (disponible) {
+        const valor = opcion?.dataset.codigo ? stockDisponible[opcion.dataset.codigo] : undefined;
+        disponible.textContent = valor === undefined ? '—' : String(Math.round(valor * 1000) / 1000);
+      }
       if (cantidad) cantidad.placeholder = unidadTexto ? '0 ' + unidadTexto : '0';
     };
     const crearFilaMaterial = () => {
@@ -331,7 +353,11 @@
       }
       if (jsonMateriales) jsonMateriales.value = JSON.stringify(items);
     });
-  }
+  };
+  ['mat-movimiento-dialogo', 'mat-entrega-dialogo'].forEach((id) => {
+    const dialogo = document.getElementById(id);
+    if (dialogo) prepararDialogoMateriales(dialogo);
+  });
 
   // ── Materiales declarados (tuerca) ──
   const catalogoDialogo = document.getElementById('mat-catalogo-dialogo');

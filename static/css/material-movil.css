@@ -96,3 +96,18 @@
 
 .mat-movil-stock .mat-movil-registro { margin-bottom: 10px; align-items: flex-start; }
 .mat-movil-stock .mat-movil-registro small { display: block; }
+
+/* Mini-stock en mobile */
+.mat-movil-stock-item { flex-direction: column; align-items: stretch; gap: 8px; }
+.mat-movil-stock-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.mat-movil-stock-cab small { color: var(--muted, #94a3b8); font-size: 11px; white-space: nowrap; }
+.mat-movil-stock-linea { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.mat-movil-stock-linea > span { display: flex; flex-direction: column; gap: 1px; padding: 6px 4px; border-radius: 8px; background: rgba(148, 163, 184, .12); font-size: 9.5px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted, #94a3b8); text-align: center; }
+.mat-movil-stock-linea b { font-size: 13px; color: var(--text, #f2f2f7); }
+.mat-movil-stock-linea .disp { background: rgba(34, 197, 94, .16); }
+.mat-movil-stock-linea .disp b { color: #4ade80; }
+.mat-movil-datos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.mat-movil-datos .mat-movil-disponible { border-color: rgba(34, 197, 94, .45); }
+.mat-movil-datos .mat-movil-disponible strong { color: #4ade80; }
+.mat-movil-acciones-pie { margin-top: 4px; }
+.mat-movil-acciones-pie a { text-decoration: none; }

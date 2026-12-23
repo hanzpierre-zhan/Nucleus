@@ -20,7 +20,7 @@ from services.recursos_flm import familia
 COMPARTIDOS = frozenset(('Dataper', 'Material', 'SITE', 'Site Name', 'Generadores',
                          'Combustible', 'Cotizaciones', 'Rendicion', 'Liquidaciones'))
 CAMPOS = ('Nombre del proyecto', 'NOMBRE DEL PROYECTO', 'PROYECTO', 'CLIENTE',
-          'Proyecto', 'TIPO PROYECTO', 'TIPO DE PROYECTO')
+          'Proyecto', 'TIPO PROYECTO', 'TIPO DE PROYECTO', 'PROYECTO FLM')
 ALIAS = {'ENTEL': ('flm', 'entel', 'flmentel'),
          'CLARO': ('claro', 'flmclaro'),
          'INTEGRATEL': ('integratel', 'flmintegratel'),

@@ -1883,7 +1883,10 @@ def _reabrir_sustento(proy, fila, row):
 def _resolver_sustento_cot(cot,wo,datos):
     from services.sustento import SustentoAdicional
     from services.cotizacion_ficha import fuente
-    wo = fuente(datos, wo)
+    # Una cotización sin WO guarda la evidencia en su propia fila. No usar el
+    # mapeo de orígenes cuando el código llega vacío (si no, se deriva a una
+    # ficha adicional y se puede pisar el JSON de la cotización).
+    wo = fuente(datos, wo) if str(wo or '').strip() else ''
     if not wo: return _cot_proyecto(), cot
     # Si ya se sustentó como adicional, conserva esa fuente al aparecer luego en FLM.
     if wo.strip().casefold() not in datos.get('_SUSTENTOS_ADICIONALES',{}):
@@ -2125,7 +2128,8 @@ def _guardar_sustento(datos, finalizar=False):
     if wo and proyecto.id==p.id:
         d=json.loads(cot.data_json or '{}')
     anterior=_cot_estado_guardado(d)
-    if not wo:d=nuevo
+    if not wo and isinstance(fila, NucleusData) and fila.id == cot.id:
+        d=nuevo
     if len(claves)<=1:
         # Con un solo WO la cotización conserva también la fecha/hora completa:
         # es el respaldo del reporte si el WO deja de tenerla (sync, reimport…).
