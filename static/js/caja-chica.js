@@ -322,8 +322,9 @@
     if (soloPendientes && puedeGestionar && tienePendientes(sol)) {
       caja.append(botonRapido(sol, 'Completar CM / Site', 'cc-ok', 'fa-pen', () => completarDatos(sol)));
     }
-    // En "Por rendir": permite rendir desde PC (oficina propia o gestor apoyando al técnico).
+    // En "Por rendir": tiempo desde el depósito y rendir desde PC.
     if (tab === 'por_rendir') {
+      caja.append(sla(sol));
       if (puedeRendirOficina(sol)) caja.append(botonRapido(sol, 'Rendir', 'cc-ok', 'fa-upload', () => abrirRendirOficina(sol)));
       return caja;
     }
@@ -1551,8 +1552,8 @@
   }).then(r => { if (!r.ok) avisar('No se pudo guardar el orden de columnas.'); })
     .catch(() => avisar('No se pudo guardar el orden de columnas.'));
   // Ancho de cada columna: el que el usuario fijó arrastrando o, si no, el automático.
-  // Acciones: espacio para dos botones (o tres si está activo «Solo pendientes»); sin chips de tiempo.
-  const anchoAcciones = () => 82 + (soloPendientes && puedeGestionar ? 36 : 0);
+  // Acciones: solo "Por rendir" lleva el chip de tiempo (y botón Rendir); el resto, botones.
+  const anchoAcciones = () => (tab === 'por_rendir' ? 140 : 82) + (soloPendientes && puedeGestionar ? 36 : 0);
   const plantilla = () => {
     // Ancho mínimo de la tabla = suma de columnas + espacios; si no cabe, se desplaza a lo ancho.
     const minimo = columnas.reduce((s, c) => s + (anchos[c] || parseInt(COLUMNAS[c].ancho.slice(7), 10)), 0)
