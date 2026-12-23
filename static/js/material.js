@@ -32,6 +32,67 @@
       rechazoDialogo.showModal();
     }));
 
+  // ── Ingresos de un material: ver y eliminar un ingreso hecho por error ──
+  const ingresosDialogo = document.getElementById('mat-ingresos-dialogo');
+  const csrfMaterial = () => document.querySelector('input[name="csrf"]')?.value || '';
+  const eliminarIngreso = async (boton) => {
+    const ok = window.nucleusConfirm
+      ? await window.nucleusConfirm(`¿Eliminar el ingreso del ${boton.dataset.fecha} · ${boton.dataset.cantidad} ${boton.dataset.unidad || ''}?`, 'Eliminar ingreso', {okText: 'Eliminar', circular: true})
+      : confirm('¿Eliminar este ingreso?');
+    if (!ok) return;
+    const form = document.createElement('form');
+    form.method = 'post';
+    form.action = '/material/ingreso/' + boton.dataset.id + '/eliminar';
+    const token = document.createElement('input'); token.type = 'hidden'; token.name = 'csrf'; token.value = csrfMaterial();
+    form.append(token); document.body.append(form); form.submit();
+  };
+  const pintarIngresos = (codigo, descripcion, datos) => {
+    const titulo = ingresosDialogo.querySelector('#mat-ingresos-titulo');
+    const sub = ingresosDialogo.querySelector('#mat-ingresos-sub');
+    const lista = ingresosDialogo.querySelector('#mat-ingresos-lista');
+    if (titulo) titulo.textContent = 'Ingresos · ' + (descripcion || codigo);
+    const r = datos.resumen || {};
+    if (sub) sub.textContent = `Ingresado: ${r.ingresado ?? 0} · Entregado: ${r.entregado ?? 0} · Disponible: ${r.disponible ?? 0}`;
+    lista.replaceChildren();
+    const ingresos = datos.ingresos || [];
+    if (!ingresos.length) {
+      const vacio = document.createElement('p'); vacio.className = 'mat-nota'; vacio.textContent = 'Sin ingresos registrados.';
+      lista.append(vacio); return;
+    }
+    for (const ing of ingresos) {
+      const item = document.createElement('article'); item.className = 'mat-ingreso-item';
+      const info = document.createElement('div'); info.className = 'mat-ingreso-datos';
+      const tit = document.createElement('strong'); tit.textContent = `${ing.cantidad} ${ing.unidad || ''} · Guía ${ing.guia || '—'} · OC ${ing.oc || '—'}`;
+      const det = document.createElement('small'); det.textContent = `${ing.fecha_texto}${ing.creado_por ? ' · ' + ing.creado_por : ''}${ing.creado_en ? ' · ' + ing.creado_en : ''}`;
+      info.append(tit, det);
+      if (ing.foto) {
+        const ver = document.createElement('a'); ver.href = ing.foto; ver.target = '_blank'; ver.rel = 'noopener'; ver.textContent = 'Ver foto'; ver.className = 'mat-foto';
+        info.append(ver);
+      }
+      const acciones = document.createElement('div'); acciones.className = 'mat-ingreso-acciones';
+      const borrar = document.createElement('button'); borrar.type = 'button'; borrar.className = 'mat-accion-redonda mat-accion-no'; borrar.title = 'Eliminar ingreso'; borrar.setAttribute('aria-label', 'Eliminar ingreso');
+      borrar.innerHTML = '<i class="fa-solid fa-trash-can" aria-hidden="true"></i>';
+      Object.assign(borrar.dataset, {id: ing.id, fecha: ing.fecha_texto, cantidad: ing.cantidad, unidad: ing.unidad});
+      borrar.addEventListener('click', () => eliminarIngreso(borrar));
+      acciones.append(borrar);
+      item.append(info, acciones);
+      lista.append(item);
+    }
+  };
+  document.querySelectorAll('[data-mat-ingresos]').forEach((boton) =>
+    boton.addEventListener('click', async () => {
+      if (!ingresosDialogo) return;
+      try {
+        const r = await fetch('/api/material/ingresos/' + encodeURIComponent(boton.dataset.codigo || ''), {headers: {Accept: 'application/json'}});
+        const datos = await r.json().catch(() => ({}));
+        if (!r.ok) throw Error(datos.error || 'No se pudieron cargar los ingresos.');
+        pintarIngresos(boton.dataset.codigo || '', boton.dataset.descripcion || '', datos);
+        if (!ingresosDialogo.open) ingresosDialogo.showModal();
+      } catch (error) {
+        (window.nucleusAlert || alert)(error.message || 'No se pudieron cargar los ingresos.');
+      }
+    }));
+
   // ── Ventana de validar: liquidación completa (varios materiales y sus fotos) ──
   const validarDialogo = document.getElementById('cc-solicitud-dialogo');
   const validarForm = document.getElementById('mat-validar-form');

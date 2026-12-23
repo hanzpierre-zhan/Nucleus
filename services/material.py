@@ -417,6 +417,21 @@ def validar_stock_tecnico(documento, items):
                              % (material['descripcion'], disponible, material['unidad']))
 
 
+def eliminar_ingreso(fila):
+    """Elimina un ingreso del almacén si el material todavía no fue entregado."""
+    if not fila or fila.tipo != 'INGRESO':
+        raise ValueError('El ingreso no existe.')
+    actual = next((s for s in stock_almacen() if s['codigo'] == fila.material_codigo), None)
+    entregado = float(actual['entregado']) if actual else 0.0
+    restante = (float(actual['ingresado']) if actual else 0.0) - float(fila.cantidad or 0)
+    if restante + 1e-6 < entregado:
+        raise ValueError('No se puede eliminar: de %s ya se entregó %g %s a técnicos.'
+                         % (fila.material_descripcion, entregado, fila.unidad or ''))
+    db.session.delete(fila)
+    db.session.commit()
+    return True
+
+
 def entregar_pedidos(ids, usuario=''):
     """Convierte pedidos pendientes en entregas al técnico (descuenta stock del almacén)."""
     import uuid

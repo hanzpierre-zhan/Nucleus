@@ -359,6 +359,25 @@ def rechazar():
     return redirect(url_for('material.pagina', tab='bandeja', aviso=f'{total} material(es) rechazado(s).'))
 
 
+@bp.post('/material/ingreso/<int:rid>/eliminar')
+@login_required
+def eliminar_ingreso(rid):
+    _acceso()
+    if not _puede_gestionar():
+        abort(403)
+    _comprobar_csrf()
+    fila = db.session.get(MaterialMovimiento, rid)
+    if not fila or fila.tipo != 'INGRESO':
+        return redirect(url_for('material.pagina', tab='stock', error='El ingreso no existe.'))
+    codigo = fila.material_codigo
+    try:
+        mat.eliminar_ingreso(fila)
+    except ValueError as exc:
+        db.session.rollback()
+        return redirect(url_for('material.pagina', tab='stock', error=str(exc)))
+    return redirect(url_for('material.pagina', tab='stock', aviso=f'Ingreso eliminado: {codigo}.'))
+
+
 @bp.post('/material/pedido/entregar')
 @login_required
 def entregar_pedido():
@@ -492,6 +511,34 @@ def api_detalle(rid):
         'nota': fila.nota or '',
         'materiales': materiales,
     })
+
+
+@bp.get('/api/material/ingresos/<path:codigo>')
+@login_required
+def api_ingresos(codigo):
+    _acceso()
+    buscado = str(codigo or '').strip()
+    filas = (MaterialMovimiento.query
+             .filter(MaterialMovimiento.tipo == 'INGRESO',
+                     func.upper(MaterialMovimiento.material_codigo) == buscado.upper())
+             .order_by(MaterialMovimiento.fecha.desc(), MaterialMovimiento.id.desc()).all())
+    salida = [{
+        'id': f.id,
+        'fecha': f.fecha.isoformat(),
+        'fecha_texto': f.fecha.strftime('%d/%m/%Y'),
+        'guia': f.guia or '',
+        'oc': f.oc or '',
+        'cantidad': '%g' % (f.cantidad or 0),
+        'unidad': f.unidad or '',
+        'descripcion': f.material_descripcion or '',
+        'codigo': f.material_codigo or '',
+        'creado_por': f.creado_por or '',
+        'creado_en': f.creado_en.strftime('%d/%m/%Y %H:%M') if f.creado_en else '',
+        'foto': url_for('material.foto', rid=f.id) if f.foto else '',
+    } for f in filas]
+    actual = next((s for s in mat.stock_almacen()
+                   if str(s['codigo']).upper() == buscado.upper()), None)
+    return jsonify(ingresos=salida, resumen=actual or {})
 
 
 @bp.get('/api/material/catalogo')

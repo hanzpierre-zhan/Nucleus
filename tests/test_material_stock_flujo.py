@@ -21,6 +21,61 @@ def _csrf(client):
         return s.get('material_csrf')
 
 
+def test_editar_y_eliminar_ingreso_material(app, auth_client):
+    from services import material as mat
+
+    auth_client.get('/material/?tab=stock')
+    r = auth_client.post('/material/guardar', data={
+        'csrf': _csrf(auth_client), 'accion': 'stock', 'fecha': '2026-12-20',
+        'guia': 'G-EDIT', 'oc': 'OC-EDIT',
+        'materiales': json.dumps([{'material': 'MAT060', 'cantidad': '5'}]),
+    })
+    assert r.status_code == 302
+    with app.app_context():
+        fila = MaterialMovimiento.query.filter_by(
+            tipo='INGRESO', material_codigo='MAT060', guia='G-EDIT').one()
+        ident = fila.id
+    try:
+        # Eliminar el ingreso.
+        r = auth_client.post(f'/material/ingreso/{ident}/eliminar', data={'csrf': _csrf(auth_client)})
+        assert r.status_code == 302
+        with app.app_context():
+            assert db.session.get(MaterialMovimiento, ident) is None
+
+        # Ingreso ya entregado: no se puede eliminar.
+        auth_client.post('/material/guardar', data={
+            'csrf': _csrf(auth_client), 'accion': 'stock', 'fecha': '2026-12-20',
+            'guia': 'G-LOCK', 'oc': 'OC-LOCK',
+            'materiales': json.dumps([{'material': 'MAT061', 'cantidad': '5'}]),
+        })
+        with app.app_context():
+            fila = MaterialMovimiento.query.filter_by(
+                tipo='INGRESO', material_codigo='MAT061', guia='G-LOCK').one()
+            ident2 = fila.id
+            dataper = Proyecto.query.filter_by(nombre='Dataper').one()
+            db.session.add(NucleusData(proyecto_id=dataper.id, key_value='MAT-EDIT-TEC',
+                                       data_json=json.dumps({'DOCUMENTO': '99887755', 'TECNICO': 'TEC EDIT',
+                                                             'ESTADO': 'ACTIVO', 'PROYECTO': 'ENTEL'})))
+            db.session.commit()
+        r = auth_client.post('/material/guardar', data={
+            'csrf': _csrf(auth_client), 'accion': 'entrega', 'fecha': '2026-12-20',
+            'tecnico': '99887755',
+            'materiales': json.dumps([{'material': 'MAT061', 'cantidad': '4'}]),
+        })
+        assert r.status_code == 302
+        r = auth_client.post(f'/material/ingreso/{ident2}/eliminar', data={'csrf': _csrf(auth_client)})
+        assert r.status_code == 302 and 'error=' in r.headers['Location']
+        with app.app_context():
+            assert db.session.get(MaterialMovimiento, ident2) is not None
+    finally:
+        with app.app_context():
+            MaterialMovimiento.query.filter(
+                (MaterialMovimiento.material_codigo.in_(['MAT060', 'MAT061'])) |
+                (MaterialMovimiento.tecnico_documento == '99887755')).delete(synchronize_session=False)
+            db.session.query(NucleusData).filter(NucleusData.key_value == 'MAT-EDIT-TEC').delete(synchronize_session=False)
+            db.session.commit()
+
+
 def test_flujo_completo_material(app, auth_client):
     from services import material as mat
     from services import formularios_prueba as piloto

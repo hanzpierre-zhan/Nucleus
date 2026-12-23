@@ -2,9 +2,9 @@
 {% block title %}Material · Nucleus{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="/static/css/caja-chica.css?v=117">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=41) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=42) }}">
 <section class="mat-page" aria-label="Material" data-pestana="{{ pestana }}">
-  {% set _con_acciones = puede_gestionar and pestana in ('bandeja', 'liquidado', 'pedidos') %}
+  {% set _con_acciones = puede_gestionar and pestana in ('bandeja', 'liquidado', 'stock', 'pedidos') %}
   {% if aviso %}<p class="mat-aviso ok" role="status">{{ aviso }}</p>{% endif %}
   {% if error %}<p class="mat-aviso error" role="alert">{{ error }}</p>{% endif %}
 
@@ -99,6 +99,13 @@
                       title="Validar" aria-label="Validar {{ fila.material_codigo }}"><i class="fa-solid fa-check" aria-hidden="true"></i></button>
               <button type="button" class="mat-accion-redonda mat-accion-no" data-mat-rechazar data-id="{{ fila.id }}"
                       title="Rechazar" aria-label="Rechazar {{ fila.material_codigo }}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+              {% endif %}
+              {% if pestana == 'stock' and fila is mapping %}
+              <button type="button" class="mat-accion-redonda mat-accion-no" data-mat-ingresos
+                      data-codigo="{{ fila.codigo }}" data-descripcion="{{ fila.descripcion }}"
+                      title="Ver ingresos y eliminar" aria-label="Ver ingresos de {{ fila.descripcion }}">
+                <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+              </button>
               {% endif %}
               {% if pestana == 'pedidos' %}
               {% if fila.estado == 'PENDIENTE' %}
@@ -346,6 +353,20 @@
 </dialog>
 {% endif %}
 
+<dialog id="mat-ingresos-dialogo" class="mat-dialogo mat-dialogo-stock" aria-labelledby="mat-ingresos-titulo">
+  <header class="mat-stock-cabecera">
+    <div>
+      <h2 id="mat-ingresos-titulo">Ingresos de material</h2>
+      <p id="mat-ingresos-sub">Elimina un ingreso hecho por error.</p>
+    </div>
+    <button type="button" class="mat-dialogo-cerrar" data-mat-cerrar aria-label="Cerrar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+  </header>
+  <div id="mat-ingresos-lista" class="mat-ingresos-lista"></div>
+  <footer>
+    <button type="button" class="mat-btn-secundario" data-mat-cerrar>Cerrar</button>
+  </footer>
+</dialog>
+
 <dialog id="cc-solicitud-dialogo" aria-labelledby="cc-solicitud-titulo">
   <header>
     <h2 id="cc-solicitud-titulo">Detalle de liquidación</h2>
@@ -437,7 +458,7 @@
 </dialog>
 {% endif %}
 
-<script src="{{ url_for('static', filename='js/material.js', v=24) }}" defer></script>
+<script src="{{ url_for('static', filename='js/material.js', v=26) }}" defer></script>
 {% endblock %}
 
 

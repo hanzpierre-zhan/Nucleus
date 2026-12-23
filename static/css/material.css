@@ -872,3 +872,14 @@ body.dark-mode .mat-pill.atendido { background: rgba(74, 222, 128, .20); color: 
 body.dark-mode .mat-btn-secundario { background: #2c2c2e; border-color: rgba(255, 255, 255, .16); color: #f2f2f7; }
 body.dark-mode .mat-btn-secundario:hover { background: #3a3a3c; }
 body.dark-mode .mat-menu-panel { background: #242426; }
+
+/* Ingresos por material (editar / eliminar) */
+.mat-ingresos-lista { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow: auto; margin-top: 12px; }
+.mat-ingreso-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--ios-hairline); border-radius: 10px; background: var(--ios-fill); }
+.mat-ingreso-datos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mat-ingreso-datos strong { font-size: 13px; }
+.mat-ingreso-datos small { font-size: 11px; color: var(--ios-secondary); }
+.mat-ingreso-datos .mat-foto { margin-top: 2px; font-size: 11.5px; }
+.mat-ingreso-acciones { display: flex; align-items: center; gap: 6px; flex: none; }
+body.dark-mode .mat-ingreso-item { background: #242426; border-color: rgba(255, 255, 255, .16); }
+body.dark-mode .mat-ingreso-item .mat-foto { color: #7cb4ff; }
