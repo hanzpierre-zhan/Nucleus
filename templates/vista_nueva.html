@@ -3,7 +3,7 @@
 {% block content %}
 {# Vista en prueba con el diseño de Caja Chica: reutiliza caja-chica.css, cot-new.css y sus clases. #}
 <link rel="stylesheet" href="/static/css/caja-chica.css?v=115">
-<link rel="stylesheet" href="/static/css/cot-new.css?v=53">
+<link rel="stylesheet" href="/static/css/cot-new.css?v=57">
 <section class="cc-gestion cn-gestion vn-gestion{{ ' vn-dataper' if slug == 'dataper' }}" aria-label="{{ titulo }}">
   <div class="cc-barra">
     <input type="search" id="cc-buscar" placeholder="Buscar en {{ titulo }}" aria-label="Buscar">
@@ -18,12 +18,13 @@
         <span class="cc-plata" data-plata="{{ clave }}"></span>
       </button>
       {% endfor %}
-      {% if slug == 'dataper' %}
-      <button type="button" role="tab" class="cc-tab cn-tab" data-tab="CESADOS" style="--cc-color: #64748b">
-        <span class="cc-tab-fila"><i class="fa-solid fa-user-xmark" aria-hidden="true"></i> Cesados <span class="cc-cuenta" data-cuenta="CESADOS">0</span></span>
-      </button>
-      {% endif %}
     </nav>
+    {% if slug == 'dataper' %}
+    <button type="button" id="vn-estado-switch" class="vn-switch-estado" role="switch" aria-checked="true" aria-label="Mostrar técnicos activos o cesados">
+      <span data-vn-estado-label>Activo</span>
+      <span class="vn-switch-track" aria-hidden="true"><span></span></span>
+    </button>
+    {% endif %}
     {% if puede_editar %}
     <button type="button" id="vn-nuevo" class="cn-redondo cn-verde" title="Nuevo registro" aria-label="Nuevo registro"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
     {% endif %}
@@ -60,5 +61,5 @@
   </dialog>
   <script id="vn-config" type="application/json">{{ {'slug': slug, 'titulo': titulo, 'proyecto': proyecto_id, 'clave': campo_clave, 'suma': suma, 'unidad': unidad, 'editar': puede_editar, 'clave_portal': puede_clave, 'pestanas': pestanas, 'proyectos': proyectos or [], 'listas': listas or {}} | tojson }}</script>
 </section>
-<script src="/static/js/vista-nueva.js?v=25" defer></script>
+<script src="/static/js/vista-nueva.js?v=26" defer></script>
 {% endblock %}

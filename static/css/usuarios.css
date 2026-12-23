@@ -38,6 +38,10 @@ body.theme-vercel .up-search input{width:100%;height:38px;border:0!important;bac
 .up-table .mod-badge{font-size:11px;padding:4px 8px;border-radius:5px}
 body.theme-vercel.dark-mode .up-table .mod-badge,body.theme-vercel.dark-mode .up-table .role-badge{color:#BCD3F5!important;background:#20324C!important}
 body.theme-vercel.dark-mode .up-username small{color:#9DAABE!important}
+/* Líneas de filas de Usuarios: algo más visibles en tema oscuro. */
+body.dark-mode .up-list{border-color:#383b45}
+body.dark-mode .up-table thead th{border-bottom-color:#383b45}
+body.dark-mode .up-table tbody td{border-bottom-color:#383b45}
 #up-empty{text-align:center;padding:28px;color:var(--ios-secondary);font-size:13px}
 .up-btn-create,.up-btn-create:hover{background:var(--ios-accent,var(--ios-blue));transform:none}
 @media(max-width:900px){.up-stat{flex:1 0 25%;padding:8px 14px}.up-form-h{grid-template-columns:1fr 1fr}.up-actions{grid-column:1/-1}.up-list-toolbar{flex-wrap:wrap}.up-search{max-width:none}#up-visible-count{margin-left:0}}

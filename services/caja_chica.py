@@ -915,6 +915,27 @@ def _sincronizar_cotizacion_archivo(sol, usuario, archivado, ahora=None):
     _guardar_cotizacion_vinculada(modulo, fila, datos)
 
 
+def sincronizar_cotizacion_existente(sol, usuario='Regularización'):
+    """Vincula una solicitud existente a su cotización y copia el depósito/foto ya cargados.
+
+    Se usa al regularizar cotizaciones antiguas que ya tenían una solicitud de Caja Chica:
+    si esa solicitud ya tenía foto de depósito o estaba cerrada, la cotización también avanza.
+    """
+    encontrado = _buscar_cotizacion_vinculada(sol)
+    if not encontrado:
+        return False
+    modulo, fila, datos, _vinculo = encontrado
+    link = datos.get('_CAJA_CHICA_SOLICITUD') if isinstance(datos.get('_CAJA_CHICA_SOLICITUD'), dict) else {}
+    link.update({'id': sol.id, 'codigo': sol.codigo, 'estado': sol.estado})
+    datos['_CAJA_CHICA_SOLICITUD'] = link
+    _guardar_cotizacion_vinculada(modulo, fila, datos)
+    if sol.depositado_en or sol.deposito_foto:
+        _sincronizar_cotizacion_deposito(sol, usuario, sol.depositado_en or datetime.utcnow())
+    if sol.estado == 'ARCHIVADO':
+        _sincronizar_cotizacion_archivo(sol, usuario, True, sol.archivado_en or datetime.utcnow())
+    return True
+
+
 def es_regularizacion(sol):
     """True si la solicitud se creó para regularizar una cotización antigua (cierre al depositar)."""
     try:

@@ -650,6 +650,7 @@
     const f = sol.formulario || {};
     const detalle = [
       ['Técnico', [sol.tecnico, sol.documento].filter(Boolean).join(' · ')],
+      ['Fecha de solicitud', sol.creado ? fechaCorta(sol.creado) : '—'],
       ...(f.solicitante ? [['Solicitante', f.solicitante]] : []),
       ['Supervisor', f.supervisor],
       ['Site', f.site], ['CM / PM / PLM', f.wo], ['Responsable', f.responsable_validacion || sol.validado_por]];
@@ -1043,7 +1044,8 @@
     const f = sol.formulario || {};
     const columna = el('div', 'cc-rev');
     const detalleFicha = ficha('fa-file-lines', 'Detalle de la solicitud', [
-      ['Técnico', [sol.tecnico, sol.documento].filter(Boolean).join(' · ')], ['Supervisor', f.supervisor], ['Site', f.site],
+      ['Técnico', [sol.tecnico, sol.documento].filter(Boolean).join(' · ')], ['Fecha de solicitud', sol.creado ? fechaCorta(sol.creado) : '—'],
+      ['Supervisor', f.supervisor], ['Site', f.site],
       ['CM / PM / PLM', f.wo], ['Cotización', sol.revision?.cotizacion],
       ['Banco', sol.banco], ['Depositado', sol.depositado_en ? fechaDeposito(sol) : sol.deposito_fecha], ['Por', sol.depositado_por],
       ['Comentario del depósito', sol.deposito_comentario]]);
@@ -1297,6 +1299,7 @@
       editar.hidden = guardar.hidden = true;
       const fichaArchivada = ficha('fa-file-lines', 'Gastos conformes', [
         ['Estado de la solicitud', sol.estado === 'ARCHIVADO' ? 'Cerrada' : sol.estado === 'SUSTENTO' ? 'Lista para archivar' : 'Faltan ítems por rendir o revisar'],
+        ['Fecha de solicitud', sol.creado ? fechaCorta(sol.creado) : '—'],
         ['Gasto aprobado', dinero(importeEtapa(sol, tab))],
         ['Justificación', sol.motivo || 'Sin registrar', 'cc-justificacion-texto'],
       ]);
@@ -1502,6 +1505,9 @@
                  caja.append(el('small', null, [r.que, r.usuario, r.fecha].filter(Boolean).join(' · ')));
                  caja.title = r.que + ': ' + r.motivo; return caja;
                }},
+    solicitud: {titulo: 'Fecha de solicitud', ancho: 'minmax(155px, .95fr)', clase: 'cc-avance',
+                orden: s => creado(s).getTime(), texto: s => s.creado ? fechaCorta(s.creado) : '—',
+                celda: s => el('span', null, s.creado ? fechaCorta(s.creado) : '—')},
     fecha:    {titulo: 'Fecha / Avance', ancho: 'minmax(140px, 1.1fr)', clase: 'cc-avance', orden: s => creado(s).getTime(),
                texto: s => s.estado === 'DEPOSITADO' ? s.avance : creado(s).toLocaleDateString('es-PE')},
     total:    {titulo: 'Importe de etapa', ancho: 'minmax(110px, .8fr)', num: true, orden: s => Number(importeEtapa(s)) || 0, texto: s => dinero(importeEtapa(s)),

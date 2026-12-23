@@ -11,6 +11,7 @@
   const esUsuarios = cfg.slug === 'usuarios';
   const esDataper = cfg.slug === 'dataper';
   const esMaterial = cfg.slug === 'material';
+  let verCesados = false;
   const etiquetasMaterial = {COD_MATERIAL: 'Código de material', DESCRIPCION_MATERIAL: 'Descripción', PROYECTO: 'Proyecto', UM: 'Unidad de medida', TIPO: 'Tipo de material'};
   const etiquetaCampo = c => esMaterial ? etiquetasMaterial[c] || c : c;
   const seccionesDataper = [
@@ -20,11 +21,17 @@
     ['Ubicación', 'fa-location-dot', ['DEPARTAMENTO', 'PROVINCIA', 'DISTRITO']],
   ];
   const esCesado = f => String(f.datos.ESTADO || '').trim().toUpperCase() === 'CESADO';
-  const coincidePestana = (f, clave) => !clave || (
-    cfg.slug === 'dataper' && clave === 'CESADOS' ? esCesado(f) : f.pestana === clave
-  );
+  const coincidePestana = (f, clave) => (!clave || f.pestana === clave)
+    && (!esDataper || esCesado(f) === verCesados);
   const dialogo = $('cc-solicitud-dialogo');
   const eliminar = $('cc-eliminar');
+  const switchEstado = $('vn-estado-switch');
+  const actualizarSwitchEstado = () => {
+    if (!switchEstado) return;
+    switchEstado.setAttribute('aria-checked', String(!verCesados));
+    switchEstado.classList.toggle('vn-cesados', verCesados);
+    switchEstado.querySelector('[data-vn-estado-label]').textContent = verCesados ? 'Cesado' : 'Activo';
+  };
   const seleccionadas = new Set();
   const actualizarEliminar = () => {
     if (eliminar) eliminar.hidden = !seleccionadas.size;
@@ -34,6 +41,10 @@
   let filas = [], columnas = [], columnasBase = [], tab = '', orden = null, filtros = {}, busquedas = {}, limite = POR_PAGINA;
   const memoria = 'vn-' + cfg.slug;
   try { tab = localStorage.getItem(memoria + '-tab') || ''; } catch (_) {}
+  if (esDataper && tab === 'CESADOS') {
+    tab = '';
+    try { localStorage.setItem(memoria + '-tab', ''); } catch (_) {}
+  }
 
   const valor = (f, c) => {
     const v = f.datos[c];
@@ -45,7 +56,7 @@
   // ── Encabezado con ordenar, filtrar y buscar por columna ──
   function plantilla() {
     const anchos = columnas.map(c => c.length > 18 ? 'minmax(170px, 1.4fr)' : 'minmax(120px, 1fr)');
-    const anchoAcciones = esDataper ? 92 : 112;
+    const anchoAcciones = esDataper ? 92 : (esUsuarios ? 96 : 112);
     $('cn-tabla').style.setProperty('--cc-min', (columnas.length * 150 + anchoAcciones + (eliminar ? 52 : 0)) + 'px');
     return [...(eliminar ? ['52px'] : []), anchoAcciones + 'px', ...anchos].join(' ');
   }
@@ -506,9 +517,79 @@
     if (!dialogo.open) dialogo.showModal();
   }
 
+  // Usuarios: desplegable de módulos para no llenar la tabla con una lista cortada.
+  let menuUsuarioModulos = null, anclaUsuarioModulos = null;
+  const modulosDeUsuario = f => {
+    const u = f.usuario || {};
+    if (u.rol === 'zeno') return cfg.proyectos.map(p => p.nombre);
+    const nombres = new Map(cfg.proyectos.map(p => [Number(p.id), p.nombre]));
+    return (u.proyectos || []).map(id => nombres.get(Number(id))).filter(Boolean);
+  };
+  function cerrarMenuUsuarioModulos() {
+    if (anclaUsuarioModulos) anclaUsuarioModulos.setAttribute('aria-expanded', 'false');
+    menuUsuarioModulos?.remove();
+    menuUsuarioModulos = null; anclaUsuarioModulos = null;
+  }
+  function abrirMenuUsuarioModulos(f, boton) {
+    if (menuUsuarioModulos && anclaUsuarioModulos === boton) { cerrarMenuUsuarioModulos(); return; }
+    cerrarMenuUsuarioModulos();
+    const u = f.usuario || {}, modulos = modulosDeUsuario(f);
+    const menuMod = el('div', 'cn-menu vn-modulos-menu');
+    menuMod.setAttribute('role', 'dialog');
+    menuMod.setAttribute('aria-label', 'Módulos con acceso de ' + (u.nombre || u.username || 'usuario'));
+    menuMod.append(el('strong', 'vn-modulos-titulo', u.rol === 'zeno' ? 'Acceso total' : 'Módulos asignados'));
+    const lista = el('div', 'vn-modulos-lista');
+    if (!modulos.length) lista.append(el('span', 'vn-modulo-vacio', 'Sin módulos asignados'));
+    else for (const nombre of modulos) {
+      const item = el('span', 'vn-modulo-item');
+      item.append(icono('fa-cube'), el('span', null, nombre));
+      lista.append(item);
+    }
+    menuMod.append(lista);
+    menuMod.addEventListener('click', e => e.stopPropagation());
+    document.body.append(menuMod);
+    const rect = boton.getBoundingClientRect(), caja = menuMod.getBoundingClientRect();
+    let left = rect.left;
+    if (left + caja.width > innerWidth - 8) left = rect.right - caja.width;
+    left = Math.max(8, Math.min(left, innerWidth - caja.width - 8));
+    const top = Math.max(8, Math.min(rect.bottom + 5, innerHeight - caja.height - 8));
+    menuMod.style.top = top + 'px'; menuMod.style.left = left + 'px';
+    boton.setAttribute('aria-expanded', 'true');
+    menuUsuarioModulos = menuMod; anclaUsuarioModulos = boton;
+  }
+  function botonModulosUsuario(f) {
+    const u = f.usuario || {}, total = modulosDeUsuario(f).length;
+    const boton = el('button', 'vn-user-modules');
+    boton.type = 'button';
+    boton.append(el('span', null, u.rol === 'zeno' ? 'Todos' : total + (total === 1 ? ' módulo' : ' módulos')),
+      icono('fa-chevron-down'));
+    boton.setAttribute('aria-haspopup', 'dialog');
+    boton.setAttribute('aria-expanded', 'false');
+    boton.setAttribute('aria-label', u.rol === 'zeno' ? 'Ver todos los módulos' : `Ver ${total} módulos`);
+    boton.addEventListener('click', e => { e.stopPropagation(); abrirMenuUsuarioModulos(f, boton); });
+    return boton;
+  }
+  function botonEditarUsuario(f) {
+    const boton = el('button', 'vn-user-edit');
+    boton.type = 'button'; boton.title = 'Editar usuario';
+    boton.setAttribute('aria-label', 'Editar ' + (f.usuario?.nombre || f.usuario?.username || 'usuario'));
+    boton.append(icono('fa-pen'), el('span', null, 'Editar'));
+    boton.addEventListener('click', () => verUsuario(f));
+    return boton;
+  }
+  const fechaUsuario = valor => {
+    const partes = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(valor || ''));
+    return partes ? `${partes[3]}/${partes[2]}/${partes[1]}` : (valor || '—');
+  };
+  document.addEventListener('click', e => { if (menuUsuarioModulos && !menuUsuarioModulos.contains(e.target)) cerrarMenuUsuarioModulos(); });
+  document.addEventListener('scroll', cerrarMenuUsuarioModulos, true);
+  window.addEventListener('resize', cerrarMenuUsuarioModulos);
+
   // ── Pintar ──
   function pintar() {
     cerrarMenuAcciones();
+    cerrarMenuUsuarioModulos();
+    actualizarSwitchEstado();
     document.querySelectorAll('.cn-tab').forEach(b => { b.classList.toggle('activa', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
     document.querySelectorAll('[data-cuenta]').forEach(n => { n.textContent = filas.filter(f => coincidePestana(f, n.dataset.cuenta)).length.toLocaleString('es-PE'); });
     if (cfg.suma) document.querySelectorAll('[data-plata]').forEach(p => {
@@ -535,14 +616,24 @@
       }
       const controles = el('span', 'cc-acciones-rapidas cc-col-acciones');
       if (esDataper) controles.append(tuercaDataper(f), avatarDataper(f));
-      else controles.append(...(esUsuarios ? [redondo('Ver y editar', 'cn-azul', 'fa-pen', () => verUsuario(f))] : acciones(f)));
+      else controles.append(...(esUsuarios ? [botonEditarUsuario(f)] : acciones(f)));
       fila.append(controles);
       for (const c of columnas) {
         const texto = valor(f, c);
         const celda = el('span', esUsuarios ? 'vn-usuario-texto' : '');
         if (esUsuarios && texto) celda.title = texto;
-        const marca = esDataper && c === 'PROYECTO' ? window.NucleusProjectBadge?.brand(texto) : '';
-        if (marca) celda.append(el('span', 'project-badge project-badge--' + marca, texto));
+        if (esUsuarios && c === 'Módulos') {
+          celda.classList.add('vn-user-modules-cell');
+          celda.append(botonModulosUsuario(f));
+        } else if (esUsuarios && c === 'Fecha de nacimiento') {
+          celda.textContent = fechaUsuario(texto);
+        } else if (esUsuarios && c === 'Caja Chica' && texto) {
+          const etiqueta = el('span', 'vn-user-depositante');
+          etiqueta.append(icono('fa-money-bill-transfer'), 'Depositante');
+          celda.append(etiqueta);
+        } else {
+          const marca = esDataper && c === 'PROYECTO' ? window.NucleusProjectBadge?.brand(texto) : '';
+          if (marca) celda.append(el('span', 'project-badge project-badge--' + marca, texto));
         else if (esDataper && c === 'CARGO' && texto !== '—' && texto.trim()) {
           const cargo = el('span', 'vn-cargo');
           cargo.append(icono('fa-briefcase'), el('span', null, texto));
@@ -553,6 +644,7 @@
           estado.append(icono(cesado ? 'fa-user-xmark' : 'fa-circle-check'), cesado ? 'Cesado' : 'Activo');
           celda.append(estado);
         } else celda.textContent = texto;
+        }
         fila.append(celda);
       }
       lista.append(fila);
@@ -570,6 +662,11 @@
     try { localStorage.setItem(memoria + '-tab', tab); } catch (_) {}
     pintar();
   }));
+  switchEstado?.addEventListener('click', () => {
+    verCesados = !verCesados;
+    filtros = {}; busquedas = {}; limite = POR_PAGINA;
+    pintar();
+  });
   $('cc-buscar').addEventListener('input', () => { limite = POR_PAGINA; pintar(); });
   $('vn-nuevo')?.addEventListener('click', () => esUsuarios ? verUsuario({}, true) : verDetalle({key: '', datos: {}}, true));
   $('cc-excel').addEventListener('click', async () => {
@@ -617,18 +714,27 @@
     if (a === 'restablecer') { columnas = [...columnasBase]; try { localStorage.removeItem(memoria + '-columnas'); } catch (_) {} }
     limite = POR_PAGINA; pintar();
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('cn-filtro').hidden = true; cerrarMenu(); cerrarMenuAcciones(); } });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      $('cn-filtro').hidden = true; cerrarMenu(); cerrarMenuAcciones(); cerrarMenuUsuarioModulos();
+    }
+  });
 
   async function cargar() {
     const r = await fetch('/api/vista/' + cfg.slug + '/lista'); const j = await r.json().catch(() => ({}));
     if (!r.ok) { $('cn-lista').replaceChildren(el('p', 'cc-alerta', j.error || 'No se pudo cargar.')); return; }
     if (esUsuarios) {
-      const nombres = Object.fromEntries(cfg.proyectos.map(p => [p.id, p.nombre]));
-      columnasBase = ['Nombre', 'Usuario', 'Rol', 'Módulos', 'Celular'];
+      const nombres = Object.fromEntries(cfg.proyectos.map(p => [Number(p.id), p.nombre]));
+      columnasBase = ['Nombre completo', 'Primer nombre', 'Segundo nombre', 'Apellido paterno',
+        'Apellido materno', 'Fecha de nacimiento', 'Usuario', 'Rol', 'Módulos', 'Caja Chica'];
       filas = j.usuarios.map(u => ({id: u.id, key: u.username, pestana: u.rol, usuario: u,
-        datos: {Nombre: u.nombre, Usuario: u.username, Rol: (ROLES.find(r => r[0] === u.rol) || [0, u.rol])[1],
-                'Módulos': u.proyectos.map(p => nombres[p]).filter(Boolean).join(', '),
-                Celular: u.depositante ? 'Depositante Caja Chica' : ''}}));
+        datos: {'Nombre completo': u.nombre || u.username, 'Primer nombre': u.primer_nombre || '',
+                'Segundo nombre': u.segundo_nombre || '', 'Apellido paterno': u.apellido_paterno || '',
+                'Apellido materno': u.apellido_materno || '', 'Fecha de nacimiento': u.fecha_nacimiento || '',
+                Usuario: u.username, Rol: (ROLES.find(r => r[0] === u.rol) || [0, u.rol])[1],
+                'Módulos': (u.rol === 'zeno' ? cfg.proyectos.map(p => p.nombre)
+                  : (u.proyectos || []).map(p => nombres[Number(p)]).filter(Boolean)).join(', '),
+                'Caja Chica': u.depositante ? 'Depositante' : ''}}));
     } else { columnasBase = j.columnas; filas = j.filas; }
     let guardadas = null;
     try { guardadas = JSON.parse(localStorage.getItem(memoria + '-columnas') || 'null'); } catch (_) {}

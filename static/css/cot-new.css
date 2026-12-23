@@ -416,6 +416,31 @@ button.vn-avatar.vn-avatar-foto:hover {
 }
 button.vn-avatar:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
 .vn-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* Filtro de estado de Dataper: switch compacto, ACTIVO al abrir la vista. */
+.vn-gestion .cc-barra .vn-switch-estado {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 7px;
+  flex: none; width: 88px; height: 34px; min-height: 34px !important;
+  padding: 0 8px !important; border: 1px solid var(--ios-hairline) !important;
+  border-radius: 999px !important; background: var(--ios-fill) !important;
+  color: var(--ios-label) !important; box-shadow: none !important;
+  font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.vn-switch-estado:hover { border-color: #16a34a !important; }
+.vn-switch-estado.vn-cesados:hover { border-color: #dc2626 !important; }
+.vn-switch-track {
+  position: relative; display: block; flex: none; width: 28px; height: 16px;
+  border-radius: 999px; background: #16a34a; transition: background .18s;
+}
+.vn-switch-track > span {
+  position: absolute; top: 2px; right: 2px; width: 12px; height: 12px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0005;
+  transition: right .18s, left .18s;
+}
+.vn-switch-estado.vn-cesados .vn-switch-track { background: #dc2626; }
+.vn-switch-estado.vn-cesados .vn-switch-track > span { right: 14px; }
+.vn-switch-estado:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
+body.dark-mode .vn-switch-estado { background: #25272b !important; }
 /* Mantener todos los avatares perfectamente circulares, aunque el estilo global de botones cambie. */
 .vn-dataper .cc-tabla .cc-acciones-rapidas .vn-avatar {
   display: inline-grid !important; flex: 0 0 32px !important;
@@ -438,6 +463,48 @@ button.vn-avatar:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px
 body.dark-mode .vn-cargo {
   border-color: rgba(96, 165, 250, .28); background: rgba(59, 130, 246, .16); color: #bfdbfe;
 }
+/* Tabla de Usuarios: acción con texto y módulos en un desplegable compacto. */
+.vn-user-edit {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 70px; min-height: 30px; padding: 0 10px;
+  border: 1px solid rgba(59, 130, 246, .42); border-radius: 8px;
+  background: rgba(59, 130, 246, .12); color: #2563eb;
+  font: inherit; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer;
+  transition: background .15s, border-color .15s, transform .15s;
+}
+.vn-user-edit i { font-size: 11px; }
+.vn-user-edit:hover { background: rgba(59, 130, 246, .2); border-color: #3b82f6; transform: translateY(-1px); }
+.vn-user-edit:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
+body.dark-mode .vn-user-edit { color: #93c5fd; background: rgba(59, 130, 246, .14); }
+.vn-user-modules-cell { overflow: visible; text-overflow: clip; white-space: normal; }
+.vn-user-modules {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 150px;
+  min-height: 28px; padding: 0 9px; border: 1px solid var(--ios-hairline);
+  border-radius: 8px; background: var(--ios-fill); color: var(--ios-label);
+  font: inherit; font-size: 11.5px; font-weight: 650; white-space: nowrap; cursor: pointer;
+}
+.vn-user-modules span { overflow: hidden; text-overflow: ellipsis; }
+.vn-user-modules i { flex: none; color: var(--ios-secondary); font-size: 9px; }
+.vn-user-modules:hover, .vn-user-modules[aria-expanded="true"] { border-color: #3b82f6; }
+.vn-modulos-menu {
+  box-sizing: border-box; width: min(300px, calc(100vw - 16px));
+  min-width: min(230px, calc(100vw - 16px)); max-height: min(60vh, 360px); overflow: auto;
+}
+.vn-modulos-titulo { padding: 5px 8px 8px; border-bottom: 1px solid var(--ios-hairline); font-size: 12px; }
+.vn-modulos-lista { display: grid; gap: 5px; padding: 5px 2px 2px; }
+.vn-modulo-item {
+  display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 8px;
+  border-radius: 7px; background: var(--ios-fill); color: var(--ios-label);
+  font-size: 11.5px; line-height: 1.3; overflow-wrap: anywhere;
+}
+.vn-modulo-item i { flex: none; color: #60a5fa; font-size: 10px; }
+.vn-modulo-vacio { padding: 8px; color: var(--ios-secondary); font-size: 12px; }
+.vn-user-depositante {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px;
+  border-radius: 999px; background: rgba(22, 163, 74, .14); color: #16a34a;
+  font-size: 11px; font-weight: 700; white-space: nowrap;
+}
+body.dark-mode .vn-user-depositante { color: #86efac; background: rgba(34, 197, 94, .14); }
 /* Dataper: filas con más aire y texto más legible, como la tabla de Usuarios. */
 .vn-dataper .cc-tabla .cc-resumen {
   box-sizing: border-box; min-height: 44px; padding: 6px 14px; gap: 12px;
@@ -452,6 +519,9 @@ body.dark-mode .vn-cargo {
 @media (max-width: 700px) {
   .vn-dataper .cc-tabla .cc-resumen { min-height: 42px; padding-block: 5px; gap: 9px; }
 }
+body.dark-mode .vn-dataper .cc-tabla { border-color: #383b45; }
+body.dark-mode .vn-dataper .cc-tabla .cc-encabezado { border-bottom-color: #383b45; }
+body.dark-mode .vn-dataper .cc-tabla .cc-card { border-bottom-color: #383b45 !important; }
 
 /* Ficha Dataper y ejemplos de alta de Material. */
 .vn-ficha-personal {
@@ -559,6 +629,10 @@ body.dark-mode .vn-cargo {
 .cn-menu-item:disabled i { color: var(--ios-secondary, #64748b); }
 .cn-menu-item.cn-naranja i { color: #a14a08; }
 .cn-menu-item.cn-cian i { color: #0e7490; }
+.cn-menu.vn-menu-acciones {
+  width: max-content; min-width: 0; max-width: calc(100vw - 16px);
+}
+.cn-menu.vn-menu-acciones .cn-menu-item { white-space: nowrap; }
 
 /* Varias capturas del depósito/pago */
 .cn-zona-multiple { cursor: default; align-items: stretch; text-align: left; gap: 10px; }

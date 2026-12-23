@@ -213,9 +213,11 @@ def enviar_cotizaciones_a_caja_chica(usuario='Regularización', inicio=None, fin
         if existente:
             if not dry_run:
                 fila = db.session.get(NucleusData, rid)
-                datos['_CAJA_CHICA_SOLICITUD'] = {'id': existente.id, 'codigo': existente.codigo}
-                db.session.add(NucleusHistory(proyecto_id=modulo.id, key_value=key, data_json=fila.data_json))
-                fila.data_json = safe_json_dumps(datos)
+                if not cc.sincronizar_cotizacion_existente(existente, usuario):
+                    datos['_CAJA_CHICA_SOLICITUD'] = {'id': existente.id, 'codigo': existente.codigo,
+                                                      'estado': existente.estado}
+                    db.session.add(NucleusHistory(proyecto_id=modulo.id, key_value=key, data_json=fila.data_json))
+                    fila.data_json = safe_json_dumps(datos)
                 db.session.commit()
             existentes[('key', str(key or '').strip())] = existente
             existentes[('num', numero.upper())] = existente

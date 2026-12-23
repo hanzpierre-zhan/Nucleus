@@ -416,13 +416,21 @@ def test_material_y_dataper_formularios(auth_client, servidor):
                     assert dialogo.evaluate('(e) => e.scrollWidth <= e.clientWidth + 1')
                     dialogo.get_by_role('button', name='Cerrar', exact=True).click()
                     page.set_viewport_size({'width': 1280, 'height': 800})
+                    switch_estado = page.locator('#vn-estado-switch')
+                    assert switch_estado.get_attribute('aria-checked') == 'true'
+                    pw.expect(switch_estado).to_contain_text('Activo')
                     fila = page.locator('.vn-fila-cesada').filter(has_text='99999999')
+                    pw.expect(fila).to_have_count(0)
+                    switch_estado.click()
+                    assert switch_estado.get_attribute('aria-checked') == 'false'
+                    pw.expect(switch_estado).to_contain_text('Cesado')
                     pw.expect(fila).to_be_visible()
                     for oscuro in (False, True):
                         page.evaluate('(oscuro) => document.body.classList.toggle("dark-mode", oscuro)', oscuro)
                         colores = fila.evaluate('''fila => [fila, ...fila.querySelectorAll('.cc-seleccion, .cc-col-acciones')]
                             .map(celda => getComputedStyle(celda).backgroundColor)''')
                         assert len(colores) == 3 and len(set(colores)) == 1
+                    assert fila.evaluate('e => getComputedStyle(e).borderBottomColor') == 'rgb(56, 59, 69)'
                     avatar = fila.locator('.vn-avatar')
                     pw.expect(avatar.locator('img')).to_be_visible()
                     assert avatar.evaluate('''e => {
@@ -439,6 +447,7 @@ def test_material_y_dataper_formularios(auth_client, servidor):
                     assert estilo_fila['font'] >= 12 and estilo_fila['alto'] <= 44
                     assert estilo_fila['interlineado'] < 17 and estilo_fila['relleno'] <= 6
                     page.get_by_role('button', name='Acciones de Persona de prueba', exact=True).click()
+                    assert page.locator('.vn-menu-acciones').bounding_box()['width'] < 180
                     menuitems = page.get_by_role('menuitem').all_text_contents()
                     assert [x.strip() for x in menuitems] == ['Editar', 'Reactivar', 'Resetear']
                     page.get_by_role('menuitem', name='Editar', exact=True).click()

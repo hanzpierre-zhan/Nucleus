@@ -38,6 +38,7 @@ def test_justificacion_en_etapas_y_editor_conserva_detalles(app, auth_client, se
                 page.locator('[data-tab="' + etapa + '"]').click()
                 page.locator('#cc-lista a').filter(has_text=sol['codigo']).click()
                 expect(page.locator('.cc-justificacion-texto')).to_have_text(sol['motivo'])
+                expect(page.locator('#cc-solicitud-contenido')).to_contain_text('Fecha de solicitud')
                 if etapa in ('validacion', 'deposito', 'por_rendir'):
                     contenido = page.locator('#cc-solicitud-contenido')
                     assert contenido.evaluate('e=>e.scrollTop') == 0
