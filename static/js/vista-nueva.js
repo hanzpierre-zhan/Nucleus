@@ -171,13 +171,14 @@
     menuAcciones = null; anclaMenuAcciones = null;
   }
   function opcionesDataper(f) {
-    const lista = [{texto: cfg.editar ? 'Ver y editar' : 'Ver detalle', clase: cfg.editar ? 'cn-azul' : 'cn-neutro',
-      icono: cfg.editar ? 'fa-pen' : 'fa-eye', accion: () => verDetalle(f)}];
-    if (cfg.editar) lista.push(esCesado(f)
-      ? {texto: 'Reactivar (pasar a ACTIVO)', clase: 'cn-verde', icono: 'fa-user-check', accion: () => cambiarEstado(f)}
-      : {texto: 'Cesar (pasar a CESADO)', clase: 'cn-rojo', icono: 'fa-user-xmark', accion: () => cambiarEstado(f)});
-    if (cfg.clave_portal) lista.push({texto: 'Restablecer clave del portal', clase: 'cn-naranja', icono: 'fa-key', accion: () => restablecerClave(f)});
-    if (f.foto_perfil) lista.push({texto: 'Ver foto de perfil', clase: 'cn-morado', icono: 'fa-image', accion: () => verFotoPerfil(f)});
+    const lista = [];
+    if (cfg.editar) {
+      lista.push({texto: 'Editar', clase: 'cn-azul', icono: 'fa-pen', accion: () => verDetalle(f)});
+      lista.push(esCesado(f)
+        ? {texto: 'Reactivar', clase: 'cn-verde', icono: 'fa-user-check', accion: () => cambiarEstado(f)}
+        : {texto: 'Cesar', clase: 'cn-rojo', icono: 'fa-user-xmark', accion: () => cambiarEstado(f)});
+    }
+    if (cfg.clave_portal) lista.push({texto: 'Resetear', clase: 'cn-naranja', icono: 'fa-key', accion: () => restablecerClave(f)});
     return lista;
   }
   function abrirMenuDataper(f, boton) {
@@ -230,7 +231,7 @@
   function avatarDataper(f) {
     const nombre = f.datos.TECNICO || f.key;
     if (!f.foto_perfil) {
-      const bola = el('span', 'vn-avatar vn-avatar-iniciales', inicialesDataper(nombre));
+      const bola = el('span', 'vn-avatar vn-avatar-foto vn-avatar-iniciales', inicialesDataper(nombre));
       bola.setAttribute('aria-hidden', 'true'); bola.title = 'Sin foto de perfil';
       return bola;
     }
@@ -239,7 +240,7 @@
     const img = el('img'); img.src = f.foto_perfil; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
     img.addEventListener('error', () => {
       img.remove(); b.append(el('span', null, inicialesDataper(nombre)));
-      b.classList.remove('vn-avatar-foto'); b.classList.add('vn-avatar-iniciales');
+      b.classList.add('vn-avatar-iniciales');
       b.disabled = true; b.style.cursor = 'default'; b.title = 'Sin foto de perfil'; b.removeAttribute('aria-label');
     });
     b.append(img);
@@ -542,7 +543,11 @@
         if (esUsuarios && texto) celda.title = texto;
         const marca = esDataper && c === 'PROYECTO' ? window.NucleusProjectBadge?.brand(texto) : '';
         if (marca) celda.append(el('span', 'project-badge project-badge--' + marca, texto));
-        else if (esDataper && c === 'ESTADO' && ['ACTIVO', 'CESADO'].includes(texto.trim())) {
+        else if (esDataper && c === 'CARGO' && texto !== '—' && texto.trim()) {
+          const cargo = el('span', 'vn-cargo');
+          cargo.append(icono('fa-briefcase'), el('span', null, texto));
+          celda.append(cargo);
+        } else if (esDataper && c === 'ESTADO' && ['ACTIVO', 'CESADO'].includes(texto.trim())) {
           const cesado = esCesado(f);
           const estado = el('span', 'vn-estado ' + (cesado ? 'vn-estado-cesado' : 'vn-estado-activo'));
           estado.append(icono(cesado ? 'fa-user-xmark' : 'fa-circle-check'), cesado ? 'Cesado' : 'Activo');

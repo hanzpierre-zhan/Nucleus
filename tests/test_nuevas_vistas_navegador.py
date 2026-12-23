@@ -387,10 +387,14 @@ def test_material_y_dataper_formularios(auth_client, servidor):
                 datos = respuesta.json()
                 datos['filas'].insert(0, {'id': 12345, 'key': '99999999', 'pestana': 'CLARO',
                     'datos': {'DOCUMENTO': '99999999', 'TECNICO': 'Persona de prueba', 'PROYECTO': 'FLM - CLARO',
-                              'ESTADO': 'CESADO'}})
+                              'ESTADO': 'CESADO', 'CARGO': 'Técnico de mantenimiento'},
+                    'foto_perfil': '/static/test-avatar.svg'})
                 route.fulfill(response=respuesta, json=datos)
 
             page.route('**/api/vista/dataper/lista', cargar_personal)
+            page.route('**/static/test-avatar.svg', lambda route: route.fulfill(
+                status=200, content_type='image/svg+xml',
+                body='<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#38bdf8"/></svg>'))
             for slug in ('material', 'dataper'):
                 with page.expect_response(lambda r: r.url.endswith(f'/api/vista/{slug}/lista')):
                     page.goto(f'{servidor}/vista/{slug}/')
@@ -419,8 +423,18 @@ def test_material_y_dataper_formularios(auth_client, servidor):
                         colores = fila.evaluate('''fila => [fila, ...fila.querySelectorAll('.cc-seleccion, .cc-col-acciones')]
                             .map(celda => getComputedStyle(celda).backgroundColor)''')
                         assert len(colores) == 3 and len(set(colores)) == 1
+                    avatar = fila.locator('.vn-avatar')
+                    pw.expect(avatar.locator('img')).to_be_visible()
+                    assert avatar.evaluate('''e => {
+                      const s = getComputedStyle(e), r = e.getBoundingClientRect();
+                      return r.width === r.height && s.borderRadius === '50%' && s.overflow === 'hidden'
+                        && getComputedStyle(e.querySelector('img')).clipPath === 'circle(50%)';
+                    }''')
+                    pw.expect(fila.locator('.vn-cargo')).to_contain_text('TÉCNICO DE MANTENIMIENTO')
                     page.get_by_role('button', name='Acciones de Persona de prueba', exact=True).click()
-                    page.get_by_role('menuitem', name='Ver y editar', exact=True).click()
+                    menuitems = page.get_by_role('menuitem').all_text_contents()
+                    assert [x.strip() for x in menuitems] == ['Editar', 'Reactivar', 'Resetear']
+                    page.get_by_role('menuitem', name='Editar', exact=True).click()
                     pw.expect(dialogo.get_by_role('heading', name='Identificación', exact=True)).to_be_visible()
                     pw.expect(dialogo.locator('[data-campo="DOCUMENTO"]')).to_have_value('99999999')
         finally:
