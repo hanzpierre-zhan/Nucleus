@@ -833,7 +833,7 @@ def pagar():
 
 # Cambios permitidos entre bandejas: (desde, hacia).
 MOVIMIENTOS = {('cajachica', 'transito'), ('cajachica', 'proveedor'), ('proveedor', 'cajachica'),
-               ('oc', 'cajachica'), ('transito', 'proveedor'), ('proveedor', 'oc')}
+               ('oc', 'cajachica'), ('transito', 'proveedor'), ('transito', 'cajachica'), ('proveedor', 'oc')}
 
 
 @bp.post('/api/cot-new/mover')
@@ -852,6 +852,11 @@ def mover():
     if desde == 'transito' and hacia == 'proveedor':
         datos['_TRANSITO_A_PROVEEDOR'] = '1'
         datos['_PROVEEDOR_PARALELO'] = True
+    elif desde == 'transito' and hacia == 'cajachica':
+        # No se encontró proveedor: vuelve a Caja Chica (si ya está pagada, queda completa).
+        datos['TIPO GASTO APROBACION'] = 'Caja Chica'
+        datos['_PROVEEDOR_PARALELO'] = False
+        datos.pop('_TRANSITO_A_PROVEEDOR', None)
     elif desde == 'proveedor' and hacia == 'oc':
         if not datos.get('_TRANSITO_A_PROVEEDOR') or not str(datos.get('FECHA PAGO') or '').strip():
             return jsonify(error='Solo una cotización de Tránsito ya pagada puede pasar de Proveedor a OC.'), 409

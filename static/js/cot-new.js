@@ -262,7 +262,7 @@
   const plano = t => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
   function plantilla() {
-    const maxBotones = puedeGestionar ? 4 + Number(soloPendientes) : 1;
+    const maxBotones = puedeGestionar ? 5 + Number(soloPendientes) : 1;
     const anchoAcciones = Math.max(88, maxBotones * 30 + (maxBotones - 1) * 6 + 16);
     const cols = columnasTab();
     const minimo = cols.reduce((s, c) => s + parseInt(COLUMNAS[c].ancho.slice(7), 10), 0) + 12 * cols.length + anchoAcciones + 28 + (puedeEliminar ? 52 : 0);
@@ -1906,6 +1906,7 @@
       lista.push(['Derivar a Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'oc', 'cajachica', 'Caja chica')]);
     } else if (p === 'transito') {
       lista.push(['Pasar a Proveedor (se encontró proveedor)', 'cn-morado', 'fa-file-invoice', () => transitoAProveedor(c)]);
+      lista.push(['Regresar a Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'transito', 'cajachica', 'Caja chica')]);
       lista.push(['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     }
     if (soloPendientes && c.pestanas.includes('pendientes')) lista.push(

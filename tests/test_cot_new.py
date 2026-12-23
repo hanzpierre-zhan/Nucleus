@@ -280,6 +280,29 @@ def test_pago_guarda_varias_fotos(app, auth_client):
             NucleusData.query.filter_by(proyecto_id=pid, key_value='CN-PAGO-FOTOS').delete(); db.session.commit()
 
 
+def test_transito_puede_regresar_a_caja_chica(app, auth_client):
+    with app.app_context():
+        pid = Proyecto.query.filter_by(nombre='Cotizaciones').one().id
+        db.session.add(NucleusData(proyecto_id=pid, key_value='CN-TRANS-CC', data_json=json.dumps({
+            'CLIENTE': 'CLARO', 'ESTADO COTIZACION': 'Aprobado', 'TIPO GASTO APROBACION': 'Tránsito',
+            'FECHA PAGO': '2026-12-22 10:00:00', 'FOTO PAGO': '/api/cotizacion/correo/%d/CN-TRANS-CC/pago_x.jpg' % pid,
+            'MONTO PAGADO': '80.00', 'MONTO TRANSITO': '80.00', 'SUB TOTAL + FEE': '100.00',
+            'NUMERO WO': 'CM-20261222-00000001', 'NOMBRE SITE': 'SITE PRUEBA'})))
+        db.session.commit()
+    try:
+        r = auth_client.post('/api/cot-new/mover', json={'key': 'CN-TRANS-CC', 'desde': 'transito', 'hacia': 'cajachica'})
+        assert r.status_code == 200, r.json
+        fila = next(c for c in auth_client.get('/api/cot-new/lista').json['cotizaciones'] if c['key'] == 'CN-TRANS-CC')
+        assert fila['TIPO GASTO APROBACION'] == 'Caja Chica'
+        assert 'transito' not in fila['pestanas'] and 'atendido' in fila['pestanas']
+        with app.app_context():
+            datos = json.loads(NucleusData.query.filter_by(proyecto_id=pid, key_value='CN-TRANS-CC').one().data_json)
+            assert not datos.get('_TRANSITO_A_PROVEEDOR') and datos.get('_PROVEEDOR_PARALELO') is False
+    finally:
+        with app.app_context():
+            NucleusData.query.filter_by(proyecto_id=pid, key_value='CN-TRANS-CC').delete(); db.session.commit()
+
+
 def test_estado_de_pago_y_operativo():
     from blueprints.cot_new import estado_operativo, estado_pago
     base = {'ESTADO COTIZACION': 'Aprobado'}
