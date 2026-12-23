@@ -852,12 +852,37 @@ html body:not(#pl) .mat-page button.mat-accion-redonda[data-action]:hover:not(:d
 
 /* ── Tema oscuro: hover y selección más visibles ── */
 body.dark-mode .mat-gestion { background: #1c1c1e; border-color: rgba(255, 255, 255, .14); }
-body.dark-mode .mat-buscador { background: #111214; border-color: rgba(255, 255, 255, .16); }
-body.dark-mode .mat-buscador:focus-within { border-color: #60a5fa; box-shadow: 0 0 0 3px rgba(96, 165, 250, .22); }
+body.dark-mode .mat-buscador {
+  background: #0d1626;
+  border-color: rgba(96, 165, 250, .55);
+  box-shadow: inset 0 0 0 1px rgba(96, 165, 250, .12);
+  transition: border-color .15s, background .15s, box-shadow .15s;
+}
+body.dark-mode .mat-buscador > i { color: #60a5fa; }
+body.dark-mode .mat-buscador input[type="search"] { color: #f8fafc; }
+body.dark-mode .mat-buscador input[type="search"]::placeholder { color: #94a3b8; }
+body.dark-mode .mat-buscador:hover {
+  background: #101e35;
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, .18);
+}
+body.dark-mode .mat-buscador:focus-within {
+  background: #101e35;
+  border-color: #93c5fd;
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, .38), inset 0 0 0 1px rgba(147, 197, 253, .25);
+}
 body.dark-mode .mat-tabla-titulos th { background: #222326; color: #f2f2f7; }
 body.dark-mode .mat-tabla-filtros th { background: #1b1c1f; }
-body.dark-mode .mat-tabla-filtros input[type="search"] { background: #111214; border-color: rgba(255, 255, 255, .16); }
-body.dark-mode .mat-tabla-filtros input[type="search"]:focus { border-color: #60a5fa; box-shadow: 0 0 0 3px rgba(96, 165, 250, .22); }
+body.dark-mode .mat-tabla-filtros input[type="search"] {
+  background: #0d1626;
+  border-color: rgba(96, 165, 250, .42);
+  color: #f8fafc;
+}
+body.dark-mode .mat-tabla-filtros input[type="search"]:hover { border-color: #60a5fa; }
+body.dark-mode .mat-tabla-filtros input[type="search"]:focus {
+  border-color: #93c5fd;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, .34);
+}
 body.dark-mode .mat-tabla tbody tr:nth-child(even) { background: rgba(255, 255, 255, .035); }
 body.dark-mode .mat-tabla tbody tr:hover { background: rgba(96, 165, 250, .18) !important; box-shadow: inset 3px 0 0 #60a5fa; }
 body.dark-mode .mat-tabla tbody tr.mat-fila-vacia:hover { background: transparent !important; box-shadow: none; }

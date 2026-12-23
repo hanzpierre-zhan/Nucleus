@@ -2,7 +2,7 @@
 {% block title %}Material · Nucleus{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="/static/css/caja-chica.css?v=117">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=42) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=43) }}">
 <section class="mat-page" aria-label="Material" data-pestana="{{ pestana }}">
   {% set _con_acciones = puede_gestionar and pestana in ('bandeja', 'liquidado', 'stock', 'pedidos') %}
   {% if aviso %}<p class="mat-aviso ok" role="status">{{ aviso }}</p>{% endif %}
