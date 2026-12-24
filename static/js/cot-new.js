@@ -1072,6 +1072,21 @@
       avisar((c['N° COTIZACION'] || c.key) + ' pasó a Proveedor.');
     })]], 'cn-pasar-oc');
   }
+  async function regresarACotizaciones(c) {
+    const ok = await (window.nucleusConfirm ? window.nucleusConfirm(
+      (c['N° COTIZACION'] || c.key) + ' volverá a la pestaña Cotizaciones. Se limpiarán la aprobación, el pago y el tipo de atención registrados.',
+      'Regresar a Cotizaciones', {okText: 'Regresar', circular: true})
+      : confirm('¿Regresar a Cotizaciones?'));
+    if (!ok) return;
+    const r = await fetch('/api/cot-new/regresar-cotizacion', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({key: c.key})});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { avisar(j.error || 'No se pudo regresar a Cotizaciones.'); return; }
+    if (dialogo.open) dialogo.close();
+    await cargar();
+    seleccionarPestana(TAB_COTIZACIONES);
+    avisar((c['N° COTIZACION'] || c.key) + ' regresó a Cotizaciones.');
+  }
   async function moverA(c, desde, hacia, nombre) {
     let monto = '';
     if (hacia === 'transito') { monto = await pedirMonto(c); if (monto === null) return; }
@@ -2000,6 +2015,8 @@
       lista.push(['Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'transito', 'cajachica', 'Caja chica')]);
       lista.push(['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     }
+    if (puedeGestionar && ['cajachica', 'transito', 'proveedor', 'oc', 'atendido'].includes(p)) lista.push(
+      ['Regresar a Cotizaciones', 'cn-azul', 'fa-rotate-left', () => regresarACotizaciones(c)]);
     if (soloPendientes && c.pestanas.includes('pendientes')) lista.push(
       ['WO/Site', 'cn-naranja', 'fa-location-dot', () => completarWoSite(c)]);
     agregarFoto();

@@ -225,6 +225,13 @@ def create_app(config_object=None):
                 app.logger.warning('[startup] Casos HW de regularización liberados a Pdt. Programar: %s', liberados)
         except Exception:
             app.logger.exception('[startup] No se pudieron liberar los casos HW de regularización')
+        from migrations.regresar_cotizacion_cl_001353 import instalar as regresar_cotizacion_cl_001353
+
+        try:
+            if regresar_cotizacion_cl_001353():
+                app.logger.warning('[startup] CL-2026-12-001353 regresó a Cotizaciones')
+        except Exception:
+            app.logger.exception('[startup] No se pudo regresar CL-2026-12-001353 a Cotizaciones')
 
     startup_stage('Aplicación lista')
     return app

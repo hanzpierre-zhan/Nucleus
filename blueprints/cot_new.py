@@ -820,6 +820,33 @@ def pagar():
     return jsonify(success=True, pestanas=pestanas_de(datos))
 
 
+CAMPOS_REGRESO_COTIZACION = (
+    'FECHA APROBACION', 'APROBADO POR', 'COMENTARIO APROBACION', 'TIPO GASTO APROBACION',
+    '_PAGO_PENDIENTE', 'FECHA PAGO', 'FOTO PAGO', '_FOTOS_PAGO', 'PAGADO POR', 'MONTO PAGADO',
+    'MONTO TRANSITO', 'PROVISION', '_TRANSITO_A_PROVEEDOR', '_PROVEEDOR_PARALELO', '_CAJA_CHICA_SOLICITUD',
+    'FECHA ATENCION', 'ATENDIDO POR', '_SUSTENTO_APROBADO', 'FECHA APROBACION SUSTENTO', 'SUSTENTO APROBADO POR',
+)
+
+
+@bp.post('/api/cot-new/regresar-cotizacion')
+@login_required
+def regresar_cotizacion():
+    """Devuelve una cotización a la pestaña Cotizaciones (estado En Aprobación) limpiando el flujo posterior."""
+    if not _puede_mover():
+        return jsonify(error='No tienes permisos para regresar cotizaciones.'), 403
+    entrada = request.get_json(silent=True) or {}
+    _, fila, datos = _fila_cotizacion(entrada.get('key'))
+    if pestana_de(datos) in ('registro', 'cliente'):
+        return jsonify(error='La cotización ya está en Cotizaciones.'), 409
+    if pestana_de(datos) == 'cancelado':
+        return jsonify(error='Una cotización anulada no se puede regresar a Cotizaciones.'), 409
+    for campo in CAMPOS_REGRESO_COTIZACION:
+        datos.pop(campo, None)
+    datos['ESTADO COTIZACION'] = 'En Aprobación'
+    _guardar(fila, datos, 'regresar_cotizacion', _usuario(), 'vuelve a Cotizaciones')
+    return jsonify(success=True, pestanas=pestanas_de(datos))
+
+
 # Cambios permitidos entre bandejas: (desde, hacia).
 MOVIMIENTOS = {('cajachica', 'transito'), ('cajachica', 'proveedor'), ('proveedor', 'cajachica'),
                ('oc', 'cajachica'), ('transito', 'proveedor'), ('transito', 'cajachica'), ('proveedor', 'oc')}

@@ -61,6 +61,7 @@ def test_pago_tiene_un_solo_monto_editable(app, auth_client, servidor, tipo, tab
             dialogo.get_by_role('button', name='Entregables', exact=True).click()
             pw.expect(dialogo.locator('.cn-menu')).to_have_count(0)
             dialogo.get_by_role('button', name='Acciones', exact=True).click()
+            pw.expect(dialogo.get_by_role('menuitem', name='Regresar a Cotizaciones', exact=True)).to_be_visible()
             if tab == 'cajachica':
                 pw.expect(dialogo.get_by_role('menuitem', name='A Proveedor', exact=True)).to_be_visible()
             dialogo.get_by_role('button', name='Acciones', exact=True).click()
