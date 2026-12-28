@@ -9,13 +9,37 @@ from flask import current_app
 from PIL import Image, ImageOps
 
 from db import db
-from models import MaterialMovimiento, NucleusData, Proyecto
+from models import AppConfig, MaterialMovimiento, NucleusData, Proyecto
 from services.formularios_prueba import valor
 from services.utilidades import ahora_peru
+
+CLAVE_LIQUIDAR_SIN_STOCK = 'material_liquidar_sin_stock'
 
 
 def _proyecto():
     return Proyecto.query.filter_by(nombre='Material').first()
+
+
+def permitir_liquidar_sin_stock():
+    """Interruptor de la tuerca Material; activado por defecto."""
+    proyecto = _proyecto()
+    if not proyecto:
+        return True
+    config = AppConfig.query.filter_by(proyecto_id=proyecto.id, clave=CLAVE_LIQUIDAR_SIN_STOCK).first()
+    return True if config is None else str(config.valor or '').strip() != '0'
+
+
+def configurar_liquidar_sin_stock(activo):
+    proyecto = _proyecto()
+    if not proyecto:
+        raise ValueError('El módulo Material no está configurado.')
+    config = AppConfig.query.filter_by(proyecto_id=proyecto.id, clave=CLAVE_LIQUIDAR_SIN_STOCK).first()
+    if config is None:
+        config = AppConfig(proyecto_id=proyecto.id, clave=CLAVE_LIQUIDAR_SIN_STOCK, valor='0')
+        db.session.add(config)
+    config.valor = '1' if activo else '0'
+    db.session.commit()
+    return bool(activo)
 
 
 def catalogo():
@@ -406,15 +430,42 @@ def validar_stock_almacen(items):
                              % (material['descripcion'], disponible, material['unidad']))
 
 
-def validar_stock_tecnico(documento, items):
-    """Verifica que el mini-stock del técnico tenga saldo para liquidar."""
+def validar_stock_tecnico(documento, items, permitir_sin_stock=False):
+    """Verifica que el mini-stock del técnico tenga saldo para liquidar.
+
+    Con permitir_sin_stock=True, los materiales sin stock asignado se permiten;
+    los que sí tienen saldo disponible conservan su límite.
+    """
     saldos = {r['codigo']: r for r in stock_tecnico(documento)}
     for material, cantidad in items:
         fila = saldos.get(material['codigo'])
         disponible = fila['disponible'] if fila else 0
+        if permitir_sin_stock and (not fila or disponible <= 0):
+            continue
         if cantidad > disponible + 1e-6:
             raise ValueError('No tienes stock suficiente de %s (disponible: %g %s).'
                              % (material['descripcion'], disponible, material['unidad']))
+
+
+def opciones_liquidacion_movil(documento, permitir_sin_stock=None):
+    """Materiales que el técnico puede elegir al liquidar desde el celular."""
+    if permitir_sin_stock is None:
+        permitir_sin_stock = permitir_liquidar_sin_stock()
+    stock = [r for r in stock_tecnico(documento) if (r.get('disponible') or 0) > 0]
+    if not permitir_sin_stock:
+        return [{'codigo': r['codigo'], 'descripcion': r['descripcion'], 'tipo': '', 'unidad': r['unidad'],
+                 'disponible': r['disponible'], 'en_stock': True} for r in stock]
+    disponibles = {str(r['codigo']).strip().upper(): r['disponible'] for r in stock}
+    salida = []
+    for material in catalogo():
+        disponible = disponibles.get(str(material['codigo']).strip().upper())
+        salida.append({
+            'codigo': material['codigo'], 'descripcion': material['descripcion'],
+            'tipo': material['tipo'], 'unidad': material['unidad'],
+            'disponible': disponible if (disponible or 0) > 0 else None,
+            'en_stock': bool(disponible and disponible > 0),
+        })
+    return salida
 
 
 def eliminar_ingreso(fila):

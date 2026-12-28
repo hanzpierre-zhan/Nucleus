@@ -420,6 +420,29 @@
     if (dialogo) prepararDialogoMateriales(dialogo);
   });
 
+  // ── Interruptor de la tuerca: liquidar material sin stock asignado ──
+  document.querySelectorAll('[data-mat-sin-stock]').forEach((boton) => {
+    boton.addEventListener('click', async () => {
+      const activo = boton.getAttribute('aria-checked') !== 'true';
+      boton.disabled = true;
+      try {
+        const r = await fetch('/api/material/liquidacion-sin-stock', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrfMaterial()},
+          body: JSON.stringify({activo}),
+        });
+        const datos = await r.json().catch(() => ({}));
+        if (!r.ok || !datos.success) throw Error(datos.error || 'No se pudo guardar la opción.');
+        boton.setAttribute('aria-checked', String(!!datos.activo));
+        boton.classList.toggle('activo', !!datos.activo);
+      } catch (error) {
+        (window.nucleusAlert || alert)(error.message || 'No se pudo guardar la opción.');
+      } finally {
+        boton.disabled = false;
+      }
+    });
+  });
+
   // ── Materiales declarados (tuerca) ──
   const catalogoDialogo = document.getElementById('mat-catalogo-dialogo');
   document.querySelectorAll('[data-mat-catalogo]').forEach((boton) =>

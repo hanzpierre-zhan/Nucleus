@@ -78,7 +78,7 @@
       const datos = new FormData();
       datos.append('csrf', formulario.querySelector('input[name="csrf"]').value);
       datos.append('fecha', formulario.querySelector('input[name="fecha"]').value);
-      datos.append('site', formulario.querySelector('input[name="site"]').value);
+      datos.append('site', valorSite());
       datos.append('nota', formulario.querySelector('input[name="nota"]').value);
       datos.append('items', JSON.stringify(items));
       const respuesta = await fetch(formulario.action, {method: 'POST', body: datos, headers: {Accept: 'application/json'}});
@@ -95,30 +95,61 @@
     }
   });
 
-  // Sugerencia de sites del proyecto (si hay conexión).
+  // Desplegable de sites del proyecto; permite escribir uno fuera de la lista.
   const site = $('mat-pedido-site');
-  const lista = $('mat-pedido-sites');
-  if (site && lista) {
-    let temporizador = null;
-    const cargar = async (texto) => {
+  const valorSite = () => (site?.value.trim() || '');
+  if (site) {
+    const caja = site.closest('[data-mat-combo]');
+    const boton = caja?.querySelector('[data-combo-toggle]');
+    const lista = caja?.querySelector('[data-combo-lista]');
+    let turno = 0, temporizador = null;
+    const cerrar = () => { if (lista) lista.hidden = true; caja?.classList.remove('abierto'); site.setAttribute('aria-expanded', 'false'); };
+    const pintar = (valores, texto) => {
+      if (!lista) return;
+      lista.replaceChildren();
+      if (!valores.length) {
+        const vacio = document.createElement('p');
+        vacio.className = 'mat-combo-vacio';
+        vacio.textContent = texto.trim() ? 'No está en la lista. Puedes dejarlo escrito.' : 'Sin resultados para tu proyecto.';
+        lista.append(vacio);
+        return;
+      }
+      for (const valor of valores) {
+        const opcion = document.createElement('button');
+        opcion.type = 'button';
+        opcion.setAttribute('role', 'option');
+        opcion.textContent = valor;
+        opcion.addEventListener('mousedown', (evento) => evento.preventDefault());
+        opcion.addEventListener('click', () => { site.value = valor; cerrar(); });
+        lista.append(opcion);
+      }
+    };
+    const abrir = async () => {
+      if (!lista) return;
+      lista.hidden = false; caja.classList.add('abierto'); site.setAttribute('aria-expanded', 'true');
+      const t = ++turno, texto = site.value.trim();
+      const cargando = document.createElement('p');
+      cargando.className = 'mat-combo-vacio'; cargando.textContent = 'Buscando…';
+      lista.replaceChildren(cargando);
+      let valores = [];
       try {
         const url = new URL('/mobile/material/sites', window.location.origin);
         if (texto) url.searchParams.set('q', texto);
         const r = await fetch(url, {headers: {Accept: 'application/json'}});
-        if (!r.ok) return;
-        const datos = await r.json();
-        lista.replaceChildren();
-        for (const nombre of datos.sitios || []) {
-          const op = document.createElement('option');
-          op.value = nombre;
-          lista.appendChild(op);
-        }
-      } catch (_) { /* sin conexión */ }
+        if (r.ok) valores = (await r.json()).sitios || [];
+      } catch (_) {}
+      if (t !== turno) return;
+      pintar(valores, texto);
     };
-    site.addEventListener('focus', () => cargar(site.value.trim()));
-    site.addEventListener('input', () => {
-      clearTimeout(temporizador);
-      temporizador = setTimeout(() => cargar(site.value.trim()), 250);
+    site.addEventListener('focus', abrir);
+    site.addEventListener('input', () => { clearTimeout(temporizador); temporizador = setTimeout(abrir, 250); });
+    site.addEventListener('keydown', (evento) => { if (evento.key === 'Escape') cerrar(); });
+    boton?.addEventListener('click', (evento) => {
+      evento.preventDefault();
+      if (lista && !lista.hidden) { cerrar(); return; }
+      site.focus();
+      if (lista?.hidden) abrir();
     });
+    document.addEventListener('click', (evento) => { if (caja?.isConnected && !caja.contains(evento.target)) cerrar(); });
   }
 })();

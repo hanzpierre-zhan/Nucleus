@@ -10,6 +10,10 @@
   const mensaje = $('mat-movil-mensaje');
   const lista = $('mat-movil-registros');
   const agregarBoton = $('mat-movil-agregar');
+  const site = $('mat-movil-site');
+  const ticket = $('mat-movil-ticket');
+  const valorSite = () => (site?.value.trim() || '');
+  const valorTicket = () => (ticket?.value.trim() || '');
 
   const avisar = (texto, tipo) => {
     if (!mensaje) return;
@@ -73,16 +77,19 @@
     const actualizar = () => {
       const opcion = seleccion.selectedOptions[0];
       const medida = opcion?.dataset.unidad || '';
+      const disponible = opcion?.dataset.disponible || '';
+      const tieneStock = !!disponible;
       unidad.textContent = medida ? 'Unidad: ' + medida : 'según la unidad del material';
       cantidad.placeholder = medida ? '0 ' + medida : '0';
       if (codigoDato) codigoDato.textContent = opcion?.dataset.codigo || '—';
       if (tipoDato) tipoDato.textContent = opcion?.dataset.tipo || '—';
       if (unidadDato) unidadDato.textContent = medida || '—';
       if (disponibleDato) {
-        disponibleDato.textContent = opcion?.dataset.disponible !== undefined
-          ? (opcion.dataset.disponible + (medida ? ' ' + medida : '')) : '—';
+        disponibleDato.textContent = opcion?.value
+          ? (tieneStock ? disponible + (medida ? ' ' + medida : '') : 'Sin stock')
+          : '—';
       }
-      if (opcion?.dataset.disponible !== undefined) cantidad.max = opcion.dataset.disponible;
+      if (tieneStock) cantidad.max = disponible;
       else cantidad.removeAttribute('max');
     };
 
@@ -133,8 +140,8 @@
     datos.append('fecha', formulario.querySelector('input[name="fecha"]').value);
     const tipo = formulario.querySelector('input[name="tipo_mtto"]:checked');
     datos.append('tipo_mtto', tipo ? tipo.value : '');
-    datos.append('site', formulario.querySelector('input[name="site"]').value);
-    datos.append('ticket', formulario.querySelector('input[name="ticket"]').value);
+    datos.append('site', valorSite());
+    datos.append('ticket', valorTicket());
     const items = [];
     const usados = new Set();
     for (const nodo of nodos) {
@@ -152,8 +159,8 @@
         return;
       }
       usados.add(material);
-      const disponible = Number(seleccion.selectedOptions[0]?.dataset.disponible || 0);
-      if (cantidadNumero > disponible + 1e-9) {
+      const disponible = seleccion.selectedOptions[0]?.dataset.disponible || '';
+      if (disponible && cantidadNumero > Number(disponible) + 1e-9) {
         avisar(`Solo tienes ${disponible} disponible de ${seleccion.selectedOptions[0]?.textContent || 'ese material'}.`, 'error');
         return;
       }
@@ -201,73 +208,101 @@
     }
   });
 
-  // ── Sitios del proyecto y CM/PM sugerido ──
-  const site = $('mat-movil-site');
-  const sugerencias = $('mat-sites-movil');
-  const ticket = $('mat-movil-ticket');
-  const sugerenciasTicket = $('mat-tickets-movil');
+  // ── Site y CM / PM / PLM: desplegables con búsqueda y texto libre ──
+  const combo = (input, cargar) => {
+    if (!input) return null;
+    const caja = input.closest('[data-mat-combo]');
+    const boton = caja?.querySelector('[data-combo-toggle]');
+    const lista = caja?.querySelector('[data-combo-lista]');
+    if (!caja || !lista) return null;
+    let turno = 0, temporizador = null;
+    const cerrar = () => {
+      lista.hidden = true;
+      caja.classList.remove('abierto');
+      input.setAttribute('aria-expanded', 'false');
+    };
+    const pintar = (valores, texto) => {
+      lista.replaceChildren();
+      const termino = texto.trim();
+      if (!valores.length) {
+        const vacio = document.createElement('p');
+        vacio.className = 'mat-combo-vacio';
+        vacio.textContent = termino
+          ? 'No está en la lista. Puedes dejarlo escrito.'
+          : 'Sin resultados para tu proyecto.';
+        lista.append(vacio);
+        return;
+      }
+      for (const valor of valores) {
+        const opcion = document.createElement('button');
+        opcion.type = 'button';
+        opcion.setAttribute('role', 'option');
+        opcion.textContent = valor;
+        opcion.addEventListener('mousedown', (evento) => evento.preventDefault());
+        opcion.addEventListener('click', () => {
+          input.value = valor;
+          cerrar();
+          input.dispatchEvent(new Event('change', {bubbles: true}));
+        });
+        lista.append(opcion);
+      }
+    };
+    const abrir = async () => {
+      lista.hidden = false;
+      caja.classList.add('abierto');
+      input.setAttribute('aria-expanded', 'true');
+      const t = ++turno, texto = input.value.trim();
+      const cargando = document.createElement('p');
+      cargando.className = 'mat-combo-vacio';
+      cargando.textContent = 'Buscando…';
+      lista.replaceChildren(cargando);
+      let valores = [];
+      try { valores = await cargar(texto) || []; } catch (_) {}
+      if (t !== turno) return;
+      pintar(valores, texto);
+    };
+    input.addEventListener('focus', abrir);
+    input.addEventListener('input', () => {
+      clearTimeout(temporizador);
+      temporizador = setTimeout(abrir, 250);
+    });
+    input.addEventListener('keydown', (evento) => {
+      if (evento.key === 'Escape') cerrar();
+      if (evento.key === 'ArrowDown' && lista.hidden) abrir();
+    });
+    boton?.addEventListener('click', (evento) => {
+      evento.preventDefault();
+      if (!lista.hidden) { cerrar(); return; }
+      input.focus();
+      if (lista.hidden) abrir();
+    });
+    document.addEventListener('click', (evento) => {
+      if (!caja.isConnected) return;
+      if (!caja.contains(evento.target)) cerrar();
+    });
+    return {cerrar};
+  };
 
   const cargarSites = async (texto) => {
-    try {
-      const url = new URL('/mobile/material/sites', window.location.origin);
-      if (texto) url.searchParams.set('q', texto);
-      const respuesta = await fetch(url, { headers: { Accept: 'application/json' } });
-      if (!respuesta.ok) return;
-      const datos = await respuesta.json();
-      sugerencias.replaceChildren();
-      for (const nombre of datos.sitios || []) {
-        const opcion = document.createElement('option');
-        opcion.value = nombre;
-        sugerencias.appendChild(opcion);
-      }
-    } catch (_) { /* sin conexión: el campo sigue libre */ }
+    const url = new URL('/mobile/material/sites', window.location.origin);
+    if (texto) url.searchParams.set('q', texto);
+    const respuesta = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!respuesta.ok) return [];
+    const datos = await respuesta.json();
+    return datos.sitios || [];
   };
 
-  const cargarTickets = async (sitio, llenar) => {
-    if (!ticket || !sugerenciasTicket) return;
-    try {
-      const url = new URL('/mobile/material/tickets', window.location.origin);
-      if (sitio) url.searchParams.set('site', sitio);
-      const respuesta = await fetch(url, { headers: { Accept: 'application/json' } });
-      if (!respuesta.ok) return;
-      const datos = await respuesta.json();
-      sugerenciasTicket.replaceChildren();
-      for (const numero of datos.tickets || []) {
-        const opcion = document.createElement('option');
-        opcion.value = numero;
-        sugerenciasTicket.appendChild(opcion);
-      }
-      if (llenar && !ticket.value.trim() && (datos.tickets || []).length) {
-        ticket.value = datos.tickets[0];
-      }
-    } catch (_) { /* sin conexión */ }
+  const cargarTickets = async (texto) => {
+    const url = new URL('/mobile/material/tickets', window.location.origin);
+    const sitio = valorSite();
+    if (sitio) url.searchParams.set('site', sitio);
+    if (texto) url.searchParams.set('q', texto);
+    const respuesta = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!respuesta.ok) return [];
+    const datos = await respuesta.json();
+    return datos.tickets || [];
   };
 
-  if (site && sugerencias) {
-    let ultimo = null;
-    let temporizador = null;
-    site.addEventListener('focus', () => {
-      if (ultimo === '') return;
-      ultimo = '';
-      cargarSites('');
-    });
-    site.addEventListener('input', () => {
-      clearTimeout(temporizador);
-      temporizador = setTimeout(() => {
-        const texto = site.value.trim();
-        if (texto === ultimo) return;
-        ultimo = texto;
-        cargarSites(texto);
-        cargarTickets(texto, true);
-      }, 250);
-    });
-  }
-  if (ticket && sugerenciasTicket) {
-    let temporizador = null;
-    ticket.addEventListener('focus', () => cargarTickets(site?.value.trim() || '', false));
-    ticket.addEventListener('input', () => {
-      clearTimeout(temporizador);
-      temporizador = setTimeout(() => cargarTickets(site?.value.trim() || '', false), 250);
-    });
-  }
+  combo(site, cargarSites);
+  combo(ticket, cargarTickets);
 })();

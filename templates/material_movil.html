@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f7fa"><title>Liquidación · Nucleus Mobile</title><link rel="icon" type="image/svg+xml" href="/static/img/brand-symbol.svg?v=5"><script src="{{ url_for('static', filename='js/form-pruebas-theme.js') }}"></script><link rel="stylesheet" href="{{ url_for('static', filename='css/form-pruebas.css', v=21) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/abastecimiento.css', v=29) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/material-movil.css', v=9) }}"></head>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f7fa"><title>Liquidación · Nucleus Mobile</title><link rel="icon" type="image/svg+xml" href="/static/img/brand-symbol.svg?v=5"><script src="{{ url_for('static', filename='js/form-pruebas-theme.js') }}"></script><link rel="stylesheet" href="{{ url_for('static', filename='css/form-pruebas.css', v=21) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/abastecimiento.css', v=29) }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/material-movil.css', v=10) }}"></head>
 <body>
 <main class="shell">
   <header class="ab-mobile-cabecera">
@@ -29,18 +29,24 @@
       </fieldset>
 
       <label for="mat-movil-site">Site</label>
-      <input id="mat-movil-site" name="site" list="mat-sites-movil" maxlength="200" autocomplete="off" placeholder="Escribe el nombre del site" required>
-      <datalist id="mat-sites-movil"></datalist>
+      <div class="mat-combo" data-mat-combo>
+        <input id="mat-movil-site" name="site" type="text" maxlength="200" autocomplete="off" placeholder="Elige o escribe el site" required aria-autocomplete="list" aria-expanded="false">
+        <button type="button" class="mat-combo-toggle" data-combo-toggle aria-label="Mostrar sites">▾</button>
+        <div class="mat-combo-lista" data-combo-lista role="listbox" hidden></div>
+      </div>
 
-      <label for="mat-movil-ticket">N.º CM / PM <small>opcional, se sugiere con el site</small></label>
-      <input id="mat-movil-ticket" name="ticket" list="mat-tickets-movil" maxlength="40" autocomplete="off" placeholder="CM-2026...">
-      <datalist id="mat-tickets-movil"></datalist>
+      <label for="mat-movil-ticket">N.º CM / PM / PLM <small>según el site y proyecto</small></label>
+      <div class="mat-combo" data-mat-combo>
+        <input id="mat-movil-ticket" name="ticket" type="text" maxlength="40" autocomplete="off" placeholder="Elige o escribe CM / PM / PLM" aria-autocomplete="list" aria-expanded="false">
+        <button type="button" class="mat-combo-toggle" data-combo-toggle aria-label="Mostrar CM / PM / PLM">▾</button>
+        <div class="mat-combo-lista" data-combo-lista role="listbox" hidden></div>
+      </div>
 
       <div class="mat-movil-items-cab">
         <strong>Materiales usados</strong>
-        <small>solo de tu mini-stock</small>
+        <small>{{ 'puedes elegir cualquier material' if permitir_sin_stock else 'solo de tu mini-stock' }}</small>
       </div>
-      {% if not stock %}
+      {% if not stock and not permitir_sin_stock %}
       <p class="mat-movil-mensaje error" role="alert">No tienes material asignado en tu mini-stock. Pide material al almacén.</p>
       {% endif %}
       <div id="mat-movil-items"></div>
@@ -54,8 +60,8 @@
           <label>Material</label>
           <select data-item-material required>
             <option value="">Selecciona el material</option>
-            {% for item in stock %}
-            <option value="{{ item.codigo }}" data-codigo="{{ item.codigo }}" data-tipo="{{ item.tipo or '' }}" data-unidad="{{ item.unidad }}" data-disponible="{{ item.disponible }}" data-texto="{{ (item.codigo ~ ' ' ~ item.descripcion ~ ' ' ~ item.unidad)|lower }}">{{ item.descripcion }} · disp. {{ '%g'|format(item.disponible) }} {{ item.unidad }}</option>
+            {% for item in opciones_material %}
+            <option value="{{ item.codigo }}" data-codigo="{{ item.codigo }}" data-tipo="{{ item.tipo or '' }}" data-unidad="{{ item.unidad }}" data-disponible="{{ '%g'|format(item.disponible) if item.disponible is not none else '' }}" data-en-stock="{{ '1' if item.en_stock else '0' }}" data-texto="{{ (item.codigo ~ ' ' ~ item.descripcion ~ ' ' ~ item.unidad)|lower }}">{{ item.descripcion }}{% if item.en_stock %} · disp. {{ '%g'|format(item.disponible) }} {{ item.unidad }}{% else %} · sin stock{% endif %}</option>
             {% endfor %}
           </select>
           <div class="mat-movil-datos" data-item-datos>
@@ -106,7 +112,7 @@
 </main>
 <input id="csrf" type="hidden" value="{{ csrf }}">
 <script src="{{ url_for('static', filename='js/ubicacion-movil.js', v=3) }}" defer></script>
-<script src="{{ url_for('static', filename='js/material-movil.js', v=8) }}" defer></script>
+<script src="{{ url_for('static', filename='js/material-movil.js', v=9) }}" defer></script>
 </body></html>
 
 

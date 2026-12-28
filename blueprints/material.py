@@ -189,6 +189,7 @@ def pagina():
         sugerencias_tecnicos=mat.sugerencias_tecnicos(),
         siguiente_codigo=mat.siguiente_codigo(), cuentas=cuentas, totales=totales,
         stock_actual={s['codigo']: s['disponible'] for s in mat.stock_almacen()},
+        liquidar_sin_stock=mat.permitir_liquidar_sin_stock(),
         aviso=request.args.get('aviso', ''), error=request.args.get('error', ''),
         proyectos_list=get_menu_proyectos(session.get('user_id'), session.get('rol')),
     )
@@ -592,6 +593,24 @@ def api_stock_saldo():
     return jsonify(saldo=mat.saldo_guia(request.args.get('guia', ''), request.args.get('material', '')))
 
 
+@bp.post('/api/material/liquidacion-sin-stock')
+@login_required
+def api_liquidacion_sin_stock():
+    _acceso()
+    if not _puede_gestionar():
+        return jsonify(error='Tu rol no permite cambiar esta opción.'), 403
+    _comprobar_csrf()
+    datos = request.get_json(silent=True) or {}
+    activo = datos.get('activo')
+    if not isinstance(activo, bool):
+        return jsonify(error='Indica si la opción queda activada.'), 400
+    try:
+        mat.configurar_liquidar_sin_stock(activo)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(success=True, activo=mat.permitir_liquidar_sin_stock())
+
+
 # ── Vista previa de Nucleus Mobile (solo para revisar cambios) ─────────────
 
 PANTALLAS_MOVIL = (
@@ -624,13 +643,17 @@ def vista_movil_pantalla(nombre):
         tecnico = {'nombre': 'Técnico de ejemplo', 'documento': '45212345', 'proyecto': 'ENTEL'}
         vista = request.args.get('vista')
         if vista == 'liquidacion':
+            stock_muestra = [{'codigo': 'MAT001', 'descripcion': 'Trapo industrial', 'unidad': 'kg',
+                              'tipo': 'Consumible', 'disponible': 25, 'entregado': 25,
+                              'en_bandeja': 0, 'liquidado': 0}]
+            opciones = [{'codigo': m['codigo'], 'descripcion': m['descripcion'], 'tipo': m['tipo'],
+                         'unidad': m['unidad'], 'disponible': 25 if m['codigo'] == 'MAT001' else None,
+                         'en_stock': m['codigo'] == 'MAT001'} for m in mat.catalogo()]
             return render_template(
                 'material_movil.html',
                 tecnico=tecnico, catalogo=mat.catalogo(), csrf='preview', hoy=hoy,
-                registrados=[], prueba=True,
-                stock=[{'codigo': 'MAT001', 'descripcion': 'Trapo industrial', 'unidad': 'kg',
-                        'tipo': 'Consumible', 'disponible': 25, 'entregado': 25,
-                        'en_bandeja': 0, 'liquidado': 0}],
+                registrados=[], prueba=True, stock=stock_muestra,
+                permitir_sin_stock=True, opciones_material=opciones,
             )
         if vista == 'stock':
             return render_template(
@@ -698,10 +721,12 @@ def pantalla_movil_liquidacion():
     from services.asistencia_movil import ficha
 
     tecnico_ficha = ficha(tecnico)
+    sin_stock = mat.permitir_liquidar_sin_stock()
     stock = [r for r in mat.stock_tecnico(tecnico_ficha['documento']) if r['disponible'] > 0]
     return render_template(
         'material_movil.html', tecnico=tecnico_ficha, catalogo=mat.catalogo(),
-        stock=stock,
+        stock=stock, permitir_sin_stock=sin_stock,
+        opciones_material=mat.opciones_liquidacion_movil(tecnico_ficha['documento'], sin_stock),
         csrf=csrf(), hoy=ahora_peru().date().isoformat(),
         registrados=[mat.a_dict(f) for f in MaterialMovimiento.query.filter_by(
             tipo='LIQUIDACION', tecnico_documento=tecnico_ficha['documento'])
@@ -767,7 +792,8 @@ def guardar_movil():
         return jsonify(error='Puedes agregar hasta 30 materiales por envío.'), 400
     try:
         preparados = mat.preparar_items(items)
-        mat.validar_stock_tecnico(tecnico['documento'], preparados)
+        mat.validar_stock_tecnico(tecnico['documento'], preparados,
+                                 permitir_sin_stock=mat.permitir_liquidar_sin_stock())
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
     comunes = request.form.to_dict()
@@ -838,7 +864,7 @@ def api_sites_movil():
 
     try:
         lista = sitios(consulta, proyecto=familia(tecnico.get('proyecto') or '') or tecnico.get('proyecto') or '',
-                       limite=500)
+                       limite=200)
     except Exception:
         current_app.logger.warning('No se pudieron sugerir sites para Material Mobile', exc_info=True)
         lista = []
