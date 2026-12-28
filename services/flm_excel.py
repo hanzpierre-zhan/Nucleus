@@ -27,6 +27,7 @@ ARCHIVOS = {
 }
 CLAVE_ENLACE = 'flm_excel_onedrive_link'
 LIMITE = 30 * 1024 * 1024
+LIMITE_COLUMNAS = 500
 POR_PAGINA = 50
 _BLOQUEOS_EXCEL = {operador: Lock() for operador in ARCHIVOS}
 
@@ -46,10 +47,11 @@ def _leer(fuente):
         libro = load_workbook(BytesIO(contenido), read_only=True, data_only=True, keep_links=False)
         try:
             hoja = libro.worksheets[0]
-            if (hoja.max_row or 0) > 30001 or (hoja.max_column or 0) > 150:
-                raise ValueError('El Excel supera el límite de 30,000 filas o 150 columnas.')
-            filas = hoja.iter_rows(values_only=True, max_col=min(hoja.max_column or 150, 150))
-            columnas = [_celda(c).strip() for c in next(filas, ())]
+            if (hoja.max_row or 0) > 30001 or (hoja.max_column or 0) > LIMITE_COLUMNAS:
+                raise ValueError('El Excel supera el límite de 30,000 filas o %d columnas.' % LIMITE_COLUMNAS)
+            filas = hoja.iter_rows(values_only=True, max_col=min(hoja.max_column or LIMITE_COLUMNAS, LIMITE_COLUMNAS))
+            # Tabulator interpreta el punto como acceso anidado: se sanea igual que en las importaciones.
+            columnas = [_celda(c).strip().replace('.', '_') for c in next(filas, ())]
             if not any(c.casefold() in ('ticket id', 'task id', 'número de wo') for c in columnas):
                 raise ValueError('El Excel no contiene la columna identificadora de los tickets.')
             datos = []
@@ -214,7 +216,15 @@ def filas_operacion(operador):
         if not clave or clave in vistos:
             continue
         vistos.add(clave)
-        datos = {col: str(fila[i] if i < len(fila) else '') for i, col in enumerate(columnas) if col}
+        # Solo se envían celdas con dato: el Excel de Entel trae cientos de columnas
+        # y muchas quedan vacías; la lista completa de columnas se conserva aparte.
+        datos = {}
+        for i, col in enumerate(columnas):
+            if not col:
+                continue
+            valor = str(fila[i] if i < len(fila) else '')
+            if valor:
+                datos[col] = valor
         datos['_key'] = clave
         resultado.append(datos)
     cache[operador] = (version, resultado, columnas, campo)

@@ -360,9 +360,12 @@ def index():
     # cargar entidades ORM completas (menos memoria y menos sobrecarga en
     # proyectos con miles de filas).
     if flm_excel_activo:
-        # Mismas columnas/configuración que Operación FLM; se suman las del Excel si cambian.
+        # La fuente es el Excel: sus columnas mandan (más las manuales); no se
+        # arrastran columnas antiguas del esquema de Neon que ya no vienen en el archivo.
         if flm_columnas:
-            columns_set = set(columns_set) | {c for c in flm_columnas if c and not str(c).startswith('_')}
+            manuales = {str(c.get('nombre') or '').strip() for c in manual_cols_data if isinstance(c, dict)}
+            columns_set = ({str(c) for c in flm_columnas if c and not str(c).startswith('_')}
+                           | {c for c in manuales if c})
         raw_data = []
         for fila_excel in flm_filas:
             d = dict(fila_excel)

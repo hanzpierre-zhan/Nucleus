@@ -34,8 +34,11 @@
   const esClaro = main.dataset.proyecto === 'FLM - CLARO';
   const esEntel = main.dataset.proyecto === 'FLM - ENTEL';
   const esIntegratel = main.dataset.proyecto === 'FLM - INTEGRATEL';
-  const campoPestanas = esClaro || esIntegratel ? 'Task Status' : 'Ticket Status';
-  const camposPestanas = campoPestanas === 'Task Status' ? [campoPestanas] :
+  // Entel: las pestañas salen del estado de la programación; si está vacío, de Operate Phase.
+  const CAMPO_ESTADO_ENTEL = 'CorrectiveMaintenance_TaskStatus(schedule )';
+  const campoPestanas = esClaro || esIntegratel ? 'Task Status' : esEntel ? CAMPO_ESTADO_ENTEL : 'Ticket Status';
+  const camposPestanas = esEntel ? [CAMPO_ESTADO_ENTEL, 'Operate Phase'] :
+    campoPestanas === 'Task Status' ? [campoPestanas] :
     [campoPestanas, 'Estado de la tarea (WO State)', 'Estado de la tarea'];
   const SIN_ESTADO = '__sin_estado__';
   const SECUENCIA_ESTADOS = [
@@ -250,7 +253,7 @@
     [...vinculados].every(clave => fila['_fv_tiene_' + clave] === true);
   // El tipo (CM / PM / PLM) se recuerda por proyecto: elegir PLM en Claro no debe vaciar Entel.
   const claveTipo = 'fv-tipo:' + main.dataset.proyecto;
-  const clavePestana = 'fv-estado:' + main.dataset.proyecto;
+  const clavePestana = 'fv-estado:' + main.dataset.proyecto + (esEntel ? ':correctivo' : '');
   try { grupo = localStorage.getItem(clavePestana) || ''; tipo = localStorage.getItem(claveTipo) || ''; } catch (_) {}
   // Tipo de ticket: Task Type (CM, PM o PLM); si no lo trae, el prefijo del N.º de ticket (CM-…, PM-…, PLM-…).
   const tipoDe = f => {
@@ -399,7 +402,10 @@
       const rechazado = nombres.find(nombre => /reject|rechaz/i.test(nombre));
       etiquetas.set('canceled', [cancelado, rechazado].filter(Boolean).join(' / '));
     }
-    if (grupo && !etiquetas.has(grupo)) etiquetas.set(grupo, grupo === SIN_ESTADO ? 'Sin estado' : grupo);
+    if (grupo && !etiquetas.has(grupo)) {
+      grupo = '';
+      try { localStorage.removeItem(clavePestana); } catch (_) {}
+    }
     const estados = [...etiquetas].sort(([a, x], [b, y]) =>
       posicionEstado(a) - posicionEstado(b) || x.localeCompare(y, 'es'));
     const opciones = [TODOS, ...estados.map(([clave, nombre]) => [
@@ -645,7 +651,8 @@
     // Estado como chip de color (solo cómo se ve).
     const campoVisible = camposPestanas.find(col);
     const estadoMostrado = fila => estadoDe(fila) || 'Sin estado';
-    for (const campo of ['Task Status', 'Ticket Status', 'Estado de la tarea (WO State)', 'Estado de la tarea']) poner(campo, {formatter: celda => {
+    if (esEntel) poner(CAMPO_ESTADO_ENTEL, {title: 'CorrectiveMaintenance.TaskStatus(schedule )'});
+    for (const campo of ['Task Status', 'Ticket Status', CAMPO_ESTADO_ENTEL, 'Operate Phase', 'Estado de la tarea (WO State)', 'Estado de la tarea']) poner(campo, {formatter: celda => {
       const v = campo === campoVisible ? estadoMostrado(celda.getRow().getData()) : celda.getValue();
       return v ? el('span', 'fv-chip ' + (CHIP[grupoDe(v)] || ''), v) : '';
     }});
@@ -747,25 +754,34 @@
         Object.assign(d, {cssClass: [...clases].join(' '), headerTooltip: 'Se usa para calcular el SLA'});
       });
     }
-    const guardadas = new Map(layout.map(c => [c.field, c.visible !== false]));
-    if (guardadas.size) {
+    // Una columna por dato operativo; los demás campos siguen en el selector.
+    const esenciales = [
+      ['_fv_acciones'], ['_key'], camposPestanas,
+      ['Task Type', 'Tipo tarea', 'Tipo WO'],
+      ['Site Name', 'Site Name(create)', 'Site Name(create_site_name)', 'Site Id Name', 'Nombre de Site', 'Site ID', 'Site ID(create)'],
+      ['FM  Office Site', 'FM Office Site', 'Fm Office', 'fm_office', 'Departamento', 'DEPARTAMENTO'],
+      ['Assign To FME Full Name', 'Assign To Fme Full Name', 'assign_to_fme', 'Nombre de personal FLM asignado', 'TECNICO ASIGNADO'],
+      ['Task Category', 'Task Category(create)', 'Category'],
+      ['Fault Level(create)', 'Fault Level', 'Prioridad del Site'],
+      ['Dispatch Time', 'dispatch_time', 'Fecha de creación (WO Creation date)', 'Fecha de creacion', 'Createtime'],
+      ['Complete Time', 'SubmitTime(complete)', 'complete_time', 'Fecha y hora de WO a estado complete'],
+      ['_fv_sla_cobra'],
+    ];
+    const seleccionadas = esenciales.map(opciones => opciones.find(col)).filter(Boolean);
+    const guardadas = new Map((Array.isArray(layout) ? layout : []).filter(c => c && c.field)
+      .map(c => [c.field, c.visible !== false]));
+    // Un layout guardado con el esquema anterior del Excel (por ejemplo, las columnas
+    // en español de Entel) no debe ocultar las columnas nuevas del archivo actual.
+    const manualesSet = manuales();
+    const datosClave = seleccionadas.filter(f => f !== '_key' && !String(f).startsWith('_')
+      && !manualesSet.has(f) && !['Tipo WO', 'GESTOR'].includes(f));
+    const layoutVigente = guardadas.size > 0 && (datosClave.length === 0 || datosClave.some(f => guardadas.has(f)));
+    if (layoutVigente) {
       for (const d of defs) {
         if (d.field && d.field !== '_fv_acciones') d.visible = guardadas.get(d.field) === true;
       }
       return defs;
     }
-    // Una columna por dato operativo; los demás campos siguen en el selector.
-    const esenciales = [
-      ['_fv_acciones'], ['_key'], camposPestanas,
-      ['Task Type', 'Tipo tarea'], ['Site Name', 'Site Id Name', 'Nombre de Site', 'Site ID'],
-      ['FM  Office Site', 'FM Office Site', 'Fm Office', 'Departamento', 'DEPARTAMENTO'],
-      ['Assign To FME Full Name', 'Assign To Fme Full Name', 'Nombre de personal FLM asignado', 'TECNICO ASIGNADO', 'assign_to_fme'],
-      ['Task Category', 'Category'], ['Fault Level(create)', 'Fault Level', 'Prioridad del Site'],
-      ['Dispatch Time', 'dispatch_time', 'Fecha de creación (WO Creation date)', 'Fecha de creacion', 'Createtime'],
-      ['Complete Time', 'SubmitTime(complete)', 'Fecha y hora de WO a estado complete'],
-      ['_fv_sla_cobra'],
-    ];
-    const seleccionadas = esenciales.map(opciones => opciones.find(col)).filter(Boolean);
     const posiciones = new Map(seleccionadas.map((campo, i) => [campo, i]));
     for (const d of defs) {
       if (d.field) d.visible = posiciones.has(d.field);

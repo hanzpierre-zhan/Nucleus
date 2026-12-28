@@ -286,3 +286,125 @@ def test_flm_excel_guarda_columnas_manuales_y_conserva_vinculos(app, auth_client
             else:
                 cfg.valor = previo
             db.session.commit()
+
+def test_flm_excel_entel_lee_columnas_nuevas_y_mas_de_150_columnas(app, auth_client, monkeypatch, tmp_path):
+    libro = Workbook()
+    hoja = libro.active
+    base = ['Ticket ID', 'Ticket Status', 'CorrectiveMaintenance.TaskStatus(schedule )', 'Operate Phase',
+            'Fault Level(create)', 'dispatch_time', 'SubmitTime(complete)',
+            'Total SLA Pause Duration', 'SLA Status', 'Site Name(create)', 'fm_office', 'assign_to_fme',
+            'Task Category(create)', 'Current Phase.1']
+    extras = ['Extra %03d' % n for n in range(200)]
+    hoja.append(base + extras)
+    hoja.append(['CM-ENTEL-NUEVO', 'Completed', 'closed', 'close', 'Alta', '2026-12-28 09:00:00',
+                 '2026-12-28 12:00:00', '1800', 'normal', '0133603_SITE', 'CUSCO', 'RONY CURASMA',
+                 'Energía & Clima', 'abierta'] + ['x'] * 200)
+    libro.save(tmp_path / 'WOs All Entel.xlsx')
+    monkeypatch.setitem(app.config, 'FLM_EXCEL_DIR', str(tmp_path))
+    with app.app_context():
+        for clave in ('flm_excel_operacion', 'flm_excel_onedrive'):
+            app.extensions.pop(clave, None)
+
+    respuesta = auth_client.get('/flm-excel/entel/datos')
+    assert respuesta.status_code == 200
+    assert respuesta.json['total'] == 1
+    assert len(respuesta.json['columnas']) == len(base) + 200
+    assert 'Current Phase_1' in respuesta.json['columnas']
+    assert 'CorrectiveMaintenance_TaskStatus(schedule )' in respuesta.json['columnas']
+    assert respuesta.json['filas'][0][0] == 'CM-ENTEL-NUEVO'
+
+    html = auth_client.get('/flm-excel/entel/', follow_redirects=True).get_data(as_text=True)
+    assert 'CM-ENTEL-NUEVO' in html
+    import json
+    import re
+    columnas_html = json.loads(re.search(r'const rawCols = \((\[.*?\])\)\.filter', html, re.S).group(1))
+    assert 'CorrectiveMaintenance_TaskStatus(schedule )' in columnas_html
+    assert 'Operate Phase' in columnas_html and 'Site Name(create)' in columnas_html
+    assert 'Estado de la tarea (WO State)' not in columnas_html
+
+
+def test_navegador_flm_excel_entel_ignora_layout_antiguo_y_muestra_columnas_nuevas(app, auth_client, monkeypatch, tmp_path):
+    import json
+    import os
+    from threading import Thread
+    import pytest
+    from werkzeug.serving import make_server
+    from db import db
+    from models import AppConfig, Proyecto
+
+    pw = pytest.importorskip('playwright.sync_api')
+    libro = Workbook()
+    hoja = libro.active
+    hoja.append(['Ticket ID', 'Ticket Status', 'CorrectiveMaintenance.TaskStatus(schedule )', 'Operate Phase',
+                 'Fault Level(create)', 'dispatch_time', 'SubmitTime(complete)',
+                 'Total SLA Pause Duration', 'SLA Status', 'Site Name(create)', 'fm_office', 'assign_to_fme',
+                 'Task Category(create)', 'Current Phase.1'])
+    hoja.append(['CM-ENTEL-VISIBLE', 'Completed', 'closed', 'close', 'Alta', '2026-12-28 09:00:00',
+                 '2026-12-28 12:00:00', '1800', 'normal', '0133603_SITIO', 'CUSCO_REGIÓN SUR',
+                 'RONY CURASMA', 'Energía & Clima', 'fase'])
+    hoja.append(['PM-ENTEL-FALLBACK', 'Running', '', 'arrive', 'Media', '2026-12-28 10:00:00', '', '',
+                 'normal', '0133603_SITIO', 'CUSCO_REGIÓN SUR', 'RONY CURASMA', 'Energía & Clima', 'fase'])
+    libro.save(tmp_path / 'WOs All Entel.xlsx')
+    monkeypatch.setitem(app.config, 'FLM_EXCEL_DIR', str(tmp_path))
+    with app.app_context():
+        entel_id = Proyecto.query.filter_by(nombre='FLM - ENTEL').one().id
+        cfg = AppConfig.query.filter_by(proyecto_id=entel_id, clave='column_layout__flm_compacta').first()
+        previo = cfg.valor if cfg else None
+        valor = json.dumps([
+            {'field': '_fv_acciones', 'visible': True}, {'field': '_fv_sla_cobra', 'visible': True},
+            {'field': '_key', 'visible': True}, {'field': 'Tipo WO', 'visible': False},
+            {'field': 'Estado de la tarea (WO State)', 'visible': True}, {'field': 'Tipo tarea', 'visible': True},
+            {'field': 'Nombre de Site', 'visible': True}, {'field': 'Departamento', 'visible': True},
+            {'field': 'Fault Level', 'visible': True},
+        ])
+        if cfg:
+            cfg.valor = valor
+        else:
+            db.session.add(AppConfig(proyecto_id=entel_id, clave='column_layout__flm_compacta', valor=valor))
+        db.session.commit()
+        for clave in ('flm_excel_operacion', 'flm_excel_onedrive'):
+            app.extensions.pop(clave, None)
+    servidor = make_server('127.0.0.1', 0, app, threaded=True)
+    hilo = Thread(target=servidor.serve_forever, daemon=True)
+    hilo.start()
+    try:
+        with pw.sync_playwright() as motor:
+            navegador = motor.chromium.launch(channel=os.environ.get('NUCLEUS_TEST_BROWSER_CHANNEL') or None)
+            try:
+                contexto = navegador.new_context(viewport={'width': 1700, 'height': 1000})
+                contexto.add_cookies([{'name': 'session', 'value': auth_client.get_cookie('session').value,
+                                       'domain': '127.0.0.1', 'path': '/'}])
+                pagina = contexto.new_page()
+                errores = []
+                pagina.on('pageerror', lambda e: errores.append(str(e)))
+                pagina.route('**/api/perfil-personal', lambda route: route.fulfill(
+                    json={'perfil': {'fecha_nacimiento': '1980-01-01'}, 'cumpleanos': []}))
+                pagina.goto(f'http://127.0.0.1:{servidor.server_port}/flm-excel/entel/', wait_until='networkidle')
+                pw.expect(pagina.locator('#data-grid span.wo-link', has_text='CM-ENTEL-VISIBLE')).to_be_visible()
+                pw.expect(pagina.locator('#data-grid span.wo-link', has_text='PM-ENTEL-FALLBACK')).to_be_visible()
+                for titulo in ('CorrectiveMaintenance.TaskStatus', 'Site Name(create)', 'fm_office',
+                               'assign_to_fme', 'Task Category(create)', 'Fault Level(create)', 'SLA Cobra'):
+                    assert pagina.locator('#data-grid .tabulator-col:visible .tabulator-col-title',
+                                          has_text=titulo).count() >= 1, titulo
+                assert pagina.locator('#data-grid .tabulator-col:visible .tabulator-col-title',
+                                      has_text='Ticket Status').count() == 0
+                assert pagina.locator('#data-grid .tabulator-col:visible .tabulator-col-title',
+                                      has_text='Estado de la tarea (WO State)').count() == 0
+                # Las pestañas usan CorrectiveMaintenance.TaskStatus(schedule ) y, si está vacío, Operate Phase.
+                pw.expect(pagina.locator('.fv-gestion .cc-tab', has_text='closed')).to_be_visible()
+                pw.expect(pagina.locator('.fv-gestion .cc-tab', has_text='arrive')).to_be_visible()
+                assert pagina.locator('.fv-gestion .cc-tab', has_text='Running').count() == 0
+                assert not errores
+            finally:
+                navegador.close()
+    finally:
+        servidor.shutdown()
+        hilo.join(timeout=5)
+        with app.app_context():
+            cfg = AppConfig.query.filter_by(proyecto_id=entel_id, clave='column_layout__flm_compacta').first()
+            if previo is None:
+                if cfg:
+                    db.session.delete(cfg)
+            else:
+                cfg.valor = previo
+            db.session.commit()
