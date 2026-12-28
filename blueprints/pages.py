@@ -234,11 +234,12 @@ def index():
         if flm_excel_srv.modo_operacion(flm_operador):
             try:
                 flm_filas, flm_columnas, flm_campo = flm_excel_srv.filas_operacion(flm_operador)
-            except Exception:
+            except Exception as exc:
                 current_app.logger.warning('No se pudo leer el Excel FLM de %s', flm_operador, exc_info=True)
-                flm_excel_aviso = ''
+                flm_excel_aviso = 'No se pudo leer el Excel de %s: %s' % (
+                    flm_operador.capitalize(), str(exc)[:180])
         else:
-            flm_excel_aviso = ''
+            flm_excel_aviso = 'No hay enlace de OneDrive configurado para %s.' % flm_operador.capitalize()
     if proy_actual_nombre in FLM_NOMBRES and not contexto_recursos():
         from blueprints.operaciones import _proyecto_y_restricciones, renderizar_tablero
         clave_operativa = proy_actual_nombre.removeprefix('FLM - ').lower()

@@ -408,3 +408,53 @@ def test_navegador_flm_excel_entel_ignora_layout_antiguo_y_muestra_columnas_nuev
             else:
                 cfg.valor = previo
             db.session.commit()
+
+def test_flm_excel_si_el_enlace_falla_busca_el_excel_en_onedrive(app, auth_client, monkeypatch):
+    from io import BytesIO
+    from services import flm_excel
+
+    libro = Workbook()
+    libro.active.append(['Ticket ID', 'Task Status'])
+    libro.active.append(['CM-BUSCADO', 'completed'])
+    archivo = BytesIO()
+    libro.save(archivo)
+    llamadas = []
+
+    def graph(ruta):
+        llamadas.append(ruta)
+        if ruta.startswith('/shares/u!'):
+            raise OSError('El enlace ya no da acceso al archivo.')
+        if '/search(' in ruta:
+            return {'value': [
+                {'id': 'backup', 'name': 'WOs All Claro.xlsx', 'parentReference': {'path': '/drive/root:/Backup'},
+                 'lastModifiedDateTime': '2026-12-28T10:00:00Z'},
+                {'id': 'entel', 'name': 'WOs All Entel.xlsx',
+                 'parentReference': {'path': '/drive/root:/Bot/Entel/Etl'},
+                 'eTag': 'v-entel', 'lastModifiedDateTime': '2026-12-28T12:00:00Z',
+                 '@microsoft.graph.downloadUrl': 'https://archivos.example/entel'},
+            ]}
+        raise AssertionError(ruta)
+
+    monkeypatch.setitem(app.config, 'FLM_EXCEL_DIR', '')
+    monkeypatch.setattr(flm_excel, 'consultar_onedrive', graph)
+    monkeypatch.setattr(flm_excel, '_archivo_local_sincronizado', lambda operador: None)
+    monkeypatch.setattr(flm_excel, 'urlopen', lambda *args, **kwargs: BytesIO(archivo.getvalue()))
+    with app.app_context():
+        for clave in ('flm_excel_operacion', 'flm_excel_onedrive', 'flm_carpeta_compartida', 'flm_enlace_cache'):
+            app.extensions.pop(clave, None)
+    auth_client.post('/api/flm-excel/enlace', json={
+        'operador': 'entel',
+        'enlace': 'https://cobraperusa-my.sharepoint.com/:x:/g/personal/hanz/WOs',
+    })
+    try:
+        respuesta = auth_client.get('/flm-excel/entel/datos')
+        assert respuesta.status_code == 200
+        assert respuesta.json['filas'][0][0] == 'CM-BUSCADO'
+        assert any('/me/drive/root/search(' in ruta and 'WOs%20All%20Entel.xlsx' in ruta for ruta in llamadas)
+    finally:
+        auth_client.post('/api/flm-excel/enlace', json={'operador': 'entel', 'enlace': ''})
+        from models import AppConfig
+        from db import db
+        with app.app_context():
+            AppConfig.query.filter_by(clave='flm_excel_onedrive_link').delete()
+            db.session.commit()

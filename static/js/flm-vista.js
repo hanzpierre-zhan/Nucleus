@@ -830,6 +830,11 @@
         } catch (_) {}
       }, 60000);
     }
+    const avisoExcel = configExcel().aviso;
+    if (avisoExcel && !document.querySelector('.fv-aviso-excel')) {
+      const aviso = el('p', 'cc-alerta fv-aviso-excel', avisoExcel);
+      $('data-grid')?.before(aviso);
+    }
     main.classList.add('fv-lista');  // ya con el diseño nuevo: se muestra
     tabla.on('dataLoaded', () => setTimeout(pintarPestanas, 0));
     tabla.on('dataChanged', () => setTimeout(pintarPestanas, 0));

@@ -113,6 +113,40 @@ def _metadatos_carpeta_compartida(enlace, nombre):
     return consultar_onedrive(ruta + ':/' + quote(nombre, safe='') + '?$select=eTag,lastModifiedDateTime,@microsoft.graph.downloadUrl')
 
 
+def _metadatos_por_nombre(operador, nombre):
+    """Si el enlace guardado quedó obsoleto, busca el Excel en el OneDrive autenticado."""
+    recurso = ('/me/drive/root/search(q=\'' + quote(nombre, safe='') + '\')'
+               '?$select=id,name,parentReference,file,eTag,lastModifiedDateTime,@microsoft.graph.downloadUrl')
+    respuesta = consultar_onedrive(recurso)
+    items = respuesta.get('value') if isinstance(respuesta, dict) else None
+    if not isinstance(items, list):
+        raise OSError('OneDrive no devolvió resultados de búsqueda.')
+    candidatos = []
+    for item in items:
+        if not isinstance(item, dict) or str(item.get('name') or '').strip().casefold() != nombre.casefold():
+            continue
+        ruta = str((item.get('parentReference') or {}).get('path') or '').casefold()
+        puntos = 0
+        if '/etl' in ruta:
+            puntos += 4
+        if operador in ruta:
+            puntos += 2
+        if 'backup' in ruta or 'respaldo' in ruta:
+            puntos -= 4
+        candidatos.append((puntos, str(item.get('lastModifiedDateTime') or ''), item))
+    if not candidatos:
+        raise OSError('No se encontró el Excel de %s en OneDrive.' % operador)
+    candidatos.sort(key=lambda c: (c[0], c[1]), reverse=True)
+    item = candidatos[0][2]
+    if not item.get('eTag') or not str(item.get('@microsoft.graph.downloadUrl') or '').startswith('https://'):
+        item_id = str(item.get('id') or '').strip()
+        if not item_id:
+            raise OSError('OneDrive no devolvió el archivo Excel.')
+        item = consultar_onedrive('/me/drive/items/' + quote(item_id, safe='')
+                                  + '?$select=eTag,lastModifiedDateTime,@microsoft.graph.downloadUrl')
+    return item
+
+
 PROYECTOS_FLM = {
     'claro': 'FLM - CLARO',
     'entel': 'FLM - ENTEL',
@@ -345,16 +379,23 @@ def fuente_vigente(operador):
     if enlace:
         try:
             meta = _metadatos_carpeta_compartida(enlace, nombre)
-        except FileNotFoundError:
+        except (OSError, ValueError) as error_enlace:
+            # En Windows se puede usar la copia local sincronizada por OneDrive.
             archivo = _archivo_local_sincronizado(operador)
-            if archivo is None:
-                raise
-            return _fuente_local(operador, archivo)
-        except OSError:
-            # Si Graph no está disponible (token vencido, etc.) se usa el enlace directo.
-            if ':x:' in enlace:
-                return _fuente_enlace_directo(operador, enlace)
-            raise
+            if archivo is not None:
+                return _fuente_local(operador, archivo)
+            # Si el enlace guardado quedó obsoleto (por ejemplo al reemplazar el
+            # archivo), se busca el Excel actual en el OneDrive autenticado.
+            try:
+                meta = _metadatos_por_nombre(operador, nombre)
+            except Exception:
+                # Sin token de Graph todavía puede servir el enlace directo.
+                if ':x:' in enlace:
+                    try:
+                        return _fuente_enlace_directo(operador, enlace)
+                    except OSError:
+                        pass
+                raise error_enlace
         origen = enlace
     else:
         origen = remoto.rstrip('/') + '/' + nombre
