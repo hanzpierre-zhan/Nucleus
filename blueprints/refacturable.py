@@ -1172,7 +1172,7 @@ def descargar_expedientes():
 def _generada(datos):
     """Entra desde que se genera la cotización (o ya pasó al cliente o después)."""
     from blueprints.cot_new import pestana_de
-    return str(datos.get('GENERADA') or '') == '1' or pestana_de(datos) in ('cliente', 'sustentar', 'atendido')
+    return str(datos.get('GENERADA') or '') == '1' or pestana_de(datos) in ('cliente', 'sustentar', 'atendido', 'compras')
 
 
 @bp.route('/api/v2/cotizaciones')

@@ -217,6 +217,7 @@ body #cc-solicitud-dialogo .cn-aprobacion .cc-validacion-zona { min-height: 110p
 .cc-chip.cn-a-proveedor { background: rgba(124, 58, 237, .18); color: #a78bfa; }
 .cc-chip.cn-a-transito { background: rgba(8, 145, 178, .18); color: #22b8d6; }
 .cc-chip.cn-e-proveedor { background: rgba(124, 58, 237, .18); color: #a78bfa; }
+.cc-chip.cn-e-compras { background: rgba(8, 145, 178, .18); color: #0891b2; }
 /* Operaciones: ficha de sustento */
 #cc-solicitud-dialogo:has(.cn-operaciones) { width: min(1240px, calc(100% - 32px)); }
 #cc-solicitud-dialogo .cn-operaciones { grid-template-columns: minmax(0, 1fr); }

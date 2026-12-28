@@ -41,7 +41,7 @@
     if (!dialogo.open) guardarAlCerrar = null;
   });
   const NOMBRE_TAB = Object.fromEntries([...document.querySelectorAll('.cn-tab')].map(b => [b.dataset.tab, b.textContent.trim().replace(/\s+\d+\s+S\/.*$/s, '').trim()]));
-  const COLOR_ESTADO = {registro: 'cn-e-registro', cliente: 'cn-e-cliente', cajachica: 'cn-e-atendido', proveedor: 'cn-e-proveedor', sustentar: 'cn-e-sustentar', atendido: 'cn-e-atendido', cancelado: 'cn-e-cancelado'};
+  const COLOR_ESTADO = {registro: 'cn-e-registro', cliente: 'cn-e-cliente', cajachica: 'cn-e-atendido', proveedor: 'cn-e-proveedor', sustentar: 'cn-e-sustentar', atendido: 'cn-e-atendido', cancelado: 'cn-e-cancelado', compras: 'cn-e-compras'};
   const CLIENTES = {CLARO: 'Claro', ENTEL: 'Entel', INTEGRATEL: 'Integratel', PEXT: 'PEXT'};
 
   let usuarios = {};
@@ -108,9 +108,9 @@
   // ── Columnas ──
   // Cotizaciones termina en Caja chica / Proveedor / Tránsito y al completar pasa a Atendido.
   // Lo operativo y el sustento ahora viven en el módulo Operaciones.
-  const T_REGISTRO = ['registro', 'cliente', 'cajachica', 'transito', 'proveedor', 'atendido', 'cancelado', 'pendientes'];
-  const T_CLIENTE = ['cliente', 'cajachica', 'transito', 'proveedor', 'atendido', 'cancelado'];
-  const T_PAGO = ['cajachica', 'transito', 'proveedor', 'atendido'];
+  const T_REGISTRO = ['registro', 'cliente', 'cajachica', 'transito', 'proveedor', 'oc', 'compras', 'atendido', 'cancelado', 'pendientes'];
+  const T_CLIENTE = ['cliente', 'cajachica', 'transito', 'proveedor', 'compras', 'atendido', 'cancelado'];
+  const T_PAGO = ['cajachica', 'transito', 'proveedor', 'oc', 'compras', 'atendido'];
   const T_DEPOSITO = ['transito', 'atendido'];
   const T_PROVEEDOR = ['proveedor', 'atendido'];
   const T_OPERACION = [];
@@ -147,18 +147,18 @@
   const fecha = (titulo, campo, tabs, ancho) => ({titulo, ancho: ancho || 'minmax(140px, .8fr)', tabs,
     texto: c => fechaTexto(c[campo]), orden: c => fechaValor(c[campo])});
   const COLUMNAS = {
-    numero: {titulo: 'N.º cotización', ancho: 'minmax(150px, 1fr)', tabs: ['registro','cliente','cajachica','transito','proveedor','oc','atendido','cancelado'], texto: c => c['N° COTIZACION'] || c.key, celda: c => {
+    numero: {titulo: 'N.º cotización', ancho: 'minmax(150px, 1fr)', tabs: ['registro','cliente','cajachica','transito','proveedor','oc','compras','atendido','cancelado'], texto: c => c['N° COTIZACION'] || c.key, celda: c => {
       const a = el('a', 'cc-codigo-link', c['N° COTIZACION'] || c.key); a.href = '#cot-' + c.id;
       a.addEventListener('click', e => { e.preventDefault(); verDetalle(c); }); return a;
     }},
     fecha: {titulo: 'Fecha', ancho: 'minmax(100px, .7fr)', tabs: ['registro','cliente','cancelado'], texto: c => fechaTexto(c.FECHA), orden: c => fechaValor(c.FECHA)},
-    cliente: {titulo: 'Cliente', ancho: 'minmax(100px, .7fr)', tabs: ['registro','cliente','cajachica','transito','proveedor','oc','atendido','cancelado'], texto: c => CLIENTES[c.familia] || c.CLIENTE || '—', celda: c => {
+    cliente: {titulo: 'Cliente', ancho: 'minmax(100px, .7fr)', tabs: ['registro','cliente','cajachica','transito','proveedor','oc','compras','atendido','cancelado'], texto: c => CLIENTES[c.familia] || c.CLIENTE || '—', celda: c => {
       const nombre = CLIENTES[c.familia];
       return el('span', nombre ? 'project-badge project-badge--' + c.familia.toLowerCase() : null, nombre || c.CLIENTE || '—');
     }},
     // Junto al cliente: cómo va el caso en la etapa de la pestaña.
-    interaccion: {titulo: 'Tipo de atención', ancho: 'minmax(120px, .8fr)', tabs: ['atendido'], texto: c => atencion(c) || '—'},
-    pago: {titulo: 'Estado de pago', ancho: 'minmax(110px, .8fr)', tabs: ['cajachica','transito','proveedor','oc'], texto: c => PAGO_CORTO[c.estado_pago] || c.estado_pago || '—',
+    interaccion: {titulo: 'Tipo de atención', ancho: 'minmax(120px, .8fr)', tabs: ['atendido', 'compras'], texto: c => atencion(c) || '—'},
+    pago: {titulo: 'Estado de pago', ancho: 'minmax(110px, .8fr)', tabs: ['cajachica','transito','proveedor','oc','compras'], texto: c => PAGO_CORTO[c.estado_pago] || c.estado_pago || '—',
            celda: c => c.estado_pago ? (() => { const s = el('span', 'cc-chip ' + (CHIP_PAGO[c.estado_pago] || ''), PAGO_CORTO[c.estado_pago] || c.estado_pago); s.title = c.estado_pago; return s; })() : el('span', null, '—')},
     operativo: {titulo: 'Estado operativo', ancho: 'minmax(140px, .9fr)', tabs: T_OPERACION, texto: c => c.estado_operativo || '—',
                 celda: c => c.estado_operativo ? el('span', 'cc-chip ' + (CHIP_OPERATIVO[c.estado_operativo] || ''), c.estado_operativo) : el('span', null, '—')},
@@ -177,14 +177,14 @@
                    celda: c => el('span', 'cc-num', c['MONTO TRANSITO'] ? dinero(c['MONTO TRANSITO']) : '—')},
     provision: {titulo: 'Provisión', ancho: 'minmax(110px, .7fr)', num: true, tabs: ['transito','oc'], texto: c => c.PROVISION ? dinero(c.PROVISION) : '—', orden: c => Number(c.PROVISION) || 0,
                 celda: c => c.PROVISION ? el('strong', 'cc-num cn-provision-texto', dinero(c.PROVISION)) : el('span', null, '—')},
-    estado: {titulo: 'Estado', ancho: 'minmax(130px, .9fr)', tabs: ['pendientes', ...etapasCotizacion], texto: c => estadoTexto(c),
+    estado: {titulo: 'Estado', ancho: 'minmax(130px, .9fr)', tabs: ['pendientes', 'compras', ...etapasCotizacion], texto: c => estadoTexto(c),
              celda: c => el('span', 'cc-chip ' + (COLOR_ESTADO[c.pestanas[0]] || ''), estadoTexto(c))},
     falta: {titulo: 'Qué falta', ancho: 'minmax(110px, .7fr)', tabs: [], texto: c => faltaWoSite(c) || '—', celda: c => chipTexto(faltaWoSite(c), 'cn-p-pendiente')},
     fechaAnulacion: fecha('Fecha de anulación', 'FECHA CANCELACION', ['cancelado']),
     motivoAnulacion: {titulo: 'Motivo de anulación', ancho: 'minmax(200px, 1.6fr)', tabs: ['cancelado'], texto: c => c['MOTIVO CANCELACION'] || '—', clase: 'cn-motivo'},
-    site: {titulo: 'Nombre del site', ancho: 'minmax(150px, 1.1fr)', tabs: ['registro','cliente','cajachica','transito','proveedor','oc','atendido','cancelado'], texto: c => c['NOMBRE SITE'] || '—'},
+    site: {titulo: 'Nombre del site', ancho: 'minmax(150px, 1.1fr)', tabs: ['registro','cliente','cajachica','transito','proveedor','oc','compras','atendido','cancelado'], texto: c => c['NOMBRE SITE'] || '—'},
     // Varios WO: una línea con la cantidad (clic: lista); uno solo se ve tal cual.
-    wo: {titulo: 'Número de Ticket', ancho: 'minmax(150px, .9fr)', tabs: ['registro','cliente','cajachica','transito','proveedor','oc','atendido','cancelado'], texto: c => c['NUMERO WO'] || '—', celda: c => {
+    wo: {titulo: 'Número de Ticket', ancho: 'minmax(150px, .9fr)', tabs: ['registro','cliente','cajachica','transito','proveedor','oc','compras','atendido','cancelado'], texto: c => c['NUMERO WO'] || '—', celda: c => {
       const lista = listaWo(c['NUMERO WO']);
       if (lista.length < 2) return el('span', null, lista[0] || '—');
       const b = el('button', 'cn-depositos-resumen'); b.type = 'button';
@@ -193,8 +193,8 @@
       b.addEventListener('click', e => { e.stopPropagation(); verWos(c, lista); });
       return b;
     }},
-    motivo: {titulo: 'Descripción', ancho: 'minmax(200px, 1.8fr)', tabs: ['registro','cliente','cajachica','transito','proveedor','oc','atendido','cancelado'], texto: c => c.MOTIVO || c.OBJETIVO || '—', clase: 'cn-motivo'},
-    supervisor: {titulo: 'Supervisor', ancho: 'minmax(140px, 1fr)', tabs: ['registro','cliente','cajachica','transito','proveedor','oc','atendido','cancelado'], texto: c => c.SUPERVISOR || '—'},
+    motivo: {titulo: 'Descripción', ancho: 'minmax(200px, 1.8fr)', tabs: ['registro','cliente','cajachica','transito','proveedor','oc','compras','atendido','cancelado'], texto: c => c.MOTIVO || c.OBJETIVO || '—', clase: 'cn-motivo'},
+    supervisor: {titulo: 'Supervisor', ancho: 'minmax(140px, 1fr)', tabs: ['registro','cliente','cajachica','transito','proveedor','oc','compras','atendido','cancelado'], texto: c => c.SUPERVISOR || '—'},
     gestor: {titulo: 'Solicitante', ancho: 'minmax(120px, .9fr)', tabs: [], texto: c => nombreDe(c['SOLICITADO POR'] || c.GESTOR) || '—'},
     cotizador: {titulo: 'Cotizador', ancho: 'minmax(130px, .9fr)', tabs: [], texto: c => nombreDe(c['COTIZADO POR']) || '—'},
     tipoGasto: {titulo: 'Tipo de gasto', ancho: 'minmax(120px, .8fr)', tabs: ['registro','cliente','atendido'], texto: c => c['TIPO DE GASTO'] || '—'},
@@ -203,7 +203,7 @@
            texto: c => { const n = diasEsperando(c); return n === null ? '—' : n + (n === 1 ? ' día' : ' días'); }, orden: c => diasEsperando(c) ?? -1,
            celda: c => { const n = diasEsperando(c); return n === null ? el('span', null, '—')
              : el('span', 'cc-chip cn-sla cn-sla-' + (n >= 15 ? 'rojo' : n >= 7 ? 'ambar' : 'verde'), n + (n === 1 ? ' día' : ' días')); }},
-    aprobacion: fecha('Fecha aprobación', 'FECHA APROBACION', ['cajachica','transito','proveedor','oc','atendido']),
+    aprobacion: fecha('Fecha aprobación', 'FECHA APROBACION', ['cajachica','transito','proveedor','oc','compras','atendido']),
     // Ítems de la cotización: clic abre el detalle con la lista y sus montos.
     items: {titulo: 'Ítems', ancho: 'minmax(100px, .6fr)', tabs: [], orden: c => c.items.length,
             texto: c => c.items.length ? c.items.length + (c.items.length === 1 ? ' ítem' : ' ítems') : '—',
@@ -214,7 +214,7 @@
               b.addEventListener('click', e => { e.stopPropagation(); verDetalle(c); });
               return b;
             }},
-    monto: {titulo: 'Sub total + FEE', ancho: 'minmax(120px, .8fr)', num: true, tabs: ['registro','cliente','cajachica','transito','proveedor','oc','atendido','cancelado'], texto: c => dinero(c.monto), orden: c => Number(c.monto) || 0,
+    monto: {titulo: 'Sub total + FEE', ancho: 'minmax(120px, .8fr)', num: true, tabs: ['registro','cliente','cajachica','transito','proveedor','oc','compras','atendido','cancelado'], texto: c => dinero(c.monto), orden: c => Number(c.monto) || 0,
             celda: c => el('strong', 'cc-num', dinero(c.monto))},
     // Depósitos de Caja Chica que citan esta cotización: uno se ve tal cual; varios, cantidad y acumulado (clic: lista).
     depositos: {titulo: 'Depósitos Caja Chica', ancho: 'minmax(170px, 1.1fr)', num: true, tabs: ['cajachica', 'transito'],
@@ -1086,6 +1086,35 @@
     await cargar();
     seleccionarPestana(TAB_COTIZACIONES);
     avisar((c['N° COTIZACION'] || c.key) + ' regresó a Cotizaciones.');
+  }
+  async function moverACompras(c) {
+    const ok = await (window.nucleusConfirm ? window.nucleusConfirm(
+      (c['N° COTIZACION'] || c.key) + ' se moverá a la pestaña Compras y permanecerá allí hasta nuevo aviso.',
+      'Mover a Compras', {okText: 'Mover', circular: true})
+      : confirm('¿Mover a Compras?'));
+    if (!ok) return;
+    const r = await fetch('/api/cot-new/mover-compras', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({key: c.key, activo: true})});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { avisar(j.error || 'No se pudo mover a Compras.'); return; }
+    if (dialogo.open) dialogo.close();
+    seleccionarPestana('compras');
+    await cargar();
+    avisar((c['N° COTIZACION'] || c.key) + ' pasó a Compras.');
+  }
+  async function quitarDeCompras(c) {
+    const ok = await (window.nucleusConfirm ? window.nucleusConfirm(
+      (c['N° COTIZACION'] || c.key) + ' saldrá de Compras y volverá a su etapa anterior.',
+      'Quitar de Compras', {okText: 'Quitar', circular: true})
+      : confirm('¿Quitar de Compras?'));
+    if (!ok) return;
+    const r = await fetch('/api/cot-new/mover-compras', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({key: c.key, activo: false})});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { avisar(j.error || 'No se pudo quitar de Compras.'); return; }
+    if (dialogo.open) dialogo.close();
+    await cargar();
+    avisar((c['N° COTIZACION'] || c.key) + ' salió de Compras.');
   }
   async function moverA(c, desde, hacia, nombre) {
     let monto = '';
@@ -2015,6 +2044,11 @@
       lista.push(['Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'transito', 'cajachica', 'Caja chica')]);
       lista.push(['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     }
+    if (puedeGestionar && p !== 'compras' && !c.pestanas.includes('cancelado')
+        && c.pestanas[0] !== 'cancelado') lista.push(
+      ['Mover a Compras', 'cn-morado', 'fa-cart-shopping', () => moverACompras(c)]);
+    if (puedeGestionar && p === 'compras') lista.push(
+      ['Quitar de Compras', 'cn-azul', 'fa-rotate-left', () => quitarDeCompras(c)]);
     if (puedeGestionar && ['cajachica', 'transito', 'proveedor', 'oc', 'atendido'].includes(p)) lista.push(
       ['Regresar a Cotizaciones', 'cn-azul', 'fa-rotate-left', () => regresarACotizaciones(c)]);
     if (soloPendientes && c.pestanas.includes('pendientes')) lista.push(

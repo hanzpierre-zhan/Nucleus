@@ -27,6 +27,7 @@ PESTANAS = (
     ('transito', 'Tránsito', 'fa-shoe-prints', '#0891b2'),
     ('proveedor', 'Proveedor', 'fa-file-invoice', '#7c3aed'),
     ('oc', 'OC', 'fa-file-circle-check', '#0e7490'),
+    ('compras', 'Compras', 'fa-cart-shopping', '#0891b2'),
     ('atendido', 'Atendido', 'fa-circle-check', '#16a34a'),
     ('cancelado', 'Anulado', 'fa-ban', '#94a3b8'),
 )
@@ -61,7 +62,14 @@ def _proyecto():
     return modulo
 
 
+def en_compras(datos):
+    """True si la cotización se movió manualmente a la pestaña Compras."""
+    return str((datos or {}).get('_EN_COMPRAS') or '').strip() in ('1', 'true', 'True')
+
+
 def pestana_de(datos):
+    if en_compras(datos):
+        return 'compras'
     estado = str(datos.get('ESTADO COTIZACION') or '').strip().lower()
     if estado in ESTADO_PESTANA and ESTADO_PESTANA[estado] in ('registro', 'cliente', 'cancelado', 'atendido'):
         return ESTADO_PESTANA[estado]
@@ -173,8 +181,8 @@ def pestanas_de(datos):
     """Cada caso está en una sola etapa: cliente, Caja chica, Tránsito, Proveedor o Atendido.
     La etapa Operaciones vive ahora en su propio módulo."""
     base = pestana_de(datos)
-    if base == 'cancelado':
-        return ['cancelado']
+    if base in ('cancelado', 'compras'):
+        return [base]
     pestanas = [base]
     if falta_wo_site(datos):
         pestanas.append('pendientes')
@@ -185,6 +193,8 @@ def etapa_regularizacion(datos):
     """Etapa pendiente de un caso regularizable, calculada por sus datos (no por el ESTADO).
     Caja Chica: al depositar pasa a Atendido. Tránsito: Caja Chica (sin depósito) -> Tránsito
     (depositado) -> Proveedor -> OC -> Atendido."""
+    if en_compras(datos):
+        return 'compras'
     tipo = tipo_atencion(datos)
     pago = bool(str(datos.get('FECHA PAGO') or '').strip())
     a_proveedor = bool(datos.get('_TRANSITO_A_PROVEEDOR'))
@@ -206,6 +216,8 @@ def etapa_regularizacion(datos):
 def etapas_regularizacion(datos):
     """Pestañas donde se ve un caso regularizable: su etapa pendiente y las siguientes
     de su flujo. Al regularizar y avanzar deja de mostrarse en las anteriores."""
+    if en_compras(datos):
+        return ['compras']
     pendiente = etapa_regularizacion(datos)
     tipo = tipo_atencion(datos)
     flujos = {
@@ -272,7 +284,7 @@ def _filas():
         fila.pop('ITEMS_JSON', None)
         fila['concepto_tipo'], fila['concepto_subtipo'] = clasificar(datos, fila['items'])
         pestanas = pestanas_de(datos)
-        regularizable = reg.regularizable_cotizacion(datos, modo_regularizacion)
+        regularizable = reg.regularizable_cotizacion(datos, modo_regularizacion) and not en_compras(datos)
         if regularizable:
             # En modo regularización se ve en su etapa pendiente y en las siguientes de su flujo.
             pestanas = etapas_regularizacion(datos)
@@ -514,7 +526,7 @@ def proyecto_excel(fila):
 def interaccion_excel(fila):
     """El tipo se declara al aprobar. Señala los aprobados históricos sin dato."""
     etapa = (fila.get('pestanas') or [pestana_de(fila)])[0]
-    if etapa in ('sustentar', 'atendido'):
+    if etapa in ('sustentar', 'atendido', 'compras'):
         return tipo_atencion(fila) or 'Sin registrar'
     return None
 
@@ -825,6 +837,7 @@ CAMPOS_REGRESO_COTIZACION = (
     '_PAGO_PENDIENTE', 'FECHA PAGO', 'FOTO PAGO', '_FOTOS_PAGO', 'PAGADO POR', 'MONTO PAGADO',
     'MONTO TRANSITO', 'PROVISION', '_TRANSITO_A_PROVEEDOR', '_PROVEEDOR_PARALELO', '_CAJA_CHICA_SOLICITUD',
     'FECHA ATENCION', 'ATENDIDO POR', '_SUSTENTO_APROBADO', 'FECHA APROBACION SUSTENTO', 'SUSTENTO APROBADO POR',
+    '_EN_COMPRAS',
 )
 
 
@@ -836,6 +849,8 @@ def regresar_cotizacion():
         return jsonify(error='No tienes permisos para regresar cotizaciones.'), 403
     entrada = request.get_json(silent=True) or {}
     _, fila, datos = _fila_cotizacion(entrada.get('key'))
+    if en_compras(datos):
+        return jsonify(error='La cotización está en Compras: quítala de Compras para devolverla a su flujo.'), 409
     if pestana_de(datos) in ('registro', 'cliente'):
         return jsonify(error='La cotización ya está en Cotizaciones.'), 409
     if pestana_de(datos) == 'cancelado':
@@ -898,6 +913,30 @@ def mover():
         datos['TIPO GASTO APROBACION'] = nuevo
         datos['_PROVEEDOR_PARALELO'] = nuevo == 'Proveedor'
     _guardar(fila, datos, 'mover', _usuario(), desde + ' -> ' + hacia)
+    return jsonify(success=True, pestanas=pestanas_de(datos))
+
+
+@bp.post('/api/cot-new/mover-compras')
+@login_required
+def mover_compras():
+    """Mueve la cotización a la pestaña Compras o la quita de allí para volver a su flujo."""
+    if not _puede_mover():
+        return jsonify(error='No tienes permisos para mover cotizaciones.'), 403
+    entrada = request.get_json(silent=True) or {}
+    _, fila, datos = _fila_cotizacion(entrada.get('key'))
+    activo = entrada.get('activo', True) is not False
+    if pestana_de(datos) == 'cancelado':
+        return jsonify(error='Una cotización anulada no se puede mover a Compras.'), 409
+    if activo:
+        if en_compras(datos):
+            return jsonify(error='La cotización ya está en Compras.'), 409
+        datos['_EN_COMPRAS'] = '1'
+        _guardar(fila, datos, 'mover_compras', _usuario(), 'mover a Compras')
+    else:
+        if not en_compras(datos):
+            return jsonify(error='La cotización no está en Compras.'), 409
+        datos.pop('_EN_COMPRAS', None)
+        _guardar(fila, datos, 'quitar_compras', _usuario(), 'quitar de Compras')
     return jsonify(success=True, pestanas=pestanas_de(datos))
 
 
