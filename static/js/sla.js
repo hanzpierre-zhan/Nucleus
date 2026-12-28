@@ -913,20 +913,27 @@
     pintar();
   });
   $('cc-buscar').addEventListener('input', pintar);
-  $('cc-excel').addEventListener('click', () => {
+  $('cc-excel').addEventListener('click', async () => {
     if (typeof XLSX === 'undefined' || !cache[proyecto]) return;
-    const ahora = new Date();
-    const filas = filasExport.map(c => {
-      const m = c.cerrado ? null : medir(c, ahora);
-      return {'Ticket': c.ticket, 'Tipo': c.tipo, 'Task Category': c.categoria, 'FM Office': c.fm_office || '', 'Site': c.site,
-        [proyecto === 'CLARO' ? 'Assign To FME' : 'Schedule Operator']: c.tecnico, 'Nombre': c.tecnico_nombre,
-        'Creado': c.creado, 'Dispatch Time': c.dispatch, 'Arrive Time': c.arrive, 'Complete Time': c.fin, 'SLA Hour': c.sla_hour, 'SLA Status': c.sla_status_original, 'Resultado SLA': resultadoSla(c),
-        'Inicio SLA usado': c.inicio, 'Objetivo (min)': c.objetivo || '', 'Task Status': c.estado_ticket, 'Estado': c.cerrado ? (cumple(c) ? 'Cerrado · cumple' : 'Cerrado · no cumple') : ESTADOS[m.estado][0],
-        'Minutos restantes': m && m.resto !== null ? Math.round(m.resto) : '',
-        'Pausa SLA (min)': c.pausa || '', 'SLA Cobra': c.sla_cobra || ''};
-    });
-    const libro = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filas), 'SLA ' + proyecto);
-    XLSX.writeFile(libro, 'SLA_' + proyecto + '.xlsx');
+    const cantidad = filasExport.length;
+    window.NucleusCarga?.mostrar('Preparando el Excel de ' + cantidad + (cantidad === 1 ? ' ticket…' : ' tickets…'));
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 60)));
+    try {
+      const ahora = new Date();
+      const filas = filasExport.map(c => {
+        const m = c.cerrado ? null : medir(c, ahora);
+        return {'Ticket': c.ticket, 'Tipo': c.tipo, 'Task Category': c.categoria, 'FM Office': c.fm_office || '', 'Site': c.site,
+          [proyecto === 'CLARO' ? 'Assign To FME' : 'Schedule Operator']: c.tecnico, 'Nombre': c.tecnico_nombre,
+          'Creado': c.creado, 'Dispatch Time': c.dispatch, 'Arrive Time': c.arrive, 'Complete Time': c.fin, 'SLA Hour': c.sla_hour, 'SLA Status': c.sla_status_original, 'Resultado SLA': resultadoSla(c),
+          'Inicio SLA usado': c.inicio, 'Objetivo (min)': c.objetivo || '', 'Task Status': c.estado_ticket, 'Estado': c.cerrado ? (cumple(c) ? 'Cerrado · cumple' : 'Cerrado · no cumple') : ESTADOS[m.estado][0],
+          'Minutos restantes': m && m.resto !== null ? Math.round(m.resto) : '',
+          'Pausa SLA (min)': c.pausa || '', 'SLA Cobra': c.sla_cobra || ''};
+      });
+      const libro = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filas), 'SLA ' + proyecto);
+      XLSX.writeFile(libro, 'SLA_' + proyecto + '.xlsx');
+    } finally {
+      window.NucleusCarga?.ocultar();
+    }
   });
 
   const disponibles = [...document.querySelectorAll('.sla-proyecto')].map(b => b.dataset.proyecto);

@@ -450,7 +450,19 @@
     if (typeof window.descargarExcel === 'function' || $('btn-top-export')) {
       const excel = el('button', 'cc-excel fv-excel'); excel.type = 'button'; excel.id = 'cc-excel';
       excel.title = 'Exportar a Excel'; excel.setAttribute('aria-label', 'Exportar a Excel'); excel.append(icono('fa-file-excel'));
-      excel.addEventListener('click', () => ($('btn-top-export') ? $('btn-top-export').click() : window.descargarExcel()));
+      excel.addEventListener('click', async () => {
+        if (excel.disabled) return;
+        excel.disabled = true; excel.setAttribute('aria-busy', 'true');
+        const cantidad = (() => { try { return tabla.getDataCount('active'); } catch (_) { return 0; } })();
+        window.NucleusCarga?.mostrar('Preparando el Excel de ' + cantidad + (cantidad === 1 ? ' ticket…' : ' tickets…'));
+        await new Promise(r => requestAnimationFrame(() => setTimeout(r, 60)));
+        try {
+          if ($('btn-top-export')) $('btn-top-export').click(); else await window.descargarExcel();
+        } finally {
+          window.NucleusCarga?.ocultar();
+          excel.removeAttribute('aria-busy'); excel.disabled = false;
+        }
+      });
       acciones.append(excel);
     }
     const menu = $('module-settings-wrap');

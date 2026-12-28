@@ -453,3 +453,13 @@ body.dark-mode .fv-det-link { color: #93c5fd; }
   background: rgba(15, 23, 42, .72); color: #fff; font-size: 10px; cursor: pointer; }
 .fv-sus-foto button:hover { background: #dc2626; }
 .fv-sus-nota { margin: 0; font-size: 11px; color: var(--ios-secondary); }
+
+/* ── Carga global (exportaciones / procesos) ─────────────────── */
+.nx-carga { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 16px; background: rgba(15, 23, 42, .38); backdrop-filter: blur(2px); }
+.nx-carga[hidden] { display: none !important; }
+.nx-carga-caja { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 300px; max-width: 100%; padding: 26px 24px 22px; border: 1px solid var(--ios-hairline); border-radius: 16px;
+  background: var(--ios-card-bg, #fff); color: var(--ios-label); box-shadow: 0 18px 48px rgba(0, 0, 0, .27); text-align: center; }
+.nx-carga-caja > i { font-size: 32px; color: #16a34a; }
+.nx-carga-caja strong { font-size: 15px; font-weight: 600; line-height: 1.35; }
+.nx-carga-caja small { font-size: 12px; color: var(--ios-secondary); line-height: 1.4; }
+@media (prefers-reduced-motion: reduce) { .nx-carga .fa-spin { animation: none; } }
