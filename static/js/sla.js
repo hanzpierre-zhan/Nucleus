@@ -7,7 +7,7 @@
   const plano = t => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const CFG = JSON.parse($('sla-config').textContent);
   const ESTADOS = {
-    vencido: ['Vencido', 'fa-alarm-clock', 'sla-rojo'], por_vencer: ['Por vencer', 'fa-hourglass-half', 'sla-ambar'],
+    vencido: ['Vencido', 'fa-circle-xmark', 'sla-rojo'], por_vencer: ['Por vencer', 'fa-hourglass-half', 'sla-ambar'],
     en_plazo: ['En plazo', 'fa-circle-check', 'sla-verde'], sin_objetivo: ['Sin objetivo', 'fa-circle-question', 'sla-gris'],
     sla_cero: ['SLA en 0', 'fa-circle-exclamation', 'sla-gris'], sin_inicio: ['Sin inicio', 'fa-hourglass-start', 'sla-gris'],
     cumple: ['Cerrado · cumplió', 'fa-circle-check', 'sla-verde'], no_cumple: ['Cerrado · no cumplió', 'fa-circle-xmark', 'sla-rojo'],
@@ -63,6 +63,15 @@
     const raw = String(c.sla_hour ?? '').trim();
     if (/^\d+(\.\d+)?$/.test(raw) && Number(raw) > 0) return duracion(Number(raw));
     return raw || '—';
+  };
+  const duracionCorta = min => {
+    min = Math.max(0, Math.round(min));
+    const d = Math.floor(min / 1440), h = Math.floor(min % 1440 / 60), m = min % 60;
+    const partes = [];
+    if (d) partes.push(d + 'd');
+    if (h) partes.push(h + 'h');
+    if (m && !d) partes.push(m + 'm');
+    return partes.join(' ') || '0m';
   };
   function actualizarTimers() {
     document.querySelectorAll('[data-backlog-dispatch]').forEach(timer => {
@@ -487,6 +496,34 @@
     caja.append(metricas, graficos);
   }
 
+  function abrirDetalleTicket(c) {
+    if (!window.FlmDetalleLectura || typeof window.FlmDetalleLectura.abrir !== 'function') return;
+    const campos = {
+      _key: c.ticket,
+      'Ticket Id': c.ticket,
+      'Task Type': c.tipo,
+      'Task Status': c.estado_ticket,
+      'Site Name': c.site,
+      'FM Office': c.fm_office,
+      'Assign To FME': c.tecnico,
+      'Assign To FME Full Name': c.tecnico_nombre || c.fme || '',
+      'Task Category': c.categoria,
+      'Fault Level': c.prioridad,
+      'Create Time': c.creado,
+      'Dispatch Time': c.dispatch,
+      'Arrive Time': c.arrive,
+      'Complete Time': c.fin,
+      'SLA Hour': c.sla_hour,
+      'SLA Status': c.sla_status_original || c.sla_status,
+      'SLA Cobra': c.sla_cobra,
+      'Inicio SLA': c.inicio,
+      'Pausa SLA (min)': c.pausa,
+    };
+    const datos = {};
+    Object.entries(campos).forEach(([k, v]) => { if (v !== undefined && v !== null && String(v).trim() !== '') datos[k] = v; });
+    window.FlmDetalleLectura.abrir(datos, {sustento: true});
+  }
+
   function pintar() {
     const lista = cache[proyecto];
     document.querySelectorAll('.sla-proyecto').forEach(b => { b.classList.toggle('activa', b.dataset.proyecto === proyecto); b.setAttribute('aria-selected', String(b.dataset.proyecto === proyecto)); });
@@ -539,7 +576,7 @@
     document.querySelectorAll('.sla-encabezado [data-col]').forEach(h => {
       h.hidden = vistaSimple && ['fin', 'objetivo', 'sla_status'].includes(h.dataset.col);
       if (h.dataset.col === 'uso') h.querySelector('.sla-th-txt').textContent = vistaSimple ? 'Tiempo abierto' : 'Tiempo SLA';
-      if (h.dataset.col === 'estado') h.querySelector('.sla-th-txt').textContent = vistaSimple ? 'Task Status' : 'Estado';
+      if (h.dataset.col === 'estado') h.querySelector('.sla-th-txt').textContent = vistaSimple ? 'Task Status' : 'Timer';
     });
     const tipo = k === 'k2' ? 'PM' : k === 'k1' ? 'CM' : '';
     const delK = lista.filter(c => esK3 ? (!c.cerrado && esDeMesAnterior(c, ahora)) : c.tipo === tipo);
@@ -700,7 +737,10 @@
     for (const c of visibles.slice(0, 400)) {
       const [nombre, simbolo, cls] = ESTADOS[c.estado];
       const fila = el('div', 'sla-fila ' + cls); fila.setAttribute('role', 'row');
-      const t = el('span', 'sla-dos'); t.append(el('strong', 'sla-ticket', c.ticket), el('small', null, c.site || '—'));
+      const t = el('span', 'sla-dos sla-ticket-btn'); t.append(el('strong', 'sla-ticket', c.ticket), el('small', null, c.site || '—'));
+      t.title = 'Ver detalle del ticket'; t.tabIndex = 0; t.setAttribute('role', 'button');
+      t.addEventListener('click', () => abrirDetalleTicket(c));
+      t.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abrirDetalleTicket(c); } });
       const tec = el('span', 'sla-dos');
       // Back log: el nombre del técnico asignado, en todos los proyectos.
       if (proyecto === 'CLARO') tec.append(el('strong', null, nombreTec(c)));
@@ -737,16 +777,22 @@
         const p = el('span', 'sla-pista'), f = el('span'); f.style.width = Math.min(100, c.uso) + '%'; p.append(f);
         tiempo.append(cab, p);
       }
-      const estado = el('span', 'sla-estado');
+      const estado = el('span', 'sla-estado sla-timer');
       const ini = fecha(c.inicio), fin = c.cerrado ? fecha(c.fin) : ahora;
       const usado = ini && fin ? Math.max(0, (fin - ini) / 60000 - (c.pausa || 0)) : null;
+      const corto = usado !== null ? duracionCorta(usado) : '';
       let textoEstado = nombre;
-      if (c.estado === 'cumple' && usado !== null) textoEstado = 'Cumplió en ' + duracion(usado);
-      else if (c.estado === 'no_cumple' && usado !== null) textoEstado = 'No cumplió · ' + duracion(usado);
-      else if (c.estado === 'vencido' && usado !== null) textoEstado = 'Vencido · lleva ' + duracion(usado);
-      else if ((c.estado === 'por_vencer' || c.estado === 'en_plazo') && usado !== null) textoEstado = 'Lleva ' + duracion(usado);
-      if (c.estado === 'vencido' && c.resto !== null) estado.title = 'Venció hace ' + duracion(-c.resto);
-      else if ((c.estado === 'por_vencer' || c.estado === 'en_plazo') && c.resto !== null) estado.title = 'Quedan ' + duracion(c.resto) + ' para el SLA';
+      if (c.estado === 'cumple' && corto) { textoEstado = corto; estado.title = 'Cumplió en ' + duracion(usado); }
+      else if (c.estado === 'no_cumple' && corto) { textoEstado = corto; estado.title = 'No cumplió · ' + duracion(usado); }
+      else if (c.estado === 'vencido' && corto) {
+        textoEstado = corto;
+        estado.title = 'Vencido · lleva ' + duracion(usado) + (c.resto !== null ? ' · venció hace ' + duracion(-c.resto) : '');
+      } else if ((c.estado === 'por_vencer' || c.estado === 'en_plazo') && corto) {
+        textoEstado = corto;
+        estado.title = 'Lleva ' + duracion(usado) + (c.resto !== null ? ' · quedan ' + duracion(c.resto) + ' para el SLA' : '');
+      } else if (c.estado === 'sin_inicio') estado.title = 'Sin fecha de inicio para medir el SLA';
+      else if (c.estado === 'sin_objetivo') estado.title = 'Sin objetivo de SLA configurado';
+      else if (c.estado === 'sla_cero') estado.title = 'SLA en 0: no se puede medir';
       estado.append(icono(simbolo), el('span', null, textoEstado));
       fila.append(t, el('span', 'sla-tipo-chip', c.tipo), el('span', 'sla-categoria', c.categoria || '—'), el('span', 'sla-categoria', c.fm_office || '—'), tec, ...reales, tiempo, estado);
       cuerpo.append(fila);

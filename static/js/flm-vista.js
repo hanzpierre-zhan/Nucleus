@@ -251,7 +251,7 @@
     return chip;
   }
 
-  let tabla = null, grupo = '', texto = '', filtro = null, tipo = '', fotos = '';
+  let tabla = null, grupo = '', texto = '', filtro = null, tipo = '', infoFiltro = '';
   // Filtro por lista de tickets pegada (tuerca): null = sin filtro; si no, el conjunto de códigos.
   let lista = null, faltantes = [];
   const codigo = v => String(v ?? '').trim().toUpperCase();
@@ -264,10 +264,8 @@
       return Array.isArray(lista) && lista.some(url => typeof url === 'string' && url.trim());
     });
   }
-  const coincideFotos = fila => !fotos || tieneFotos(fila) === (fotos === 'con');
-  const vinculados = new Set();
-  const coincideVinculos = fila => coincideFotos(fila) &&
-    [...vinculados].every(clave => fila['_fv_tiene_' + clave] === true);
+  const tieneInformacion = fila => fila['_fv_tiene_cotizacion'] === true || fila['_fv_tiene_caja'] === true || tieneFotos(fila);
+  const coincideInfo = fila => !infoFiltro || tieneInformacion(fila) === (infoFiltro === 'con');
   // El tipo (CM / PM / PLM) se recuerda por proyecto: elegir PLM en Claro no debe vaciar Entel.
   const claveTipo = 'fv-tipo:' + main.dataset.proyecto;
   const clavePestana = 'fv-estado:' + main.dataset.proyecto + (esEntel ? ':correctivo' : '');
@@ -301,35 +299,32 @@
   });
   const filtros = el('div', 'fv-filtros-vinculos');
   filtros.setAttribute('role', 'group');
-  filtros.setAttribute('aria-label', 'Vínculos del ticket');
-  const permisos = new Set((main.dataset.filtrosFlm || '').split(' '));
-  const opcionesVinculo = [
-    ['cotizacion', 'Con cotización', 'fa-file-invoice-dollar'],
-    ['caja', 'Con Caja Chica', 'fa-wallet'],
-    ['fotos', 'Con fotos', 'fa-camera'],
+  filtros.setAttribute('aria-label', 'Información del ticket');
+  const opcionesInfo = [
+    ['con', 'Con información', 'fa-circle-info'],
+    ['sin', 'Sin información', 'fa-circle-minus'],
   ];
-  for (const [clave, titulo, simbolo] of opcionesVinculo) {
-    if (clave !== 'fotos' && !permisos.has(clave)) continue;
+  const botonesInfo = [];
+  for (const [clave, titulo, simbolo] of opcionesInfo) {
     const b = el('button', 'fv-menu-item');
     b.type = 'button';
     b.dataset.vinculo = clave;
-    b.setAttribute('aria-pressed', 'false');
+    b.setAttribute('role', 'switch');
+    b.setAttribute('aria-checked', 'false');
     const interruptor = el('span', 'fv-interruptor');
     interruptor.setAttribute('aria-hidden', 'true');
     b.append(icono(simbolo), el('span', null, titulo), interruptor);
     b.addEventListener('click', ev => {
       ev.stopPropagation();
-      if (clave === 'fotos') {
-        fotos = fotos ? '' : 'con';
-        b.setAttribute('aria-pressed', String(!!fotos));
-        aplicar();
-        return;
-      }
-      if (vinculados.has(clave)) vinculados.delete(clave);
-      else vinculados.add(clave);
-      b.setAttribute('aria-pressed', String(vinculados.has(clave)));
+      infoFiltro = infoFiltro === clave ? '' : clave;
+      botonesInfo.forEach(x => {
+        const activo = infoFiltro === x.clave;
+        x.b.classList.toggle('activo', activo);
+        x.b.setAttribute('aria-checked', String(activo));
+      });
       aplicar();
     });
+    botonesInfo.push({b, clave});
     filtros.append(b);
   }
   barra.append(buscar, pestanas, acciones);
@@ -342,10 +337,9 @@
     const campos = tabla.getColumns().filter(c => c.getField() &&
       (c.isVisible() || /site|operat|operador|asignado|\bwo\b/i.test(c.getField()))).map(c => c.getField());
     const q = plano(texto.trim());
-    filtro = fila => (!lista || lista.has(codigo(fila._key))) && coincideVinculos(fila) && (!tipo || tipoDe(fila) === tipo) && (!grupo || claveEstado(fila) === grupo) && (!q || campos.some(c => plano(fila[c]).includes(q)));
+    filtro = fila => coincideInfo(fila) && (!tipo || tipoDe(fila) === tipo) && (!grupo || claveEstado(fila) === grupo) && (!q || campos.some(c => plano(fila[c]).includes(q)));
     tabla.addFilter(filtro);
     pintarPestanas();
-    pintarAvisoLista();
   }
 
   // ── Filtrar por lista de tickets: ventana solo para pegar los códigos; los casos se ven en la tabla ──
@@ -409,7 +403,7 @@
       const nombre = estadoDe(f) || 'Sin estado';
       if (clave === 'canceled') estadosDeCierre.add(nombre);
       else if (!etiquetas.has(clave)) etiquetas.set(clave, nombre);
-      if (coincideVinculos(f) && (!tipo || tipoDe(f) === tipo)) {
+      if (coincideInfo(f) && (!tipo || tipoDe(f) === tipo)) {
         total++;
         cuenta.set(clave, (cuenta.get(clave) || 0) + 1);
       }
@@ -475,13 +469,12 @@
       return b;
     };
     const cerrarMenu = () => { opciones.classList.remove('show'); $('btn-module-settings')?.setAttribute('aria-expanded', 'false'); };
-    const bLista = item('fv-abrir-lista', 'fa-list-check', 'Filtrar por lista de tickets', () => { cerrarMenu(); abrirLista(); });
     const bCols = item('fv-abrir-columnas', 'fa-table-columns', 'Columnas…', () => { cerrarMenu(); abrirColumnas(); });
     const bOrden = item('fv-abrir-orden', 'fa-arrow-down-short-wide', 'Ordenar columnas…', () => { cerrarMenu(); abrirOrden(); });
     const bImportar = item('fv-importar', 'fa-file-import', 'Importar', () => { cerrarMenu(); $('btn-top-import')?.click(); });
     if (!$('btn-top-import')) bImportar.hidden = true;
     const lista = el('div', 'fv-menu-lista');
-    lista.append(el('div', 'fv-menu-etiqueta', 'Filtrar tickets'), filtros, bLista, bCols, bOrden, bImportar);
+    lista.append(el('div', 'fv-menu-etiqueta', 'Filtrar tickets'), filtros, bCols, bOrden, bImportar);
     if (esAdmin() && configExcel().grupo_excel) {
       lista.append(item('fv-abrir-enlace', 'fa-cloud-arrow-down', 'Enlace', () => { cerrarMenu(); abrirEnlaceOneDrive(); }));
     }
@@ -685,22 +678,13 @@
       const clase = e === 'normal' ? 'fv-chip-sla-ok' : e.includes('violation') ? 'fv-chip-sla-mal' : '';
       return clase ? el('span', 'fv-chip ' + clase, v) : v;
     }});
-    // Acciones: botón redondo que abre el mismo detalle que el clic en el ticket (antes del N.º de ticket).
+    // El detalle se abre haciendo clic en el ticket. Aquí solo va el tiempo SLA (sin lápiz).
     if (clave) {
-      const ancho = conSla ? 168 : 92;
-      defs.splice(indice('_key'), 0, {title: 'Acciones', field: '_fv_acciones', headerSort: false, headerFilter: false, width: ancho, minWidth: ancho, hozAlign: 'left', download: false,
+      const ancho = conSla ? 92 : 30;
+      defs.splice(indice('_key'), 0, {title: conSla ? 'SLA' : 'Acciones', field: '_fv_acciones', visible: conSla, headerSort: false, headerFilter: false,
+        width: ancho, minWidth: ancho, hozAlign: 'left', download: false,
         formatter: celda => {
-          const b = el('button', 'fv-accion'); b.type = 'button'; b.title = 'Ver / editar';
-          b.setAttribute('aria-label', 'Ver o editar ' + (celda.getRow().getData()._key || ''));
-          b.append(icono('fa-pen'));
-          b.addEventListener('click', e => {
-            e.stopPropagation();
-            const destino = celda.getRow().getCell('_key')?.getElement();
-            (destino?.querySelector('.wo-link') || destino)?.click();
-          });
-
           const caja = el('div', 'fv-acciones-celda');
-          caja.append(b);
           if (conSla) caja.append(chipSla(celda.getRow().getData()));
           return caja;
         }});
@@ -711,12 +695,19 @@
       if (colNivel) poner(colNivel, {hozAlign: 'left', headerTooltip: 'Objetivo SLA según Fault Level: Crítica/Critical 4 h · Alta/Major 4 h · Media 6 h · Baja/Minor 48 h · Calidad 30 días',
         sorter: (a, b, filaA, filaB) => (objetivoEntel(filaA.getData()) ?? 1e9) - (objetivoEntel(filaB.getData()) ?? 1e9),
         formatter: celda => {
-          const f = celda.getRow().getData(), nivel = nivelEntel(f), horas = objetivoEntel(f);
+          const f = celda.getRow().getData(), nivel = nivelEntel(f), minutos = objetivoEntel(f);
           if (!nivel) return '';
           const clase = {critica: 'critica', critical: 'critica', alta: 'alta', major: 'alta', media: 'media', baja: 'baja', minor: 'baja', calidad: 'calidad'}[plano(nivel)];
           const chip = el('span', 'fv-nivel ' + (clase ? 'fv-nivel-' + clase : 'fv-nivel-otro'));
-          chip.title = horas === null ? nivel + ': sin objetivo de SLA' : nivel + ': SLA ' + horas + ' horas';
-          chip.append(el('span', null, nivel), el('span', 'fv-nivel-horas', horas === null ? '· sin regla' : horas >= 720 ? '· ' + horas / 24 + ' días' : '· ' + horas + ' h'));
+          const num = n => { const r = Math.round(n * 10) / 10; return Number.isInteger(r) ? String(r) : String(r).replace('.', ','); };
+          let texto = '· sin regla';
+          if (minutos !== null) {
+            if (minutos >= 1440) texto = '· ' + num(minutos / 1440) + ' días';
+            else if (minutos >= 60) texto = '· ' + num(minutos / 60) + ' h';
+            else texto = '· ' + Math.round(minutos) + ' min';
+          }
+          chip.title = minutos === null ? nivel + ': sin objetivo de SLA' : nivel + ': SLA ' + texto.replace('· ', '');
+          chip.append(el('span', null, nivel), el('span', 'fv-nivel-horas', texto));
           return chip;
         }});
     }

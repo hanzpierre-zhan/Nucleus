@@ -14671,6 +14671,7 @@ btnItem.onclick = () => cotRegAgregarFila();
 
 
     function abrirWoModal(row) {
+        if (FLM_SOLO_LECTURA && window.FlmDetalleLectura?.abrir && window.FlmDetalleLectura.abrir(row)) return;
         window.cotLimpiarFichaSustento?.();
         document.getElementById('cot-fechas-obra')?.remove();
         document.getElementById('cot-btn-guardar-sustento')?.remove();

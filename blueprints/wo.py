@@ -590,3 +590,124 @@ def api_wo_resolver():
             return jsonify({'found': True, 'proyecto_id': proy.id, 'proyecto_nombre': proy.nombre,
                             'key': wo, 'excel': True})
     return jsonify({'found': False}), 404
+
+@bp.route('/api/wo/relacionados')
+@login_required
+def api_wo_relacionados():
+    """Datos relacionados de un ticket en los m?dulos Material, Caja Chica y Operaciones."""
+    wo = (request.args.get('wo') or request.args.get('key') or '').strip()
+    modulo = (request.args.get('modulo') or '').strip().lower()
+    pid = request.args.get('proyecto_id', type=int) or session.get('current_proyecto_id')
+    if not wo:
+        return jsonify({'error': 'Falta el n?mero de WO.'}), 400
+    proyectos = get_menu_proyectos(session.get('user_id'), session.get('rol'))
+    if pid and not any(p.id == pid for p in proyectos):
+        return jsonify({'error': 'No tienes acceso a este ticket.'}), 403
+    wo_up = wo.upper()
+
+    if modulo == 'materiales':
+        from models import MaterialMovimiento
+        from services import material as mat
+        filas = (MaterialMovimiento.query
+                 .filter(func.upper(func.trim(MaterialMovimiento.ticket)) == wo_up)
+                 .order_by(MaterialMovimiento.fecha.desc(), MaterialMovimiento.id.desc()).all())
+        lista = []
+        for f in filas:
+            d = mat.a_dict(f)
+            d['fecha'] = f.fecha.strftime('%d/%m/%Y') if f.fecha else ''
+            d['foto_url'] = url_for('material.foto', rid=f.id) if getattr(f, 'foto', '') else ''
+            lista.append(d)
+        return jsonify({'lista': lista})
+
+    if modulo == 'caja_chica':
+        from sqlalchemy import or_
+        from sqlalchemy.orm import selectinload
+        from models import CajaChicaSolicitud
+        from services import caja_chica as cc
+        patron = '%' + wo.lower() + '%'
+        filas = (CajaChicaSolicitud.query
+                 .filter(CajaChicaSolicitud.estado != 'ELIMINADO')
+                 .filter(or_(func.lower(func.coalesce(CajaChicaSolicitud.historial, '')).like(patron),
+                             func.lower(func.coalesce(CajaChicaSolicitud.motivo, '')).like(patron)))
+                 .options(selectinload(CajaChicaSolicitud.items))
+                 .order_by(CajaChicaSolicitud.id.desc()).all())
+        def url_foto(sid, nombre):
+            return url_for('caja_chica.foto', sid=sid, nombre=nombre) if nombre else ''
+        lista = []
+        for sol in filas:
+            try:
+                d = cc.a_dict(sol, gestion=True)
+            except Exception:
+                continue
+            form = d.get('formulario') or {}
+            wos = [x.strip().upper() for x in re.split(r'[,;|\n]+', str(form.get('wo') or '')) if x.strip()]
+            textos = [str(d.get('motivo') or '')] + [str((i or {}).get('descripcion') or '') for i in (d.get('items') or [])]
+            if wo_up not in wos and not any(wo_up in t.upper() for t in textos):
+                continue
+            items, nombres_fotos = [], []
+            for it in (d.get('items') or []):
+                item = dict(it)
+                fotos = [{'nombre': n, 'url': url_foto(sol.id, n)} for n in (item.get('fotos') or []) if isinstance(n, str) and n]
+                evidencias = [{'nombre': n, 'url': url_foto(sol.id, n)} for n in (item.get('evidencias') or []) if isinstance(n, str) and n]
+                if isinstance(item.get('evidencia'), str) and item['evidencia'] and not any(e['nombre'] == item['evidencia'] for e in evidencias):
+                    evidencias.append({'nombre': item['evidencia'], 'url': url_foto(sol.id, item['evidencia'])})
+                item['fotos_url'] = fotos
+                item['evidencias_url'] = evidencias
+                nombres_fotos.extend(x['nombre'] for x in fotos + evidencias)
+                items.append(item)
+            fotos_extra = [{'nombre': n, 'url': url_foto(sol.id, n)} for n in cc.fotos_de(sol) if n and n not in nombres_fotos]
+            lista.append({
+                'id': sol.id, 'codigo': d.get('codigo') or '', 'estado': d.get('estado') or '',
+                'estado_texto': cc.ESTADO_SOLICITUD.get(d.get('estado') or '', d.get('estado') or ''),
+                'proyecto': d.get('proyecto') or '', 'tecnico': d.get('tecnico') or '', 'documento': d.get('documento') or '',
+                'motivo': d.get('motivo') or '', 'banco': d.get('banco') or '', 'cuenta': d.get('cuenta') or '',
+                'total': d.get('total') or '', 'creado': d.get('creado') or '', 'site': form.get('site') or '',
+                'wo': form.get('wo') or '', 'deposito_fecha': d.get('deposito_fecha') or '',
+                'deposito_monto': d.get('deposito_monto') or '',
+                'validado_por': d.get('validado_por_nombre') or d.get('validado_por') or '',
+                'items': items, 'fotos_extra': fotos_extra,
+            })
+        return jsonify({'lista': lista})
+
+    if modulo == 'operaciones':
+        from services import operaciones_modulo as om
+        proy = Proyecto.query.filter_by(nombre='Cotizaciones').first()
+        if not proy:
+            return jsonify({'lista': []})
+        patron = '%' + wo.lower() + '%'
+        candidatas = (NucleusData.query.filter_by(proyecto_id=proy.id)
+                      .filter(func.lower(func.coalesce(NucleusData.data_json, '')).like(patron))
+                      .order_by(NucleusData.id.desc()).all())
+        lista = []
+        for fila in candidatas:
+            try:
+                datos = json.loads(fila.data_json or '{}')
+            except Exception:
+                continue
+            if not isinstance(datos, dict) or not om.aprobada_cliente(datos):
+                continue
+            wos = [x.strip().upper() for x in re.split(r'[,;|\n]+', str(datos.get('NUMERO WO') or '')) if x.strip()]
+            ejec = datos.get('_EJECUCION_WO') if isinstance(datos.get('_EJECUCION_WO'), dict) else {}
+            if wo_up not in wos and wo_up.casefold() not in {str(k).casefold() for k in ejec}:
+                continue
+            f = om.fila_operacion(fila.id, fila.key_value, datos)
+            fotos = []
+            rep = f.get('reporte') if isinstance(f.get('reporte'), dict) else {}
+            for u in (rep.get('fotos') or []):
+                if isinstance(u, str) and u.strip():
+                    fotos.append(u.strip())
+            for u in om.fotos_ficha_sustento(datos):
+                if isinstance(u, str) and u.strip():
+                    fotos.append(u.strip())
+            for u in (f.get('fotos_pago') or []):
+                if isinstance(u, str) and u.strip():
+                    fotos.append(u.strip())
+            for k in ('foto_pago', 'comprobante_foto', 'extorno_foto'):
+                u = f.get(k) or ''
+                if isinstance(u, str) and u.strip():
+                    fotos.append(u.strip())
+            f['fotos'] = list(dict.fromkeys(fotos))
+            lista.append(f)
+        return jsonify({'lista': lista})
+
+    return jsonify({'error': 'M?dulo no v?lido.'}), 400
