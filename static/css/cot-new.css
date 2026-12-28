@@ -1,5 +1,10 @@
 /* Cot_New: lo propio de Cotizaciones; el resto viene de caja-chica.css. */
 .cn-gestion .cc-tab { border-color: color-mix(in srgb, var(--cc-color) 55%, transparent); }
+/* Grupos de pestañas: Cotización · Pago · Cierre */
+.cn-gestion .cn-tabs-grupos { align-items: center; justify-content: safe center; }
+.cn-gestion .cn-tab-grupo { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.cn-gestion .cn-tab-grupo + .cn-tab-grupo { position: relative; margin-left: 4px; padding-left: 12px; }
+.cn-gestion .cn-tab-grupo + .cn-tab-grupo::before { content: ""; position: absolute; left: 0; top: 15%; bottom: 15%; width: 1px; background: var(--ios-hairline); }
 .cn-gestion .cn-nuevo-registro {
   display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
   border-radius: 7px; border: 1px solid color-mix(in srgb, currentColor 28%, transparent);

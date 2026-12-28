@@ -66,7 +66,7 @@ def test_editar_campos_estado_es_desplegable_y_mueve_de_pestana(app, auth_client
             ok.click()
             # Ya no está en Atendido; sí aparece en Cotizaciones con el nuevo estado.
             pw.expect(pagina.locator('#cn-lista a.cc-codigo-link', has_text=clave)).to_have_count(0)
-            pagina.locator('.cn-tab[data-tab="cotizaciones"]').click()
+            pagina.locator('.cn-tab[data-tab="aprobacion"]').click()
             pw.expect(pagina.locator('#cn-lista a.cc-codigo-link', has_text=clave)).to_be_visible()
             assert re.search(r'\bEn Aprobación\b', pagina.locator('#cn-lista').inner_text())
             navegador.close()

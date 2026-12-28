@@ -48,6 +48,7 @@
   // Muestra el nombre completo del usuario de Nucleus (rhuaman → Ricardo Huaman).
   const nombreDe = u => usuarios[String(u || '').trim().toLowerCase()] || u;
   const TAB_COTIZACIONES = 'cotizaciones';
+  const TAB_APROBACION = 'aprobacion';
   const etapasCotizacion = ['registro', 'cliente'];
   const botonPendientes = $('cn-solo-pendientes');
   const botonCargadas = $('cn-facturas-cargadas');
@@ -60,8 +61,9 @@
   try { tab = localStorage.getItem('cn-tab') || tab; } catch (_) {}
   if (!Object.hasOwn(NOMBRE_TAB, tab)) tab = TAB_COTIZACIONES;
   const enPestana = (c, pestana) => {
-    return pestana === TAB_COTIZACIONES
-      ? etapasCotizacion.includes(c.pestanas[0]) : c.pestanas.includes(pestana);
+    if (pestana === TAB_COTIZACIONES) return c.pestanas[0] === 'registro';
+    if (pestana === TAB_APROBACION) return c.pestanas[0] === 'cliente';
+    return c.pestanas.includes(pestana);
   };
 
   // Fecha guardada como '2026-11-07 15:57' o '07/11/2026': se ordena por su valor real.
@@ -250,8 +252,10 @@
   };
   // Orden general (se puede arrastrar); cada pestaña muestra solo las suyas.
   let columnas = Object.keys(COLUMNAS);
-  const columnaVisible = id => id === 'falta' ? soloPendientes : COLUMNAS[id]?.tabs.some(t => tab === TAB_COTIZACIONES
-    ? etapasCotizacion.includes(t) : t === tab);
+  const columnaVisible = id => id === 'falta' ? soloPendientes : COLUMNAS[id]?.tabs.some(t =>
+    (tab === TAB_COTIZACIONES && t === 'registro') ||
+    (tab === TAB_APROBACION && t === 'cliente') ||
+    t === tab);
   const columnasTab = () => columnas.filter(columnaVisible);
   function estadoTexto(c) {
     if (['cajachica', 'proveedor', 'transito', 'oc'].includes(c.pestanas[0])) {
@@ -935,7 +939,7 @@
       const ok = await (window.nucleusConfirm ? window.nucleusConfirm('Se descargará el PDF de ' + (c['N° COTIZACION'] || c.key) + ' por ' + dinero(s) + (enCliente ? ' con los cambios. Seguirá en aprobación.' : ' y quedará en aprobación.'),
         'Generar cotización', {okText: 'Generar', circular: true}) : confirm('¿Generar la cotización?'));
       if (!ok) { await cargar(); return; }
-      await generarClave(c.key); dialogo.close(); seleccionarPestana(TAB_COTIZACIONES); await cargar();
+      await generarClave(c.key); dialogo.close(); seleccionarPestana(TAB_APROBACION); await cargar();
     };
     // Plantilla de ítems en Excel: se descarga, se llena y se carga aquí mismo (reemplaza los ítems del editor).
     const bajarPlantilla = async () => {
@@ -1074,7 +1078,7 @@
   }
   async function regresarACotizaciones(c) {
     const ok = await (window.nucleusConfirm ? window.nucleusConfirm(
-      (c['N° COTIZACION'] || c.key) + ' volverá a la pestaña Cotizaciones. Se limpiarán la aprobación, el pago y el tipo de atención registrados.',
+      (c['N° COTIZACION'] || c.key) + ' volverá a Pdt. Aprobación. Se limpiarán la aprobación, el pago y el tipo de atención registrados.',
       'Regresar a Cotizaciones', {okText: 'Regresar', circular: true})
       : confirm('¿Regresar a Cotizaciones?'));
     if (!ok) return;
@@ -1084,8 +1088,8 @@
     if (!r.ok) { avisar(j.error || 'No se pudo regresar a Cotizaciones.'); return; }
     if (dialogo.open) dialogo.close();
     await cargar();
-    seleccionarPestana(TAB_COTIZACIONES);
-    avisar((c['N° COTIZACION'] || c.key) + ' regresó a Cotizaciones.');
+    seleccionarPestana(TAB_APROBACION);
+    avisar((c['N° COTIZACION'] || c.key) + ' regresó a Pdt. Aprobación.');
   }
   async function moverACompras(c) {
     const ok = await (window.nucleusConfirm ? window.nucleusConfirm(
@@ -1998,7 +2002,7 @@
   }
   function accionesDe(c) {
     const regular = modoRegularizacion && !!c.regularizable;
-    const p = tab === TAB_COTIZACIONES ? (regular ? 'regular_cot' : c.pestanas[0]) : tab;
+    const p = (tab === TAB_COTIZACIONES || tab === TAB_APROBACION) ? (regular ? 'regular_cot' : c.pestanas[0]) : tab;
     const lista = [];
     function verFotosPago(c) {
       const fotos = fotosDeposito(c);
@@ -2051,8 +2055,11 @@
       ['Quitar de Compras', 'cn-azul', 'fa-rotate-left', () => quitarDeCompras(c)]);
     if (puedeGestionar && ['cajachica', 'transito', 'proveedor', 'oc', 'atendido'].includes(p)) lista.push(
       ['Regresar a Cotizaciones', 'cn-azul', 'fa-rotate-left', () => regresarACotizaciones(c)]);
-    if (soloPendientes && c.pestanas.includes('pendientes')) lista.push(
-      ['WO/Site', 'cn-naranja', 'fa-location-dot', () => completarWoSite(c)]);
+    const enCotizacion = p === 'registro' || p === 'cliente';
+    if (puedeGestionar && (enCotizacion || (soloPendientes && c.pestanas.includes('pendientes')))) {
+      const falta = !!faltaWoSite(c);
+      lista.push([falta ? 'Agregar CM / Site' : 'Editar CM / Site', 'cn-naranja', 'fa-location-dot', () => completarWoSite(c)]);
+    }
     agregarFoto();
     return lista;
   }
@@ -2064,7 +2071,7 @@
     const caja = el('section', 'cc-ficha cn-aprobacion');
     const h = el('h4', 'cc-ficha-titulo'); h.append(icono('fa-location-dot'), el('span', null, 'N.º WO y site')); caja.append(h);
     const faltan = [sinDato(c['NUMERO WO']) && 'N.º WO', sinDato(c['NOMBRE SITE']) && 'site'].filter(Boolean);
-    caja.append(el('p', 'cc-nota', 'Falta: ' + faltan.join(' y ') + (c['NUMERO WO'] && sinDato(c['NUMERO WO']) ? ' (dice "' + c['NUMERO WO'] + '")' : '') + '.'));
+    caja.append(el('p', 'cc-nota', faltan.length ? 'Falta: ' + faltan.join(' y ') + (c['NUMERO WO'] && sinDato(c['NUMERO WO']) ? ' (dice "' + c['NUMERO WO'] + '")' : '') + '.' : 'Puedes agregar o corregir el CM (N.º WO) y el site.'));
     const selWo = selectorChips({valores: partes(c['NUMERO WO']), placeholder: 'Agregar WO…', buscar: t => buscarWosDe(proyectoFlm, t)});
     campo(caja, 'N.º WO (puedes elegir varios)', selWo);
     const selSite = selectorChips({valores: partes(c['NOMBRE SITE']), placeholder: 'Agregar site…', mayusculas: false, buscar: t => buscarSitesDe(proyectoFlm, t)});

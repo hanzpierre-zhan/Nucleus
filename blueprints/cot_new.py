@@ -355,8 +355,18 @@ def pagina():
             responsables_todos.append([uid, etiqueta])
     responsables_todos.sort(key=lambda x: x[1].casefold())
     rol = str(session.get('rol') or '').strip().lower()
-    pestanas_vista = (('cotizaciones', 'Cotizaciones', 'fa-file-invoice', '#2563eb'), *PESTANAS[2:])
-    return render_template('cot_new.html', pestanas=pestanas_vista, proyecto_id=modulo.id, tipos_concepto=list(CATALOGO),
+    pestanas_vista = (
+        ('cotizaciones', 'Cotizaciones', 'fa-file-invoice', '#2563eb'),
+        ('aprobacion', 'Pdt. Aprobación', 'fa-hourglass-half', '#f08a1c'),
+        *PESTANAS[2:],
+    )
+    por_clave = {p[0]: p for p in pestanas_vista}
+    grupos_vista = (
+        ('Cotización', [por_clave[k] for k in ('cotizaciones', 'aprobacion')]),
+        ('Pago', [por_clave[k] for k in ('cajachica', 'transito', 'proveedor', 'oc')]),
+        ('Cierre', [por_clave[k] for k in ('compras', 'atendido', 'cancelado')]),
+    )
+    return render_template('cot_new.html', pestanas=pestanas_vista, pestanas_grupos=grupos_vista, proyecto_id=modulo.id, tipos_concepto=list(CATALOGO),
                            subtipos_concepto=CATALOGO,
                            solicitantes=solicitantes(),
                            nombres_cliente=NOMBRES_CLIENTE, supervisores=SUPERVISORES, supervisores_cliente=SUPERVISORES_CLIENTE,
