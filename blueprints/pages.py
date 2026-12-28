@@ -227,7 +227,26 @@ def index():
     flm_excel_aviso = ''
     flm_excel_enlace = ''
     flm_filas, flm_columnas, flm_campo = [], [], ''
+    vista_operativa = ''
+    if proy_actual_nombre in FLM_NOMBRES and not contexto_recursos():
+        from blueprints.operaciones import _proyecto_y_restricciones, renderizar_tablero
+        clave_operativa = proy_actual_nombre.removeprefix('FLM - ').lower()
+        proyecto_operativo, restricciones_operativas = _proyecto_y_restricciones(clave_operativa)
+        vistas_operativas_flm = proyecto_operativo is not None
+        vista_defecto = 'tickets' if request.args.get('wo') else 'sla'
+        vista_operativa = (request.args.get('vista') or vista_defecto).strip().lower()
+        if vista_operativa not in ('sla', 'tickets', 'cuadrillas', 'actividad'):
+            vista_operativa = vista_defecto
+        if vistas_operativas_flm and vista_operativa == 'sla':
+            from blueprints.sla import renderizar_proyecto
+            return renderizar_proyecto(clave_operativa.upper(), proyecto_operativo.id)
+        if vistas_operativas_flm and vista_operativa in ('cuadrillas', 'actividad'):
+            return renderizar_tablero(proyecto_operativo, restricciones_operativas, clave_operativa,
+                                      vista_operativa=vista_operativa)
+        if not vistas_operativas_flm:
+            vista_operativa = ''
     if flm_grupo_excel:
+        # Solo la tabla de Tickets necesita leer el Excel aquí; SLA carga por su API.
         from services import flm_excel as flm_excel_srv
         flm_excel_enlace = flm_excel_srv.enlace_actual(flm_operador)
         flm_excel_activo = True
@@ -240,18 +259,6 @@ def index():
                     flm_operador.capitalize(), str(exc)[:180])
         else:
             flm_excel_aviso = 'No hay enlace de OneDrive configurado para %s.' % flm_operador.capitalize()
-    if proy_actual_nombre in FLM_NOMBRES and not contexto_recursos():
-        from blueprints.operaciones import _proyecto_y_restricciones, renderizar_tablero
-        clave_operativa = proy_actual_nombre.removeprefix('FLM - ').lower()
-        proyecto_operativo, restricciones_operativas = _proyecto_y_restricciones(clave_operativa)
-        vistas_operativas_flm = proyecto_operativo is not None
-        vista_operativa = request.args.get('vista', '')
-        if vistas_operativas_flm and vista_operativa == 'sla':
-            from blueprints.sla import renderizar_proyecto
-            return renderizar_proyecto(clave_operativa.upper(), proyecto_operativo.id)
-        if vistas_operativas_flm and vista_operativa in ('cuadrillas', 'actividad'):
-            return renderizar_tablero(proyecto_operativo, restricciones_operativas, clave_operativa,
-                                      vista_operativa=vista_operativa)
     if proy_actual_nombre == 'Dataper':
         from services.personal import configurar
         manual_cols_data = configurar(manual_cols_data)
@@ -611,6 +618,7 @@ def index():
                           puede_cotizaciones=puede_coti,
                           puede_rendicion=puede_rend,
                           filtros_flm=filtros_flm, vistas_operativas_flm=vistas_operativas_flm,
+                          vista_operativa='' if vista_operativa == 'tickets' else vista_operativa,
                           flm_solo_lectura=flm_excel_activo, flm_onedrive_link=flm_excel_enlace,
                           flm_excel_aviso=flm_excel_aviso, flm_operador=flm_operador,
                           flm_grupo_excel=flm_grupo_excel)

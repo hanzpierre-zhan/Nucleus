@@ -8,6 +8,7 @@ import re
 
 from services.dashboard_claro import region
 from services.dashboard_integratel import instante, normalizar
+from services.sla_calculo import calcular as calcular_sla
 
 _CERRADO = ('completed', 'closed', 'complete', 'close')
 _CANCELADO = ('canceled', 'cancelled')
@@ -103,9 +104,9 @@ CAMPOS = {
         'estado': ('Ticket Status', 'Estado de la tarea (WO State)'),
         'creado': ('CreateTime(create)', 'Fecha de creación (WO Creation date)'),
         'despacho': ('dispatch_time', 'Fecha de creación (WO Creation date)'), 'llegada': ('arrive_time',),
-        # Muchos WO cerrados del Excel no traen fecha de complete/close: último respaldo, cierre del TT.
-        'cierre': ('SubmitTime(complete)', 'complete_time', 'Fecha y hora de WO a estado complete', 'Fecha y hora de WO a estado close',
-                   'Hora de Cierre del TT'),
+        # El cierre oficial de Entel es Closure Time; se conservan los respaldos antiguos.
+        'cierre': ('Closure Time', 'SubmitTime(complete)', 'complete_time', 'Fecha y hora de WO a estado complete',
+                   'Fecha y hora de WO a estado close', 'Hora de Cierre del TT'),
         'cancelacion': ('Cancel Time', 'Fecha y hora de cancelación de WO', 'FECHA CAMBIO ESTADO'), 'sla': ('SLA Status',),
         'oficina': ('fm_office', 'Departamento'), 'contrata': ('Contractor', 'CONTRATA'),
         'tecnico': ('assign_to_fme', 'Nombre de personal FLM asignado', 'TECNICO ASIGNADO'), 'rm': ('Region Manager(create)', 'O&M asignado'),
@@ -174,18 +175,18 @@ def indicadores(registros, operador='CLARO', dataper=None):
         estado = text('estado').casefold()
         cancelado = estado in _CANCELADO or estado == 'cancel'
         primer_cierre = operador == 'INTEGRATEL' and bool(str(d.get(normalizar('First Complete Time')) or '').strip())
-        completado = (estado in _CERRADO or primer_cierre) and not cancelado
         creado, despacho = instante(text('creado')), instante(text('despacho'))
-        cierre = instante(text('cierre')) if completado else None
         sla_txt = text('sla')
         sla = True if sla_txt.casefold() == 'normal' else False if sla_txt.casefold() in ('sla_violation', 'milestone_broken') else None
-        if operador == 'ENTEL' and sla is None and completado and creado and cierre:
-            # Formato en español: no trae SLA Status; cumple si se completó dentro del objetivo del Fault Level.
-            objetivo = OBJETIVO_ENTEL_HORAS.get(normalizar_texto(text('objetivo_nivel')).lower())
-            if objetivo:
-                from datetime import datetime
-                usado = (datetime.fromisoformat(cierre) - datetime.fromisoformat(despacho or creado)).total_seconds() / 3600
-                sla, sla_txt = usado <= objetivo, ('normal' if usado <= objetivo else 'sla_violation')
+        calculo = None
+        if operador in ('CLARO', 'INTEGRATEL', 'ENTEL') and not cancelado:
+            calculo = calcular_sla(operador, raw, ticket)
+            if calculo:
+                sla_txt = str(calculo.get('sla_status') or sla_txt)
+                sla = True if sla_txt.casefold() == 'normal' else False if sla_txt.casefold() in ('sla_violation', 'milestone_broken') else sla
+        completado = ((calculo['cerrado'] if calculo else (estado in _CERRADO or primer_cierre))) and not cancelado
+        cierre = instante(calculo['fin']) if calculo and completado and calculo.get('fin') else (
+            instante(text('cierre')) if completado and operador == 'PEXT' else None)
         if operador == 'PEXT' and completado and creado and cierre:
             # PEXT no trae SLA Status: cumple si se completó dentro de las horas de respuesta (Hrs Respuesta).
             objetivo = _horas(text('objetivo_horas'))

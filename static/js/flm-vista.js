@@ -97,7 +97,7 @@
     if (/cancel/.test(estado)) return null;
     let tipo = String(f['Task Type'] || '').trim().toUpperCase();
     if (!['CM', 'PM', 'PLM'].includes(tipo)) tipo = (String(f._key || '').toUpperCase().match(/^(CM|PLM|PM)\b/) || [])[1] || '';
-    if (!tipo) return null;
+    if (!tipo || tipo === 'PLM') return null;
     const inicio = fecha(tipo === 'CM' ? f['Dispatch Time'] : f['Arrive Time']);
     const objetivo = Number(f['SLA Hour']) > 0 ? Number(f['SLA Hour']) : null;
     if (!inicio) return {clase: 'fv-sla-gris', icono: 'fa-hourglass-start', texto: 'Sin inicio', ayuda: (tipo === 'CM' ? 'Falta Dispatch Time' : 'Falta Arrive Time')};
@@ -111,17 +111,28 @@
     return abierto(m ? m.neto : (Date.now() - inicio) / 60000, objetivo, m && m.pausa ? ' · parada de reloj ' + duracion(m.pausa) : '');
   }
 
-  const OBJETIVO_ENTEL = {critica: 4, critical: 4, alta: 4, major: 4, media: 6, baja: 48, minor: 48, calidad: 720};  // calidad = 30 días
+  const OBJETIVO_ENTEL = {critica: 4, critical: 4, alta: 4, major: 4, media: 6, baja: 48, minor: 48, calidad: 720};  // respaldo si no viene SLA Target Time
   const nivelEntel = f => String(f['Fault Level(create)'] || f['Fault Level'] || '').trim();
-  const objetivoEntel = f => OBJETIVO_ENTEL[plano(nivelEntel(f))] ?? null;
   const pausaEntel = f => { const s = Number(String(f['Total SLA Pause Duration'] ?? '').trim()); return s > 0 ? s / 60 : 0; };  // segundos → minutos
+  const inicioEntel = f => fecha(f['dispatch_time'] || f['Fecha de creación (WO Creation date)']);
+  // Objetivo en minutos: se usa el SLA Target Time del archivo (ya incluye la pausa).
+  const objetivoEntel = f => {
+    const inicio = inicioEntel(f), target = fecha(f['SLA Target Time']);
+    if (target && inicio) {
+      const minutos = (target - inicio) / 60000 - pausaEntel(f);
+      return minutos > 0 ? minutos : null;
+    }
+    const horas = OBJETIVO_ENTEL[plano(nivelEntel(f))];
+    return horas ? horas * 60 : null;
+  };
   // Minutos netos de SLA (sin la parada de reloj); fin = null si sigue abierto.
-  // Formato en español: no trae dispatch_time; se mide desde la creación hasta el paso a complete (o close).
+  // El cierre oficial es Closure Time; el respaldo antiguo es SubmitTime(complete) / complete_time.
   function medidaEntel(f) {
-    const inicio = fecha(f['dispatch_time'] || f['Fecha de creación (WO Creation date)']);
+    const inicio = inicioEntel(f);
     if (!inicio) return null;
-    const fin = fecha(f['SubmitTime(complete)'] || f['complete_time']
-      || f['Fecha y hora de WO a estado complete'] || f['Fecha y hora de WO a estado close'] || f['Hora de Cierre del TT']);
+    const cerrado = /complet|close/.test(plano(estadoDe(f)));
+    const fin = cerrado ? fecha(f['Closure Time'] || f['SubmitTime(complete)'] || f['complete_time']
+      || f['Fecha y hora de WO a estado complete'] || f['Fecha y hora de WO a estado close'] || f['Hora de Cierre del TT']) : null;
     return {fin, neto: Math.max(0, ((fin || Date.now()) - inicio) / 60000 - pausaEntel(f))};
   }
   // SLA Cobra: "normal" si el tiempo neto no pasó el objetivo; "sla_violation" si lo pasó.
@@ -141,16 +152,21 @@
     const pausa = limite ? Math.max(0, (limite - inicio) / 60000 - objetivo) : 0;
     return {fin, neto: ((fin || Date.now()) - inicio) / 60000 - pausa, objetivo, pausa};
   }
-  // Integratel (coincide con su Sla Status en el 99 % de los CM):
-  //   CM: Dispatch Time → First Complete Time (el primer cierre; si lo rechazan y se reabre, eso no cuenta) − pausas
-  //       (First…Fifth Pause → Resume Time), contra Sla (minutos).
-  //   PM / PLM no traen Sla: el límite es Require Finish Time (objetivo = Require Finish Time − Dispatch Time).
+  // Integratel:
+  //   CM: Fault First Occur Time (luego Createtime/Dispatch) → First Complete Time (primer cierre) − pausas,
+  //       contra Sla (minutos).
+  //   PM: Dispatch Time (luego Createtime) → First Complete Time, contra Require Finish Time.
+  //   PLM se omite.
   const rechazosIntegratel = f => { const n = Number(String(f['Reject Counter'] ?? '').trim()); return n > 0 ? n : 0; };
+  const inicioIntegratel = f => {
+    if (tipoDe(f) === 'CM') return fecha(f['Fault First Occur Time'] || f['Createtime'] || f['Create Time'] || f['Dispatch Time']);
+    return fecha(f['Dispatch Time'] || f['Createtime'] || f['Create Time']);
+  };
   function medidaIntegratel(f) {
     if (/cancel/.test(plano(f['Task Status']))) return null;
-    const inicio = fecha(f['Dispatch Time']);
+    const inicio = inicioIntegratel(f);
     if (!inicio) return null;
-    const cerrado = /complet|closed/.test(plano(f['Task Status']));
+    const cerrado = /complet|closed/.test(plano(f['Task Status'])) || !!String(f['First Complete Time'] || '').trim();
     const fin = cerrado ? fecha(f['First Complete Time'] || f['Complete Time']) : null;
     if (cerrado && !fin) return null;
     const hasta = fin || new Date();
@@ -172,7 +188,7 @@
   function slaIntegratel(f) {
     if (/cancel/.test(plano(f['Task Status']))) return null;
     const m = medidaIntegratel(f);
-    if (!m) return {clase: 'fv-sla-gris', icono: 'fa-hourglass-start', texto: 'Sin inicio', ayuda: 'Falta Dispatch Time'};
+    if (!m) return {clase: 'fv-sla-gris', icono: 'fa-hourglass-start', texto: 'Sin inicio', ayuda: 'Falta Fault First Occur Time / Dispatch Time'};
     const pausa = m.pausa ? ' · parada de reloj ' + duracion(m.pausa) : '';
     const meta = m.objetivo ? ' · objetivo ' + duracion(m.objetivo) : tipoDe(f) === 'CM' ? ' · sin Sla' : ' · sin Require Finish Time';
     const rech = rechazosIntegratel(f) ? ' · rechazado ' + rechazosIntegratel(f) + ' vez/veces (cuenta hasta el primer cierre)' : '';
@@ -186,6 +202,7 @@
   }
   // SLA Cobra: "normal" si el tiempo neto no pasó el objetivo; "sla_violation" si lo pasó (abiertos: solo si ya venció).
   function slaCobra(f) {
+    if (tipoDe(f) === 'PLM') return '';
     if (esIntegratel) {
       if (/cancel/.test(plano(f['Task Status']))) return '';
       if (tipoDe(f) === 'CM' && !(Number(f['Sla']) > 0)) return 'sin_sla';
@@ -204,27 +221,27 @@
       if (m.neto > m.objetivo) return 'sla_violation';
       return m.fin ? 'normal' : '';
     }
-    const m = medidaEntel(f), horas = objetivoEntel(f);
-    if (!m || horas === null) return '';
-    if (m.neto > horas * 60) return 'sla_violation';
+    const m = medidaEntel(f), objetivo = objetivoEntel(f);
+    if (!m || objetivo === null) return '';
+    if (m.neto > objetivo) return 'sla_violation';
     return m.fin ? 'normal' : '';
   }
   function slaEntel(f) {
     if (/cancel/.test(plano(estadoDe(f)))) return null;
-    const m = medidaEntel(f), horas = objetivoEntel(f);
+    const m = medidaEntel(f), objetivo = objetivoEntel(f);
     if (!m) return {clase: 'fv-sla-gris', icono: 'fa-hourglass-start', texto: 'Sin inicio', ayuda: 'Falta dispatch_time / Fecha de creación'};
     const pausa = pausaEntel(f) ? ' · parada de reloj ' + duracion(pausaEntel(f)) : '';
     if (!m.fin) {
       // Abierto: muestra el tiempo que va transcurriendo (sin la parada de reloj); el color dice cómo va.
-      const estado = abierto(m.neto, horas === null ? null : horas * 60, pausa);
+      const estado = abierto(m.neto, objetivo, pausa);
       return {...estado, icono: 'fa-stopwatch', texto: duracion(m.neto), ayuda: 'Transcurrido ' + duracion(m.neto) + ' · ' + estado.ayuda};
     }
     const cobra = slaCobra(f), data = plano(f['SLA Status']);
     const contraste = data && cobra && data !== cobra ? ' · ⚠ la data dice ' + f['SLA Status'] : '';
     return cerrado(cobra === 'normal', cobra === 'sla_violation', m.neto,
-      (horas === null ? ' · sin objetivo (Fault Level ' + (nivelEntel(f) || 'vacío') + ')' : ' · objetivo ' + horas + ' h') + pausa + contraste);
+      (objetivo === null ? ' · sin objetivo (Fault Level ' + (nivelEntel(f) || 'vacío') + ')' : ' · objetivo ' + duracion(objetivo)) + pausa + contraste);
   }
-  const sla = f => (esEntel ? slaEntel(f) : esIntegratel ? slaIntegratel(f) : slaClaro(f));
+  const sla = f => (tipoDe(f) === 'PLM' ? null : esEntel ? slaEntel(f) : esIntegratel ? slaIntegratel(f) : slaClaro(f));
   function chipSla(f) {
     const s = sla(f);
     if (!s) return el('span', 'fv-sla fv-sla-vacio', '—');
@@ -254,7 +271,8 @@
   // El tipo (CM / PM / PLM) se recuerda por proyecto: elegir PLM en Claro no debe vaciar Entel.
   const claveTipo = 'fv-tipo:' + main.dataset.proyecto;
   const clavePestana = 'fv-estado:' + main.dataset.proyecto + (esEntel ? ':correctivo' : '');
-  try { grupo = localStorage.getItem(clavePestana) || ''; tipo = localStorage.getItem(claveTipo) || ''; } catch (_) {}
+  try { grupo = localStorage.getItem(clavePestana) || ''; } catch (_) {}
+  // El selector CM/PM/PLM queda oculto por ahora; los tickets se ven todos en la pestaña.
   // Tipo de ticket: Task Type (CM, PM o PLM); si no lo trae, el prefijo del N.º de ticket (CM-…, PM-…, PLM-…).
   const tipoDe = f => {
     const t = String(f['Task Type'] || f['Tipo tarea'] || '').trim().toUpperCase();
@@ -314,7 +332,7 @@
     });
     filtros.append(b);
   }
-  barra.append(buscar, pestanas, tipos, acciones);
+  barra.append(buscar, pestanas, acciones);
   gestion.append(barra);
   let espera;
   buscar.addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(() => { texto = buscar.value; aplicar(); }, 200); });
@@ -792,7 +810,7 @@
   }
   // Para el Excel: SLA Cobra y la duración neta (sin parada de reloj) de cada fila.
   function extrasExport(f) {
-    if (!conSla || /cancel/.test(plano(estadoDe(f)))) return null;
+    if (!conSla || tipoDe(f) === 'PLM' || /cancel/.test(plano(estadoDe(f)))) return null;
     const m = esEntel ? medidaEntel(f) : esIntegratel ? medidaIntegratel(f) : medidaClaro(f);
     const neto = m ? Math.max(0, Math.round(m.neto)) : null;
     return {'SLA Cobra': slaCobra(f) || '', 'Duración SLA': neto === null ? '' : duracion(neto), 'Duración SLA (min)': neto === null ? '' : neto};

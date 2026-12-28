@@ -3,9 +3,9 @@
 {% block content %}
 {# SLA con el diseño de Caja Chica: pestañas por proyecto, indicadores, casos abiertos por urgencia y cumplimiento por técnico. #}
 <link rel="stylesheet" href="/static/css/caja-chica.css?v=115">
-<link rel="stylesheet" href="/static/css/sla.css?v=13">
+<link rel="stylesheet" href="/static/css/sla.css?v=22">
 <section class="cc-gestion sla-gestion" aria-label="SLA">
-  <div class="cc-barra">
+  <div class="cc-barra sla-barra">
     <input type="search" id="cc-buscar" placeholder="Buscar ticket, site o técnico" aria-label="Buscar">
     {% if vista_operativa %}{% include '_flm_selector_vista.html' %}{% endif %}
     <nav class="cc-tabs" role="tablist" aria-label="Proyecto"{% if vista_operativa %} hidden{% endif %}>
@@ -16,31 +16,91 @@
       </button>
       {% endfor %}
     </nav>
-    <nav class="sla-tipos" aria-label="Tipo de ticket">
-      {% for t in ['Todos', 'CM', 'PM', 'PLM'] %}<button type="button" class="sla-tipo" data-tipo="{{ '' if t == 'Todos' else t }}">{{ t }}</button>{% endfor %}
+    <nav class="sla-tipos" aria-label="Indicador SLA">
+      <button type="button" class="sla-tipo sla-k" data-k="k1" title="K1 · Indicadores de CM">K1</button>
+      <button type="button" class="sla-tipo sla-k" data-k="k2" title="K2 · Indicadores de PM">K2</button>
+      <button type="button" class="sla-tipo sla-k" data-k="k3" title="K3 · Tickets abiertos de meses anteriores">K3</button>
     </nav>
-    <select id="sla-categoria" class="sla-periodo" aria-label="Task Category"><option value="">Todas las categorías</option></select>
-    <select id="sla-periodo" class="sla-periodo" aria-label="Periodo de los cerrados">
-      <option value="">Todo el periodo</option>
-      <option value="hoy" selected>Hoy</option>
-      <option value="ayer">Ayer</option>
-      <option value="mes">Este mes</option>
-      <option value="anterior">Mes anterior</option>
-      <option value="7">Últimos 7 días</option>
-    </select>
     <button type="button" id="cc-excel" class="cc-excel" title="Exportar a Excel lo que ves" aria-label="Exportar a Excel">
       <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
     </button>
   </div>
 
   <div class="sla-kpis" id="sla-kpis"></div>
+  <div class="sla-k3-resumen" id="sla-k3-resumen" hidden></div>
 
   <div class="sla-cuerpo">
     <section class="sla-panel">
       <header class="sla-panel-cabeza">
-        <h3><i class="fa-solid fa-heart-pulse" aria-hidden="true"></i> Casos abiertos · más urgentes primero</h3>
-        <nav class="sla-filtros" id="sla-filtros" aria-label="Filtrar casos abiertos"></nav>
-        <small id="sla-reloj" class="sla-reloj" aria-live="polite"></small>
+        <div class="sla-panel-fila">
+          <div class="sla-panel-izq">
+            <h3 class="sr-only"><i class="fa-solid fa-heart-pulse" aria-hidden="true"></i> <span id="sla-panel-titulo">Casos abiertos · más urgentes primero</span></h3>
+            <div class="sla-activos" id="sla-filtros-activos" aria-live="polite"></div>
+          </div>
+          <div class="sla-panel-der">
+            <small id="sla-reloj" class="sla-reloj" aria-live="polite"></small>
+            <button type="button" id="sla-filtros-btn" class="sla-filtros-btn" aria-expanded="false" aria-controls="sla-filtros-panel">
+              <i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Filtros</span>
+              <span class="sla-filtros-cuenta" id="sla-filtros-cuenta">0</span>
+              <i class="fa-solid fa-chevron-down sla-flecha" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+        <div class="sla-filtros-panel" id="sla-filtros-panel" hidden>
+          <div class="sla-filtros-selects">
+            <label class="sla-filtro-campo sla-campo-mes"><span>Mes</span>
+              <input type="month" id="sla-f-mes" aria-label="Mes">
+            </label>
+            <label class="sla-filtro-campo sla-campo-periodo"><span>Periodo</span>
+              <select id="sla-f-periodo">
+                <option value="mes" selected>Mes seleccionado</option>
+                <option value="hoy">Hoy</option>
+                <option value="ayer">Ayer</option>
+                <option value="7">Últimos 7 días</option>
+                <option value="anterior">Mes anterior</option>
+                <option value="todo">Todo el periodo</option>
+              </select>
+            </label>
+            <div class="sla-filtro-campo sla-campo-estado sla-multi" data-multi="estado"><span>Estado</span>
+              <button type="button" class="sla-multi-btn" id="sla-f-estado" aria-haspopup="listbox" aria-expanded="false">
+                <span class="sla-multi-texto">Abiertos</span><span class="sla-multi-cuenta" hidden>0</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+              </button>
+            </div>
+            <div class="sla-filtro-campo sla-multi" data-multi="oficina"><span>FM Office</span>
+              <button type="button" class="sla-multi-btn" id="sla-f-office" aria-haspopup="listbox" aria-expanded="false">
+                <span class="sla-multi-texto">Todas las oficinas</span><span class="sla-multi-cuenta" hidden>0</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+              </button>
+            </div>
+            <div class="sla-filtro-campo sla-multi" data-multi="tecnico"><span>Técnico</span>
+              <button type="button" class="sla-multi-btn" id="sla-f-tecnico" aria-haspopup="listbox" aria-expanded="false">
+                <span class="sla-multi-texto">Todos los técnicos</span><span class="sla-multi-cuenta" hidden>0</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+              </button>
+            </div>
+            <div class="sla-filtro-campo sla-multi" data-multi="prioridad"><span>Fault Level</span>
+              <button type="button" class="sla-multi-btn" id="sla-f-prioridad" aria-haspopup="listbox" aria-expanded="false">
+                <span class="sla-multi-texto">Todos los niveles</span><span class="sla-multi-cuenta" hidden>0</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+              </button>
+            </div>
+            <div class="sla-filtro-campo sla-multi" data-multi="site"><span>Site</span>
+              <button type="button" class="sla-multi-btn" id="sla-f-site" aria-haspopup="listbox" aria-expanded="false">
+                <span class="sla-multi-texto">Todos los sites</span><span class="sla-multi-cuenta" hidden>0</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+              </button>
+            </div>
+            <div class="sla-filtro-campo sla-multi" data-multi="sla_status"><span>SLA Status</span>
+              <button type="button" class="sla-multi-btn" id="sla-f-sla-status" aria-haspopup="listbox" aria-expanded="false">
+                <span class="sla-multi-texto">Todos los estados SLA</span><span class="sla-multi-cuenta" hidden>0</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+              </button>
+            </div>
+            <div class="sla-filtro-campo sla-multi" data-multi="categoria"><span>Task Category</span>
+              <button type="button" class="sla-multi-btn" id="sla-f-categoria" aria-haspopup="listbox" aria-expanded="false">
+                <span class="sla-multi-texto">Todas las categorías</span><span class="sla-multi-cuenta" hidden>0</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+              </button>
+            </div>
+            <button type="button" id="sla-f-limpiar" class="sla-filtros-limpiar" title="Volver a los filtros por defecto">
+              <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Restablecer
+            </button>
+          </div>
+        </div>
       </header>
       <div class="sla-tabla" role="table" aria-label="Casos abiertos">
         <div class="sla-fila sla-encabezado" role="row">
@@ -57,5 +117,5 @@
   </div>
 </section>
 <script id="sla-config" type="application/json">{{ dict(por_vencer, con_criterios=con_criterios) | tojson }}</script>
-<script src="/static/js/sla.js?v=29" defer></script>
+<script src="/static/js/sla.js?v=43" defer></script>
 {% endblock %}

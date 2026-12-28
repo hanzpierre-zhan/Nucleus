@@ -34,6 +34,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from db import db
 from models import NucleusData, Proyecto
 from services import get_menu_proyectos, login_required
+from services.sla_calculo import calcular as _calcular_sla
 
 bp = Blueprint('sla', __name__)
 
@@ -89,42 +90,24 @@ def _primero(d, *campos):
     return next((str(d.get(c)).strip() for c in campos if str(d.get(c) or '').strip()), '')
 
 
-def _caso_entel(d, clave):
-    """Un ticket de Entel con los mismos campos que usa la página para Claro.
-
-    Formato en español (clave Número de WO): no trae dispatch_time ni SLA Status; se mide
-    desde la Fecha de creación hasta el paso a complete (o close)."""
-    estado = _primero(d, 'Ticket Status', 'Estado de la tarea (WO State)')
-    if 'cancel' in estado.lower():
+def _caso_entel(d, clave, ahora=None):
+    """Un ticket de Entel: dispatch_time → Closure Time contra SLA Target Time (PLM omitido)."""
+    base = _calcular_sla('ENTEL', d, clave, ahora)
+    if not base:
         return None
-    nivel = _primero(d, 'Fault Level(create)', 'Fault Level')
-    horas = OBJETIVO_ENTEL.get(_plano(nivel))
-    inicio = _primero(d, 'dispatch_time', 'Fecha de creación (WO Creation date)')[:19]
-    fin = _primero(d, 'SubmitTime(complete)', 'complete_time', 'Fecha y hora de WO a estado complete',
-                   'Fecha y hora de WO a estado close', 'Hora de Cierre del TT')[:19]
-    try:
-        pausa = max(0.0, float(str(d.get('Total SLA Pause Duration') or '0').strip() or 0)) / 60
-    except ValueError:
-        pausa = 0.0
-    cerrado = bool(re.search(r'complet|close', estado.lower()))
-    objetivo = horas * 60 if horas else None
-    # SLA Cobra: tiempo neto (sin parada de reloj) contra el objetivo del Fault Level.
-    cobra = ''
-    ini_d, fin_d = _fecha(inicio), _fecha(fin)
-    if cerrado and ini_d and fin_d and objetivo:
-        neto = (fin_d - ini_d).total_seconds() / 60 - pausa
-        cobra = 'sla_violation' if neto > objetivo else 'normal'
     tecnico = _primero(d, 'assign_to_fme', 'Nombre de personal FLM asignado', 'TECNICO ASIGNADO')
     return {
-        'ticket': _primero(d, 'Ticket ID', 'Número de WO') or clave, 'tipo': _tipo(d, clave) or 'CM',
+        'ticket': _primero(d, 'Ticket ID', 'Número de WO') or clave, 'tipo': base['tipo'],
         'site': _primero(d, 'Site Name(create)', 'Nombre de Site'),
-        'tecnico': tecnico, 'tecnico_nombre': '', 'fme': tecnico, 'estado_ticket': estado, 'fm_office': _fm_office(d),
-        'inicio': inicio, 'fin': fin if cerrado else '', 'cerrado': cerrado,
-        'dispatch': inicio, 'arrive': str(d.get('arrive_time') or '').strip()[:19],
-        'sla_hour': (nivel + ' · ' + (f'{horas // 24} días' if horas and horas >= 720 else f'{horas} h')) if horas else (nivel or ''),
-        'categoria': _primero(d, 'Task Category(create)', 'Category'), 'sla_status_original': str(d.get('SLA Status') or '').strip(),
-        'objetivo': objetivo, 'sla_status': str(d.get('SLA Status') or '').strip().lower(),
-        'prioridad': nivel, 'pausa': round(pausa, 1), 'sla_cobra': cobra,
+        'tecnico': tecnico, 'tecnico_nombre': '', 'fme': tecnico, 'estado_ticket': base['estado_ticket'],
+        'fm_office': _fm_office(d),
+        'inicio': base['inicio'], 'fin': base['fin'], 'cerrado': base['cerrado'],
+        'creado': _primero(d, 'CreateTime(create)', 'Fecha de creación (WO Creation date)')[:19],
+        'dispatch': base['inicio'], 'arrive': str(d.get('arrive_time') or '').strip()[:19],
+        'sla_hour': base['sla_hour'], 'categoria': _primero(d, 'Task Category(create)', 'Category'),
+        'sla_status_original': base['sla_status_original'], 'objetivo': base['objetivo'],
+        'sla_status': base['sla_status'], 'prioridad': base['prioridad'],
+        'pausa': base['pausa'], 'sla_cobra': base['sla_cobra'],
     }
 
 
@@ -141,54 +124,52 @@ def _fm_office(d):
 
 
 def _caso_integratel(d, clave, ahora):
-    """Un ticket de Integratel con los mismos campos que usa la página para Claro."""
-    estado = str(d.get('Task Status') or '').strip()
-    if 'cancel' in estado.lower():
+    """Un ticket de Integratel (CM: Fault First Occur → First Complete; PM: Dispatch → Require Finish; PLM omitido)."""
+    base = _calcular_sla('INTEGRATEL', d, clave, ahora)
+    if not base:
         return None
-    tipo = _tipo(d, clave)
-    if not tipo:
-        return None
-    inicio = str(d.get('Dispatch Time') or '').strip()[:19]
-    # El SLA termina en el primer cierre: si ya tiene First Complete Time y luego lo reabrieron
-    # (Task Status vuelve a inprocess), para el SLA ya está cerrado y no sigue corriendo.
-    primer_cierre = str(d.get('First Complete Time') or '').strip()[:19]
-    cerrado = estado.lower() in ('completed', 'closed') or bool(primer_cierre)
-    fin = (primer_cierre or str(d.get('Complete Time') or '').strip()[:19]) if cerrado else ''
-    ini_d, fin_d = _fecha(inicio), _fecha(fin)
-    hasta = fin_d or ahora
-    pausa, objetivo, meta = 0.0, None, ''
-    if tipo == 'CM':
-        objetivo = _minutos(d.get('Sla'))
-        meta = str(d.get('Sla') or '').strip()
-        for n in PAUSAS_INTEGRATEL:
-            p = _fecha(d.get(n + ' Pause Time'))
-            if not p or p >= hasta:
-                continue
-            r = _fecha(d.get(n + ' Resume Time'))
-            pausa += max(0.0, ((r if r and r < hasta else hasta) - p).total_seconds() / 60)
-    else:
-        limite = _fecha(d.get('Require Finish Time'))
-        if ini_d and limite and limite > ini_d:
-            objetivo = round((limite - ini_d).total_seconds() / 60)
-            meta = 'Require Finish Time ' + str(d.get('Require Finish Time') or '').strip()[:16]
-    cobra = ''
-    if cerrado and ini_d and fin_d and objetivo:
-        cobra = 'sla_violation' if (fin_d - ini_d).total_seconds() / 60 - pausa > objetivo else 'normal'
     try:
         rechazos = int(float(str(d.get('Reject Counter') or '0').strip() or 0))
     except ValueError:
         rechazos = 0
-    original = str(d.get('Sla Status') or '').strip()
     return {
-        'ticket': str(d.get('Task Id') or clave), 'tipo': tipo, 'site': str(d.get('Site Id Name') or d.get('Site Id') or ''),
+        'ticket': str(d.get('Task Id') or clave), 'tipo': base['tipo'],
+        'site': str(d.get('Site Id Name') or d.get('Site Id') or ''),
         'fm_office': _fm_office(d),
-        'tecnico': str(d.get('Assign To Fme') or '').strip(), 'tecnico_nombre': str(d.get('Assign To Fme Full Name') or '').strip().title(),
+        'tecnico': str(d.get('Assign To Fme') or '').strip(),
+        'tecnico_nombre': str(d.get('Assign To Fme Full Name') or '').strip().title(),
         'fme': str(d.get('Assign To Fme Full Name') or '').strip(),
-        'estado_ticket': estado, 'inicio': inicio, 'fin': fin, 'cerrado': cerrado,
-        'dispatch': inicio, 'arrive': str(d.get('Arrive Time') or '').strip()[:19],
-        'sla_hour': meta, 'categoria': str(d.get('Task Category') or '').strip(), 'sla_status_original': original,
-        'objetivo': objetivo, 'sla_status': original.lower(), 'prioridad': str(d.get('Site Priority') or ''),
-        'pausa': round(pausa, 1), 'sla_cobra': cobra, 'rechazos': rechazos,
+        'estado_ticket': base['estado_ticket'], 'inicio': base['inicio'], 'fin': base['fin'],
+        'cerrado': base['cerrado'], 'creado': _primero(d, 'Createtime', 'Create Time')[:19],
+        'dispatch': base['inicio'], 'arrive': str(d.get('Arrive Time') or '').strip()[:19],
+        'sla_hour': base['sla_hour'], 'categoria': str(d.get('Task Category') or '').strip(),
+        'sla_status_original': base['sla_status_original'], 'objetivo': base['objetivo'],
+        'sla_status': base['sla_status'], 'prioridad': base['prioridad'],
+        'pausa': base['pausa'], 'sla_cobra': base['sla_cobra'], 'rechazos': rechazos,
+    }
+
+
+def _caso_pext(d, clave):
+    """PEXT aún no tiene criterios de SLA; se usa solo para listar abiertos (K3)."""
+    estado = _primero(d, 'Estado de la tarea (WO State)', 'Estado de la tarea')
+    if 'cancel' in estado.lower():
+        return None
+    tipo = _tipo(d, clave)
+    if not tipo or tipo == 'PLM':
+        return None
+    creado = _primero(d, 'Fecha de creación (WO Creation date)', 'Fecha de creacion')[:19]
+    cerrado = bool(re.search(r'complet|close', estado.lower()))
+    fin = _primero(d, 'Fecha y hora de WO a estado complete', 'Fecha y hora de WO a estado close')[:19] if cerrado else ''
+    tecnico = _primero(d, 'Nombre de personal FLM asignado', 'TECNICO ASIGNADO')
+    return {
+        'ticket': _primero(d, 'Número de WO', 'Numero de WO') or clave, 'tipo': tipo,
+        'site': _primero(d, 'Nombre de Site', 'Código Site'),
+        'tecnico': tecnico, 'tecnico_nombre': '', 'fme': tecnico, 'estado_ticket': estado,
+        'fm_office': _fm_office(d), 'creado': creado, 'inicio': creado, 'fin': fin,
+        'cerrado': cerrado, 'dispatch': creado, 'arrive': '',
+        'sla_hour': '', 'categoria': _primero(d, 'Tipo tarea', 'Category'),
+        'sla_status_original': '', 'objetivo': None, 'sla_status': '',
+        'prioridad': _primero(d, 'Fault Level', 'Prioridad del Site'), 'pausa': 0, 'sla_cobra': '',
     }
 
 
@@ -203,13 +184,16 @@ _NOMBRES_CLARO = ('Create Operator ID', 'Create Operator', 'Assign To FME', 'Ass
 _CAMPOS_ALERTAS = {
     'FLM - CLARO': (*_NOMBRES_CLARO, 'Task Status', 'Task Type', 'Ticket Id', 'Site Name', 'Dispatch Time',
                     'Arrive Time', 'Schedule Operator', 'SLA Hour', 'Require Finish Time', 'Task Category'),
-    'FLM - ENTEL': ('Ticket Status', 'Estado de la tarea (WO State)', 'Fault Level(create)', 'Fault Level',
+    'FLM - ENTEL': ('Ticket Status', 'Estado de la tarea (WO State)', 'CorrectiveMaintenance_TaskStatus(schedule )',
+                    'Operate Phase', 'Fault Level(create)', 'Fault Level', 'SLA Target Time', 'Closure Time',
+                    'SLA Status', 'SubmitTime(complete)', 'complete_time',
                     'dispatch_time', 'Fecha de creación (WO Creation date)', 'Total SLA Pause Duration', 'Task Type',
                     'Ticket ID', 'Número de WO', 'Site Name(create)', 'Nombre de Site', 'assign_to_fme',
                     'Nombre de personal FLM asignado', 'TECNICO ASIGNADO', 'Task Category(create)', 'Category'),
     'FLM - INTEGRATEL': ('Task Status', 'Task Type', 'Task Id', 'Site Id Name', 'Site Id', 'Dispatch Time',
-                         'First Complete Time', 'Require Finish Time', 'Sla', 'Assign To Fme',
-                         'Assign To Fme Full Name', 'Task Category',
+                         'Fault First Occur Time', 'Createtime', 'First Complete Time', 'Complete Time',
+                         'Require Finish Time', 'Sla', 'Sla Status', 'SLA Status', 'Assign To Fme',
+                         'Assign To Fme Full Name', 'Task Category', 'Reject Counter', 'Site Priority',
                          *(f'{n} {tipo} Time' for n in PAUSAS_INTEGRATEL for tipo in ('Pause', 'Resume'))),
 }
 
@@ -272,6 +256,7 @@ def casos(proyecto, ahora=None, solo_alertas=False):
     nombres, salida = {}, []
     es_entel = proyecto.nombre == 'FLM - ENTEL'
     es_integratel = proyecto.nombre == 'FLM - INTEGRATEL'
+    es_pext = proyecto.nombre == 'FLM - PEXT'
     from datetime import datetime, timedelta
     ahora = ahora or (datetime.utcnow() - timedelta(hours=5))  # hora de Perú, como vienen las fechas
     cantidad, bytes_datos = 0, 0
@@ -283,8 +268,9 @@ def casos(proyecto, ahora=None, solo_alertas=False):
             d = crudo if isinstance(crudo, dict) else json.loads(crudo or '{}')
         except ValueError:
             continue
-        if es_entel or es_integratel:
-            caso = _caso_entel(d, clave) if es_entel else _caso_integratel(d, clave, ahora)
+        if es_entel or es_integratel or es_pext:
+            caso = (_caso_entel(d, clave, ahora) if es_entel else
+                    _caso_integratel(d, clave, ahora) if es_integratel else _caso_pext(d, clave))
             if caso:
                 salida.append(caso)
             continue
@@ -296,29 +282,21 @@ def casos(proyecto, ahora=None, solo_alertas=False):
                 nombres.setdefault(codigo, nombre.title())
         if solo_alertas and clave is None:
             continue
-        if 'cancel' in str(d.get('Task Status') or '').lower():
+        base = _calcular_sla('CLARO', d, clave, ahora)
+        if not base:
             continue
-        tipo = _tipo(d, clave)
-        if not tipo:
-            continue
-        inicio = str((d.get('Dispatch Time') if tipo == 'CM' else d.get('Arrive Time')) or '').strip()
-        estado_ticket = str(d.get('Task Status') or '').strip().lower()
         salida.append({
-            'ticket': str(d.get('Ticket Id') or clave), 'tipo': tipo, 'site': str(d.get('Site Name') or ''),
+            'ticket': str(d.get('Ticket Id') or clave), 'tipo': base['tipo'], 'site': str(d.get('Site Name') or ''),
             'tecnico': str(d.get('Assign To FME') or d.get('Schedule Operator') or '').strip(),
             'tecnico_nombre': str(d.get('Assign To FME Full Name') or '').strip(),
-            'estado_ticket': str(d.get('Task Status') or ''), 'fm_office': _fm_office(d),
+            'estado_ticket': base['estado_ticket'], 'fm_office': _fm_office(d),
             'fme': str(d.get('Assign To FME Full Name') or '').strip(),
-            'inicio': inicio[:19], 'fin': str(d.get('Complete Time') or (d.get('FECHA CAMBIO ESTADO') if estado_ticket in ('completed', 'closed') else '') or '').strip()[:19],
-            # Cerrado = el ticket ya está completed (o closed); ahí se usa SLA Status y SLA Hour.
-            'cerrado': estado_ticket in ('completed', 'closed'),
-            # Columnas reales, para verlas tal cual en la tabla.
+            'creado': str(d.get('Create Time') or '').strip()[:19],
+            'inicio': base['inicio'], 'fin': base['fin'], 'cerrado': base['cerrado'],
             'dispatch': str(d.get('Dispatch Time') or '').strip()[:19], 'arrive': str(d.get('Arrive Time') or '').strip()[:19],
-            'sla_hour': str(d.get('SLA Hour') or '').strip(), 'categoria': str(d.get('Task Category') or '').strip(), 'sla_status_original': str(d.get('SLA Status') or '').strip(),
-            'objetivo': _minutos(d.get('SLA Hour')), 'sla_status': str(d.get('SLA Status') or '').strip().lower(),
-            'prioridad': str(d.get('Fault Level label') or d.get('Fault Level') or ''),
-            # Parada de reloj: Require Finish Time = inicio + SLA Hour + pausa (coincide con el SLA Status de Claro).
-            'pausa': _pausa_claro(inicio, d.get('Require Finish Time'), _minutos(d.get('SLA Hour'))),
+            'sla_hour': base['sla_hour'], 'categoria': str(d.get('Task Category') or '').strip(),
+            'sla_status_original': base['sla_status_original'], 'objetivo': base['objetivo'],
+            'sla_status': base['sla_status'], 'prioridad': base['prioridad'], 'pausa': base['pausa'],
         })
     for c in salida:
         c['tecnico_nombre'] = c.get('tecnico_nombre') or nombres.get(c['tecnico'], '')
@@ -356,7 +334,8 @@ def datos(familia):
     if not proyecto:
         abort(404)
     if proyecto[0] not in CON_CRITERIOS:
-        return jsonify(casos=[], pendiente=True)
+        modulo = Proyecto.query.filter_by(nombre=proyecto[1]).first()
+        return jsonify(casos=casos(modulo) if modulo else [], pendiente=True)
     modulo = Proyecto.query.filter_by(nombre=proyecto[1]).first()
     if not modulo:
         return jsonify(casos=[])

@@ -63,3 +63,26 @@ def test_otros_proyectos_mismo_formato():
 def test_claro_tecnico_solo_nombre():
     r = indicadores([{'Ticket Id': 'CM-9', 'Task Type': 'CM', 'Task Status': 'inprocess', 'Assign To FME': 'E8410009'}])['rows'][0]
     assert r['tecnico'] == 'Sin técnico'
+
+def test_dashboard_dor_calcula_sla_y_cierre_para_integratel_y_entel():
+    d = indicadores([
+        {'Task Id': 'CM-I-1', 'Task Type': 'CM', 'Task Status': 'completed',
+         'Fault First Occur Time': '2026-12-20 08:00:00', 'Dispatch Time': '2026-12-20 08:10:00',
+         'First Complete Time': '2026-12-20 10:00:00', 'Complete Time': '2026-12-22 10:00:00',
+         'Sla': '150', 'Sla Status': 'sla_violation', 'Fm Office': 'LIMA', 'Assign To Fme Full Name': 'ANA RUIZ'},
+        {'Task ID(create)': 'CM-E-1', 'Ticket Status': 'Completed', 'dispatch_time': '2026-12-20 08:00:00',
+         'Closure Time': '2026-12-20 18:00:00', 'SubmitTime(complete)': '2026-12-20 17:00:00',
+         'SLA Target Time': '2026-12-21 08:00:00', 'SLA Status': 'sla_violation', 'Fault Level(create)': 'Media',
+         'Task Category(create)': 'Energía & Clima', 'fm_office': 'LIMA', 'assign_to_fme': 'LUIS SOTO'},
+        {'Task Id': 'PLM-I-1', 'Task Type': 'PLM', 'Task Status': 'completed', 'Sla Status': 'normal'},
+    ], 'INTEGRATEL')
+    i = next(r for r in d['rows'] if r['id'] == 'CM-I-1')
+    assert i['completado'] and i['cierre'].startswith('2026-12-20T10:00:00') and i['sla'] is True
+    e = indicadores([
+        {'Task ID(create)': 'CM-E-1', 'Ticket Status': 'Completed', 'dispatch_time': '2026-12-20 08:00:00',
+         'Closure Time': '2026-12-20 18:00:00', 'SubmitTime(complete)': '2026-12-20 17:00:00',
+         'SLA Target Time': '2026-12-21 08:00:00', 'SLA Status': 'sla_violation', 'Fault Level(create)': 'Media',
+         'Task Category(create)': 'Energía & Clima', 'fm_office': 'LIMA', 'assign_to_fme': 'LUIS SOTO'},
+    ], 'ENTEL')
+    r = e['rows'][0]
+    assert r['completado'] and r['cierre'].startswith('2026-12-20T18:00:00') and r['sla'] is True

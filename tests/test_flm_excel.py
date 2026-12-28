@@ -18,8 +18,8 @@ def test_flm_excel_lee_cambios_pagina_y_busca_sin_importar(app, auth_client, mon
     guardar('CM-ANTES')
     monkeypatch.setitem(app.config, 'FLM_EXCEL_DIR', str(tmp_path))
     pagina = auth_client.get('/flm-excel/claro/')
-    assert pagina.status_code == 302 and pagina.headers['Location'].endswith('/')
-    principal = auth_client.get(pagina.headers['Location'], follow_redirects=True)
+    assert pagina.status_code == 302 and pagina.headers['Location'].endswith('/?vista=sla')
+    principal = auth_client.get('/?vista=tickets', follow_redirects=True)
     assert principal.status_code == 200 and b'flm-excel-config' in principal.data
 
     ruta = '/flm-excel/claro/datos'
@@ -101,7 +101,7 @@ def test_navegador_flm_excel_muestra_operacion_y_enlace(app, auth_client, monkey
                 pagina = contexto.new_page()
                 pagina.route('**/api/perfil-personal', lambda route: route.fulfill(
                     json={'perfil': {'fecha_nacimiento': '1980-01-01'}, 'cumpleanos': []}))
-                pagina.goto(f'http://127.0.0.1:{servidor.server_port}/flm-excel/claro/')
+                pagina.goto(f'http://127.0.0.1:{servidor.server_port}/flm-excel/claro/?vista=tickets')
                 pw.expect(pagina.get_by_text('CM-VISIBLE')).to_be_visible()
                 pagina.click('#btn-module-settings')
                 enlace = pagina.locator('#fv-abrir-enlace')
@@ -129,13 +129,13 @@ def test_flm_operacion_lee_desde_excel_y_guarda_enlace(app, auth_client, monkeyp
     with app.app_context():
         pid = Proyecto.query.filter_by(nombre='FLM - CLARO').one().id
     pagina = auth_client.get('/flm-excel/claro/', follow_redirects=True)
-    html = pagina.get_data(as_text=True)
-    assert pagina.status_code == 200
+    assert pagina.status_code == 200 and 'data-k="k1"' in pagina.get_data(as_text=True)
+    html = auth_client.get('/?vista=tickets').get_data(as_text=True)
     assert 'CM-EXCEL-UNICO' in html and 'flm-excel-config' in html
     assert '"solo_lectura": true' in html and '"grupo_excel": true' in html
     # Operación FLM (grupo original) sigue usando la base de datos, no el Excel.
     auth_client.get('/switch_project/%s?next=/' % pid)
-    operacion = auth_client.get('/').get_data(as_text=True)
+    operacion = auth_client.get('/?vista=tickets').get_data(as_text=True)
     assert 'CM-EXCEL-UNICO' not in operacion and '"grupo_excel": false' in operacion
     try:
         malo = auth_client.post('/api/flm-excel/enlace', json={'operador': 'claro', 'enlace': 'http://malo'})
@@ -249,7 +249,7 @@ def test_flm_excel_guarda_columnas_manuales_y_conserva_vinculos(app, auth_client
         fila_cot_id = fila_cot.id
 
     try:
-        html = auth_client.get('/flm-excel/claro/', follow_redirects=True).get_data(as_text=True)
+        html = auth_client.get('/flm-excel/claro/?vista=tickets', follow_redirects=True).get_data(as_text=True)
         assert 'CM-MANUAL-1' in html
         assert '_fv_tiene_cotizacion' in html
         assert 'data-filtros-flm="cotizacion' in html
@@ -269,7 +269,7 @@ def test_flm_excel_guarda_columnas_manuales_y_conserva_vinculos(app, auth_client
         dashboard = auth_client.get('/analytics/claro')
         assert dashboard.status_code == 200 and 'CM-MANUAL-1' in dashboard.get_data(as_text=True)
 
-        html2 = auth_client.get('/flm-excel/claro/', follow_redirects=True).get_data(as_text=True)
+        html2 = auth_client.get('/flm-excel/claro/?vista=tickets', follow_redirects=True).get_data(as_text=True)
         assert 'PREVENTIVO' in html2
         with app.app_context():
             manual = FlmManual.query.filter_by(proyecto_id=claro_id, key_value='CM-MANUAL-1').one()
@@ -313,7 +313,7 @@ def test_flm_excel_entel_lee_columnas_nuevas_y_mas_de_150_columnas(app, auth_cli
     assert 'CorrectiveMaintenance_TaskStatus(schedule )' in respuesta.json['columnas']
     assert respuesta.json['filas'][0][0] == 'CM-ENTEL-NUEVO'
 
-    html = auth_client.get('/flm-excel/entel/', follow_redirects=True).get_data(as_text=True)
+    html = auth_client.get('/flm-excel/entel/?vista=tickets', follow_redirects=True).get_data(as_text=True)
     assert 'CM-ENTEL-NUEVO' in html
     import json
     import re
@@ -379,7 +379,7 @@ def test_navegador_flm_excel_entel_ignora_layout_antiguo_y_muestra_columnas_nuev
                 pagina.on('pageerror', lambda e: errores.append(str(e)))
                 pagina.route('**/api/perfil-personal', lambda route: route.fulfill(
                     json={'perfil': {'fecha_nacimiento': '1980-01-01'}, 'cumpleanos': []}))
-                pagina.goto(f'http://127.0.0.1:{servidor.server_port}/flm-excel/entel/', wait_until='networkidle')
+                pagina.goto(f'http://127.0.0.1:{servidor.server_port}/flm-excel/entel/?vista=tickets', wait_until='networkidle')
                 pw.expect(pagina.locator('#data-grid span.wo-link', has_text='CM-ENTEL-VISIBLE')).to_be_visible()
                 pw.expect(pagina.locator('#data-grid span.wo-link', has_text='PM-ENTEL-FALLBACK')).to_be_visible()
                 for titulo in ('CorrectiveMaintenance.TaskStatus', 'Site Name(create)', 'fm_office',
@@ -453,6 +453,36 @@ def test_flm_excel_si_el_enlace_falla_busca_el_excel_en_onedrive(app, auth_clien
         assert any('/me/drive/root/search(' in ruta and 'WOs%20All%20Entel.xlsx' in ruta for ruta in llamadas)
     finally:
         auth_client.post('/api/flm-excel/enlace', json={'operador': 'entel', 'enlace': ''})
+        from models import AppConfig
+        from db import db
+        with app.app_context():
+            AppConfig.query.filter_by(clave='flm_excel_onedrive_link').delete()
+            db.session.commit()
+
+def test_flm_enlace_directo_va_antes_que_copia_local_bloqueada(app, auth_client, monkeypatch):
+    from services import flm_excel
+    def bloqueado(operador):
+        raise AssertionError('no debe intentar la copia local si el enlace directo responde')
+    def directo(operador, enlace):
+        return ('v-directo', '', lambda: (['Ticket Id', 'Task Status'], [('CM-DIRECTO', 'completed')]))
+    monkeypatch.setitem(app.config, 'FLM_EXCEL_DIR', '')
+    monkeypatch.setattr(flm_excel, '_metadatos_carpeta_compartida',
+                        lambda enlace, nombre: (_ for _ in ()).throw(OSError('sin Graph')))
+    monkeypatch.setattr(flm_excel, '_archivo_local_sincronizado', bloqueado)
+    monkeypatch.setattr(flm_excel, '_fuente_enlace_directo', directo)
+    auth_client.post('/api/flm-excel/enlace', json={
+        'operador': 'integratel',
+        'enlace': 'https://cobraperusa-my.sharepoint.com/:x:/g/personal/hanz/WOs',
+    })
+    try:
+        with app.app_context():
+            for clave in ('flm_excel_operacion', 'flm_excel_onedrive', 'flm_carpeta_compartida', 'flm_enlace_cache'):
+                app.extensions.pop(clave, None)
+        respuesta = auth_client.get('/flm-excel/integratel/datos')
+        assert respuesta.status_code == 200
+        assert respuesta.json['filas'][0][0] == 'CM-DIRECTO'
+    finally:
+        auth_client.post('/api/flm-excel/enlace', json={'operador': 'integratel', 'enlace': ''})
         from models import AppConfig
         from db import db
         with app.app_context():

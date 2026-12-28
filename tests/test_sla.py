@@ -89,12 +89,97 @@ def test_sla_integratel_primer_cierre_y_pausas():
     assert _caso_integratel({'Task Type': 'CM', 'Task Status': 'canceled'}, 'CM-2', ahora) is None
 
 
-def test_integratel_reabierto_cuenta_hasta_el_primer_cierre():
+def test_integratel_reabierto_cuenta_hasta_el_primer_cierre_y_omite_plm():
     from datetime import datetime
     from blueprints.sla import _caso_integratel
-    d = {'Task Id': 'PLM-1', 'Task Type': 'PLM', 'Task Status': 'inprocess', 'Dispatch Time': '2026-11-04 08:48:43',
-         'First Complete Time': '2026-11-04 14:37:50', 'Require Finish Time': '2026-11-21 14:45:41', 'Sla Status': 'normal'}
-    c = _caso_integratel(d, 'PLM-1', datetime(2026, 11, 17, 10, 0))
+    d = {'Task Id': 'CM-1', 'Task Type': 'CM', 'Task Status': 'inprocess', 'Sla': '480',
+         'Fault First Occur Time': '2026-11-04 08:40:00', 'Dispatch Time': '2026-11-04 08:48:43',
+         'First Complete Time': '2026-11-04 14:37:50', 'Complete Time': '2026-11-06 10:00:00', 'Sla Status': 'normal'}
+    c = _caso_integratel(d, 'CM-1', datetime(2026, 11, 17, 10, 0))
     assert c['cerrado'] is True and c['fin'] == '2026-11-04 14:37:50' and c['sla_cobra'] == 'normal'
-    abierto = _caso_integratel({**d, 'First Complete Time': ''}, 'PLM-1', datetime(2026, 11, 17, 10, 0))
+    assert c['inicio'] == '2026-11-04 08:40:00'  # Fault First Occur Time, no Dispatch Time
+    abierto = _caso_integratel({**d, 'First Complete Time': '', 'Complete Time': ''}, 'CM-1', datetime(2026, 11, 17, 10, 0))
     assert abierto['cerrado'] is False and abierto['fin'] == ''
+    # PLM se omite en todos los proyectos.
+    assert _caso_integratel({**d, 'Task Type': 'PLM'}, 'PLM-1', datetime(2026, 11, 17, 10, 0)) is None
+
+
+def test_sla_claro_omite_plm_y_pm_usa_arrive():
+    from services.sla_calculo import calcular
+    # PM: Arrive Time (09:30) -> Complete Time (11:00) = 90 min = SLA Hour.
+    pm = calcular('CLARO', {'Ticket Id': 'PM-1', 'Task Type': 'PM', 'Task Status': 'completed',
+                            'Dispatch Time': '2026-11-10 08:00:00', 'Arrive Time': '2026-11-10 09:30:00',
+                            'Complete Time': '2026-11-10 11:00:00', 'SLA Hour': '90', 'SLA Status': 'normal'}, 'PM-1')
+    assert pm['inicio'] == '2026-11-10 09:30:00' and pm['sla_status'] == 'normal'
+    plm = {'Ticket Id': 'PLM-1', 'Task Type': 'PLM', 'Task Status': 'inprocess', 'Arrive Time': '2026-11-10 09:00:00', 'SLA Hour': '240'}
+    assert calcular('CLARO', plm, 'PLM-1') is None
+    plm_entel = {'Ticket ID': 'PLM-2', 'Ticket Status': 'Completed', 'dispatch_time': '2026-11-10 08:00:00',
+                 'Closure Time': '2026-11-10 09:00:00', 'SLA Target Time': '2026-11-10 12:00:00'}
+    assert calcular('ENTEL', plm_entel, 'PLM-2') is None
+
+
+def test_sla_entel_dispatch_a_closure_contra_target():
+    from services.sla_calculo import calcular
+    base = {'Ticket ID': 'CM-E1', 'Ticket Status': 'Completed', 'Fault Level(create)': 'Media',
+            'Task Category(create)': 'Energía & Clima',
+            'dispatch_time': '2026-12-20 08:00:00', 'Closure Time': '2026-12-20 18:00:00',
+            'SubmitTime(complete)': '2026-12-20 17:50:00', 'SLA Target Time': '2026-12-21 08:00:00',
+            'SLA Status': 'sla_violation'}
+    r = calcular('ENTEL', base, 'CM-E1')
+    assert r['inicio'] == '2026-12-20 08:00:00' and r['fin'] == '2026-12-20 18:00:00'
+    assert r['objetivo'] == 1440 and r['sla_status'] == 'normal'
+    assert calcular('ENTEL', {**base, 'Closure Time': '2026-12-21 09:00:00'}, 'CM-E1')['sla_status'] == 'sla_violation'
+    pm = {'Ticket ID': 'PM-E1', 'Ticket Status': 'Completed', 'dispatch_time': '2026-12-20 08:00:00',
+          'Closure Time': '2026-12-20 11:00:00', 'SLA Target Time': '2026-12-20 12:00:00'}
+    rp = calcular('ENTEL', pm, 'PM-E1')
+    assert rp['objetivo'] == 240 and rp['sla_status'] == 'normal'
+
+
+def test_sla_integratel_pm_usa_dispatch_y_require_finish():
+    from services.sla_calculo import calcular
+    pm = {'Task Id': 'PM-I1', 'Task Type': 'PM', 'Task Status': 'completed',
+          'Createtime': '2026-12-17 10:46:42', 'Dispatch Time': '2026-12-17 10:59:43',
+          'First Complete Time': '2026-12-17 12:38:43', 'Require Finish Time': '2026-12-31 00:00:00',
+          'Sla Status': 'normal'}
+    r = calcular('INTEGRATEL', pm, 'PM-I1')
+    assert r['inicio'] == '2026-12-17 10:59:43' and r['fin'] == '2026-12-17 12:38:43'
+    assert r['sla_status'] == 'normal' and r['objetivo'] > 0
+
+def test_sla_abierto_vencido_no_se_muestra_como_normal():
+    from datetime import datetime
+    from services.sla_calculo import calcular
+    abierto = {'Ticket Id': 'CM-AB-1', 'Task Type': 'CM', 'Task Status': 'inprocess',
+               'Dispatch Time': '2026-12-20 08:00:00', 'SLA Hour': '240', 'SLA Status': 'normal'}
+    r = calcular('CLARO', abierto, 'CM-AB-1', ahora=datetime(2026, 12, 20, 14, 0))
+    assert r['cerrado'] is False and r['sla_status'] == 'sla_violation'
+    assert r['sla_status_original'] == 'normal'
+    vigente = calcular('CLARO', abierto, 'CM-AB-1', ahora=datetime(2026, 12, 20, 10, 0))
+    assert vigente['sla_status'] == 'normal'
+
+
+def test_sla_tiene_switch_k1_k2_k3_y_nav_sla_primero():
+    # La plantilla SLA ya usa K1/K2/K3 en lugar del selector de tipo.
+    from pathlib import Path
+    html = Path('templates/sla.html').read_text(encoding='utf-8')
+    assert 'data-k="k1"' in html and 'data-k="k2"' in html and 'data-k="k3"' in html
+    assert 'data-tipo=' not in html
+    # Filtros desplegables: panel cerrado por defecto, mes actual seleccionado y filtros clave.
+    assert 'id="sla-filtros-btn"' in html and 'id="sla-filtros-panel" hidden' in html
+    assert 'id="sla-f-periodo"' in html and 'value="mes" selected' in html
+    for campo in ('sla-f-mes', 'sla-f-estado', 'sla-f-categoria', 'sla-f-office',
+                  'sla-f-tecnico', 'sla-f-prioridad', 'sla-f-site', 'sla-f-sla-status'):
+        assert f'id="{campo}"' in html
+    # Los filtros son de lista y permiten selección múltiple (el estado ya no es una fila de chips).
+    assert 'id="sla-filtros"' not in html and 'sla-chip' not in html
+    for clave in ('estado', 'categoria', 'oficina', 'tecnico', 'prioridad', 'site', 'sla_status'):
+        assert f'data-multi="{clave}"' in html
+    script = Path('static/js/sla.js').read_text(encoding='utf-8')
+    assert 'sincronizarMulti' in script and 'abrirMulti' in script
+    script = Path('static/js/sla.js').read_text(encoding='utf-8')
+    assert "periodo = 'mes'" in script and 'MES_ACTUAL' in script
+    assert 'pintarK3' in script and 'sla-k3-resumen' in html
+    # El buscador de ticket es el de la barra superior, no uno duplicado en filtros.
+    assert 'sla-f-ticket' not in html
+    nav = Path('templates/_flm_selector_vista.html').read_text(encoding='utf-8')
+    assert nav.index("'SLA'") < nav.index("'Tickets'")
+    assert 'Cuadrillas' not in nav and 'Actividad' not in nav

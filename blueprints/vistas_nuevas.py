@@ -93,7 +93,11 @@ def flm_excel(operador):
     session['current_proyecto_id'] = int(proyecto.id)
     session['current_proyecto_nombre'] = proyecto.nombre
     wo = str(request.args.get('wo') or '').strip()
-    return redirect(url_for('pages.index', wo=wo) if wo else url_for('pages.index'))
+    # Al entrar desde el grupo FLM se abre SLA por defecto (salvo enlaces directos a una WO).
+    destino = {'vista': request.args.get('vista') or ('tickets' if wo else 'sla')}
+    if wo:
+        destino['wo'] = wo
+    return redirect(url_for('pages.index', **destino))
 
 
 @bp.get('/flm-excel/<operador>/datos')

@@ -6,6 +6,7 @@ from io import BytesIO
 from os import environ, fstat
 from pathlib import Path
 from threading import Lock
+from time import monotonic
 from unicodedata import normalize
 from http.cookiejar import CookieJar
 from urllib.parse import quote, urlsplit
@@ -202,7 +203,8 @@ def guardar_enlace(operador, enlace):
         db.session.add(cfg)
     cfg.valor = enlace
     db.session.commit()
-    for clave in ('flm_carpeta_compartida', 'flm_excel_onedrive', 'flm_excel_operacion', 'flm_enlace_cache'):
+    for clave in ('flm_carpeta_compartida', 'flm_excel_onedrive', 'flm_excel_operacion', 'flm_enlace_cache',
+                  'flm_fuente_vigente'):
         current_app.extensions.pop(clave, None)
     return enlace
 
@@ -234,11 +236,17 @@ def _campo_clave(operador, columnas):
 
 def filas_operacion(operador):
     """Filas del Excel listas para la tabla de Operación FLM (en memoria, sin Neon)."""
-    version, _actualizado, leer = fuente_vigente(operador)
-    columnas, filas = leer()
     cache = current_app.extensions.setdefault('flm_excel_operacion', {})
     anterior = cache.get(operador)
+    local = current_app.config.get('FLM_EXCEL_DIR')
+    # Fuera de disco local se reutiliza la última lectura unos segundos: abrir SLA no
+    # debe volver a consultar OneDrive/Graph en cada petición.
+    if anterior and not local and len(anterior) > 4 and monotonic() - anterior[4] < 60:
+        return anterior[1], anterior[2], anterior[3]
+    version, _actualizado, leer = fuente_vigente(operador)
+    columnas, filas = leer()
     if anterior and anterior[0] == version:
+        cache[operador] = (version, anterior[1], anterior[2], anterior[3], monotonic())
         return anterior[1], anterior[2], anterior[3]
     campo = _campo_clave(operador, columnas)
     indice = columnas.index(campo) if campo in columnas else 0
@@ -261,7 +269,7 @@ def filas_operacion(operador):
                 datos[col] = valor
         datos['_key'] = clave
         resultado.append(datos)
-    cache[operador] = (version, resultado, columnas, campo)
+    cache[operador] = (version, resultado, columnas, campo, monotonic())
     return resultado, columnas, campo
 
 
@@ -367,7 +375,7 @@ def _fuente_enlace_directo(operador, enlace):
     return version, actualizado, leer_remoto
 
 
-def fuente_vigente(operador):
+def _resolver_fuente_vigente(operador):
     nombre = ARCHIVOS[operador]
     local = current_app.config.get('FLM_EXCEL_DIR')
     remoto = current_app.config.get('FLM_EXCEL_ONEDRIVE_DIR')
@@ -380,19 +388,21 @@ def fuente_vigente(operador):
         try:
             meta = _metadatos_carpeta_compartida(enlace, nombre)
         except (OSError, ValueError) as error_enlace:
-            # En Windows se puede usar la copia local sincronizada por OneDrive.
-            archivo = _archivo_local_sincronizado(operador)
-            if archivo is not None:
-                return _fuente_local(operador, archivo)
-            # Si el enlace guardado quedó obsoleto (por ejemplo al reemplazar el
-            # archivo), se busca el Excel actual en el OneDrive autenticado.
+            # 1) El enlace directo :x: no necesita Graph y suele ser la vía más rápida.
+            if ':x:' in enlace:
+                try:
+                    return _fuente_enlace_directo(operador, enlace)
+                except OSError:
+                    pass
+            # 2) Si el enlace guardado quedó obsoleto se busca el Excel actual en OneDrive.
             try:
                 meta = _metadatos_por_nombre(operador, nombre)
             except Exception:
-                # Sin token de Graph todavía puede servir el enlace directo.
-                if ':x:' in enlace:
+                # 3) Último recurso en Windows: copia local sincronizada (si no está bloqueada).
+                archivo = _archivo_local_sincronizado(operador)
+                if archivo is not None:
                     try:
-                        return _fuente_enlace_directo(operador, enlace)
+                        return _fuente_local(operador, archivo)
                     except OSError:
                         pass
                 raise error_enlace
@@ -421,6 +431,28 @@ def fuente_vigente(operador):
             return datos
 
     return version, meta.get('lastModifiedDateTime', ''), leer_remoto
+
+
+_TTL_FUENTE_VIGENTE = 120.0
+
+
+def fuente_vigente(operador):
+    """Resuelve la fuente del Excel reutilizando la última consulta remota unos segundos."""
+    if current_app.config.get('FLM_EXCEL_DIR'):
+        return _resolver_fuente_vigente(operador)
+    enlace = enlace_actual(operador)
+    remoto = current_app.config.get('FLM_EXCEL_ONEDRIVE_DIR')
+    if not (remoto or enlace):
+        return _resolver_fuente_vigente(operador)
+    cache = current_app.extensions.setdefault('flm_fuente_vigente', {})
+    clave = (operador, enlace or '', remoto or '')
+    prev = cache.get(clave)
+    ahora = monotonic()
+    if prev and ahora - prev[0] < _TTL_FUENTE_VIGENTE:
+        return prev[1], prev[2], prev[3]
+    res = _resolver_fuente_vigente(operador)
+    cache[clave] = (ahora, res[0], res[1], res[2])
+    return res
 
 
 def _normalizar(texto):
