@@ -4,6 +4,8 @@
   const el = (tag, cls, texto) => { const n = document.createElement(tag); if (cls) n.className = cls; if (texto !== undefined) n.textContent = texto; return n; };
   const icono = nombre => { const i = el('i', 'fa-solid ' + nombre); i.setAttribute('aria-hidden', 'true'); return i; };
   const plano = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const proyectoNombre = String(document.querySelector('.app-main')?.dataset.proyectoNombre || '').toLowerCase();
+  const esPext = proyectoNombre.includes('pext');
 
   function abrirDetalleLectura(row, opciones) {
     const data = row && typeof row.getData === 'function' ? row.getData() : row;
@@ -45,6 +47,7 @@
       ['caja_chica', 'Caja Chica', 'fa-cash-register'],
       ['operaciones', 'Operaciones', 'fa-screwdriver-wrench'],
     ];
+    if (esPext) MODULOS.push(['evidencia', 'Evidencia', 'fa-camera']);
     MODULOS.push(['sustento', 'Sustento', 'fa-paperclip']);
     const nav = el('nav', 'fv-det-tabs'); nav.setAttribute('role', 'tablist'); nav.setAttribute('aria-label', 'Módulos del ticket');
     const cuerpo = el('div', 'fv-det-cuerpo');
@@ -407,6 +410,163 @@
       return frag;
     };
 
+    const renderEvidenciaPext = async () => {
+      const frag = el('div', 'fv-det-contenido');
+      const pid = pidProyecto();
+      const r = await pedir('/api/evidencia/pex?key=' + encodeURIComponent(clave) + '&proyecto_id=' + encodeURIComponent(pid));
+      if (!r.ok) { frag.append(vacio(r.json.error || 'No se pudo cargar la evidencia del ticket.')); return frag; }
+      const j = r.json || {};
+      const estado = {
+        slots: Array.isArray(j.slots) ? j.slots : [],
+        fotos: (Array.isArray(j.fotos) ? j.fotos : []).map(x => String(x || '')),
+        obs: (Array.isArray(j.obs) ? j.obs : []).map(x => String(x || '')),
+        aplica: (Array.isArray(j.aplica) ? j.aplica : []).map(x => x !== false),
+        bloqueado: !!j.bloqueado,
+      };
+      while (estado.fotos.length < estado.slots.length) estado.fotos.push('');
+      while (estado.obs.length < estado.slots.length) estado.obs.push('');
+      while (estado.aplica.length < estado.slots.length) estado.aplica.push(true);
+      const editable = !estado.bloqueado;
+      const sec = bloque('Evidencia fotográfica · Reporte PEXT', 'fa-camera');
+
+      const descargarBlob = (blob, nombre) => {
+        const u = URL.createObjectURL(blob), a = el('a'); a.href = u; a.download = nombre;
+        document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000);
+      };
+      let tMeta = null;
+      const guardarMeta = (inmediato) => {
+        const ejecutar = async () => {
+          try {
+            await fetch('/api/evidencia/pex_reporte', {
+              method: 'POST', credentials: 'same-origin',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({key: clave, proyecto_id: pid, obs: estado.obs, aplica: estado.aplica}),
+            });
+          } catch (_) {}
+        };
+        if (tMeta) clearTimeout(tMeta);
+        if (inmediato) return ejecutar();
+        tMeta = setTimeout(ejecutar, 600);
+      };
+      const aviso = (texto) => { if (window.nucleusAlert) window.nucleusAlert(texto); else alert(texto); };
+      const acciones = el('div', 'fv-evi-acciones');
+      const estadoTxt = el('span', 'fv-evi-estado', estado.slots.length ? estado.slots.length + ' espacios del reporte' : 'Sin configuración del reporte');
+      const botonAccion = (texto, ic, fn) => {
+        const b = el('button', 'fv-evi-btn'); b.type = 'button'; b.append(icono(ic), el('span', null, texto));
+        b.addEventListener('click', async () => {
+          if (b.disabled) return;
+          b.disabled = true;
+          try { await fn(); } catch (e) { aviso(e.message || 'No se pudo completar la acción.'); }
+          finally { b.disabled = false; }
+        });
+        return b;
+      };
+      const btnZip = botonAccion('Descargar fotos', 'fa-download', async () => {
+        if (!estado.fotos.some(Boolean)) { aviso('No hay fotos cargadas para descargar.'); return; }
+        const resp = await fetch('/api/evidencia/zip/' + pid + '/' + encodeURIComponent(clave) + '?solo_fotos=1', {credentials: 'same-origin'});
+        if (!resp.ok) { let m = 'No se pudieron descargar las fotos.'; try { m = (await resp.json()).error || m; } catch (_) {} throw Error(m); }
+        descargarBlob(await resp.blob(), 'evidencia_' + String(clave).replace(/[^a-zA-Z0-9_-]/g, '_') + '.zip');
+      });
+      const btnXlsx = botonAccion('Descargar Excel', 'fa-file-excel', async () => {
+        if (!estado.fotos.some(Boolean)) { aviso('No hay fotos cargadas para generar el reporte.'); return; }
+        await guardarMeta(true);
+        const resp = await fetch('/api/evidencia/reporte_xlsx/' + pid + '/' + encodeURIComponent(clave), {credentials: 'same-origin'});
+        if (!resp.ok) { let m = 'No se pudo generar el reporte.'; try { m = (await resp.json()).error || m; } catch (_) {} throw Error(m); }
+        descargarBlob(await resp.blob(), 'reporte_fotografico_' + String(clave).replace(/[^a-zA-Z0-9_-]/g, '_') + '.xlsx');
+      });
+      acciones.append(estadoTxt, btnZip, btnXlsx);
+      sec.append(acciones);
+
+      const grid = el('div', 'fv-evi-grid');
+      const numFoto = tit => { const m = String(tit || '').match(/FOTOGRAFIA\s+(\d+)/i); return m ? parseInt(m[1], 10) : 1000; };
+      const subir = async (indice, file) => {
+        if (!file) return;
+        estadoTxt.textContent = 'Subiendo foto…';
+        const fd = new FormData();
+        fd.append('key', clave); fd.append('proyecto_id', String(pid)); fd.append('tipo', 'pex');
+        fd.append('indice', String(indice)); fd.append('foto', file);
+        try {
+          const resp = await fetch('/api/evidencia/subir', {method: 'POST', body: fd, credentials: 'same-origin'});
+          const res = await resp.json().catch(() => ({}));
+          if (!resp.ok || !res.success || !res.url) throw Error(res.error || 'No se pudo subir la foto.');
+          estado.fotos[indice] = res.url;
+          estadoTxt.textContent = 'Foto guardada.';
+          pintar();
+        } catch (e) { estadoTxt.textContent = e.message; aviso(e.message); }
+      };
+      const eliminar = async indice => {
+        estadoTxt.textContent = 'Eliminando foto…';
+        try {
+          const resp = await fetch('/api/evidencia/eliminar', {
+            method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({key: clave, tipo: 'pex', indice, proyecto_id: pid}),
+          });
+          const res = await resp.json().catch(() => ({}));
+          if (!resp.ok || !res.success) throw Error(res.error || 'No se pudo eliminar la foto.');
+          estado.fotos[indice] = '';
+          estadoTxt.textContent = 'Foto eliminada.';
+          pintar();
+        } catch (e) { estadoTxt.textContent = e.message; aviso(e.message); }
+      };
+
+      const pintar = () => {
+        grid.replaceChildren();
+        if (!estado.slots.length) { grid.append(vacio('No hay configuración del reporte fotográfico PEXT.')); return; }
+        const orden = estado.slots.map((s, i) => ({s, i}))
+          .sort((a, b) => (numFoto(a.s.titulo) - numFoto(b.s.titulo)) || (a.i - b.i));
+        for (const {s, i} of orden) {
+          const noAplica = estado.aplica[i] === false;
+          const card = el('article', 'fv-evi-slot' + (noAplica ? ' no-aplica' : ''));
+          const head = el('div', 'fv-evi-slot-head');
+          head.append(el('strong', null, s.titulo || ('FOTOGRAFIA ' + (i + 1))));
+          if (editable) {
+            const sw = el('label', 'fv-evi-aplica' + (noAplica ? '' : ' on'));
+            const chk = document.createElement('input'); chk.type = 'checkbox'; chk.checked = !noAplica;
+            chk.addEventListener('change', () => { estado.aplica[i] = chk.checked; guardarMeta(); pintar(); });
+            sw.append(chk, el('span', null, noAplica ? 'No aplica' : 'Aplica'));
+            head.append(sw);
+          }
+          card.append(head);
+          const foto = el('div', 'fv-evi-foto' + (noAplica ? ' na' : ''));
+          if (noAplica) {
+            foto.append(el('span', 'fv-evi-na', 'N/A'));
+          } else if (estado.fotos[i]) {
+            const a = el('a'); a.href = estado.fotos[i]; a.target = '_blank'; a.rel = 'noopener';
+            const img = document.createElement('img'); img.src = estado.fotos[i]; img.alt = 'Reporte ' + (i + 1); img.loading = 'lazy';
+            a.append(img); foto.append(a);
+            if (editable) {
+              const del = el('button', 'fv-evi-del'); del.type = 'button'; del.title = 'Eliminar foto'; del.setAttribute('aria-label', 'Eliminar foto');
+              del.append(icono('fa-xmark'));
+              del.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); eliminar(i); });
+              foto.append(del);
+            }
+          } else {
+            const add = el('label', 'fv-evi-add');
+            const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.disabled = !editable;
+            inp.addEventListener('change', () => { const f = inp.files && inp.files[0]; inp.value = ''; if (f) subir(i, f); });
+            add.append(icono('fa-cloud-arrow-up'), el('strong', null, editable ? 'Subir foto' : 'Sin foto'), el('span', null, 'PNG, JPG o WEBP'), inp);
+            foto.append(add);
+          }
+          card.append(foto);
+          const obs = el('label', 'fv-evi-obs');
+          obs.append(el('span', null, 'Observaciones'));
+          const inpObs = document.createElement('input'); inpObs.type = 'text';
+          inpObs.value = estado.obs[i] || s.obs || ''; inpObs.placeholder = 'Describir…';
+          inpObs.disabled = !editable || noAplica;
+          inpObs.addEventListener('input', () => { estado.obs[i] = inpObs.value; });
+          inpObs.addEventListener('change', () => guardarMeta());
+          obs.append(inpObs); card.append(obs);
+          grid.append(card);
+        }
+        btnXlsx.disabled = !estado.fotos.some(Boolean);
+        btnZip.disabled = !estado.fotos.some(Boolean);
+      };
+      pintar();
+      sec.append(grid);
+      frag.append(sec);
+      return frag;
+    };
+
     const renderTab = async tab => {
       cuerpo.replaceChildren(cargando());
       let contenido;
@@ -416,6 +576,7 @@
         else if (tab === 'cotizacion') contenido = await renderCotizacion();
         else if (tab === 'caja_chica') contenido = await renderCajaChica();
         else if (tab === 'operaciones') contenido = await renderOperaciones();
+        else if (tab === 'evidencia') contenido = await renderEvidenciaPext();
         else if (tab === 'sustento') contenido = renderSustento();
       } catch (e) { contenido = vacio('No se pudo cargar esta sección.'); }
       if (activo !== tab) return;

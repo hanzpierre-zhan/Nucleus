@@ -688,6 +688,14 @@ def _proyectos_oficina():
 @login_required
 def gestion():
     alcance = _alcance()
+    if (request.args.get('vista') or '').strip().lower() == 'dash':
+        from services import dash_modulos
+        return render_template('modulo_dashboard.html',
+                               datos=dash_modulos.datos_modulo('caja_chica', proyectos=alcance),
+                               modo_actual='dash',
+                               gestion_url=url_for('caja_chica.gestion'),
+                               dash_url=url_for('caja_chica.gestion', vista='dash'),
+                               proyectos_list=get_menu_proyectos(session.get('user_id'), session.get('rol')))
     es_asignado = _puede_solicitar()  # muestra el botón + para agregar solicitudes
     es_oficina = _puede_oficina()
     datos_oficina = _datos_oficina() if es_oficina else None
@@ -813,6 +821,92 @@ def gestion_lista():
         _marcar_regularizable(datos, s, modo_regularizacion)
         solicitudes.append(datos)
     return jsonify(solicitudes=solicitudes, regularizacion=modo_regularizacion)
+
+
+def _transito_cotizaciones(alcance):
+    """Cotizaciones en Caja Chica → Tránsito (depositadas, pendientes de derivar a Proveedor)."""
+    from services import flujo_cotizacion as flujo
+    from blueprints.cot_new import _filas
+    _, filas = _filas()
+    salida = []
+    for fila in filas:
+        if not fila.get('en_transito_caja'):
+            continue
+        if alcance is not None and fila.get('familia') not in alcance:
+            continue
+        salida.append(fila)
+    return salida
+
+
+@bp.get('/api/caja-chica/transito')
+@login_required
+def gestion_transito_lista():
+    alcance = _alcance()
+    return jsonify(transito=_transito_cotizaciones(alcance))
+
+
+@bp.post('/api/caja-chica/transito/<path:key>/derivar')
+@login_required
+def gestion_transito_derivar(key):
+    """Deriva una cotización de Caja Chica → Tránsito al módulo Proveedor."""
+    from services import flujo_cotizacion as flujo
+    from blueprints.cot_new import _guardar
+    from models import NucleusData
+    if str(session.get('rol') or '').lower() in ('demo', 'contrata'):
+        return jsonify(error='Tu rol no permite derivar cotizaciones.'), 403
+    alcance = _alcance()
+    proyecto = Proyecto.query.filter_by(nombre='Cotizaciones').first()
+    fila = (NucleusData.query.filter_by(proyecto_id=proyecto.id, key_value=str(key or '').strip())
+            .with_for_update().first()) if proyecto else None
+    if not fila:
+        abort(404)
+    datos = json.loads(fila.data_json or '{}')
+    if not flujo.caja_chica_transito(datos):
+        return jsonify(error='La cotización no está en Tránsito.'), 409
+    from services.recursos_flm import familia
+    if alcance is not None and familia(datos.get('CLIENTE') or datos.get('PROYECTO FLM') or '') not in alcance:
+        abort(404)
+    usuario = audit_user() or 'Desconocido'
+    datos['_TRANSITO_A_PROVEEDOR'] = '1'
+    datos['_PROVEEDOR_PARALELO'] = True
+    _guardar(fila, datos, 'derivar_proveedor', usuario, 'Caja Chica Tránsito -> Proveedor')
+    return jsonify(success=True, key=key)
+
+
+@bp.post('/api/caja-chica/transito/exportar')
+@login_required
+def gestion_transito_exportar():
+    alcance = _alcance()
+    claves = request.get_json(silent=True)
+    if not isinstance(claves, list) or not 1 <= len(claves) <= 5000:
+        return jsonify(error='Selecciona casos válidos para exportar.'), 400
+    filas = [f for f in _transito_cotizaciones(alcance) if f.get('key') in set(claves)]
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    libro = Workbook()
+    hoja = libro.active
+    hoja.title = 'Tránsito'
+    cabecera = ['N.° cotización', 'Cliente', 'Site', 'N.° Ticket', 'Descripción', 'Supervisor',
+                'Sub total + FEE', 'Monto Tránsito', 'Monto pagado', 'Provisión (20 %)', 'Fecha pago',
+                'Estado', 'Falta WO / site']
+    hoja.append(cabecera)
+    for celda in hoja[1]:
+        celda.font = Font(bold=True, color='FFFFFF')
+        celda.fill = PatternFill('solid', fgColor='0891B2')
+    for f in filas:
+        hoja.append([f.get('N° COTIZACION') or f.get('key'), f.get('CLIENTE'), f.get('NOMBRE SITE'),
+                     f.get('NUMERO WO'), f.get('MOTIVO') or f.get('OBJETIVO'), f.get('SUPERVISOR'),
+                     float(f.get('monto') or 0), f.get('MONTO TRANSITO'), f.get('MONTO PAGADO'),
+                     f.get('PROVISION'), f.get('FECHA PAGO'), f.get('ESTADO COTIZACION'),
+                     'Sí' if 'pendientes' in (f.get('pestanas') or []) else 'No'])
+    from openpyxl.utils import get_column_letter
+    for n, _ in enumerate(cabecera, 1):
+        hoja.column_dimensions[get_column_letter(n)].width = 18
+    hoja.freeze_panes = 'A2'
+    import io
+    salida = io.BytesIO(); libro.save(salida); salida.seek(0)
+    return send_file(salida, as_attachment=True, download_name='Caja-Chica-Transito.xlsx',
+                     mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 
 @bp.get('/api/caja-chica/<int:sid>/correo-validacion')

@@ -96,6 +96,122 @@ def _fotos_zip_referenciadas(registro, pid):
     return referencias
 
 
+def _guardar_pex_slot(pid, key, indice, url):
+    """Guarda la foto del reporte PEXT directamente en la ficha del WO."""
+    if pid is None or not key:
+        return
+    fila = NucleusData.query.filter_by(proyecto_id=pid, key_value=key).first()
+    if fila is None:
+        fila = NucleusData(proyecto_id=pid, key_value=key, data_json='{}')
+        db.session.add(fila)
+    try:
+        d = json.loads(fila.data_json or '{}')
+    except (TypeError, ValueError):
+        d = {}
+    if not isinstance(d, dict):
+        d = {}
+    try:
+        fotos = json.loads(d.get('_EVIDENCIA_FOTOS') or '[]')
+    except (TypeError, ValueError):
+        fotos = []
+    if not isinstance(fotos, list):
+        fotos = []
+    while len(fotos) <= indice:
+        fotos.append('')
+    fotos[indice] = url or ''
+    d['_EVIDENCIA_FOTOS'] = json.dumps(fotos, ensure_ascii=False)
+    fila.data_json = json.dumps(d, ensure_ascii=False)
+
+
+@bp.route('/api/evidencia/pex', methods=['GET'])
+@login_required
+def api_evidencia_pex_estado():
+    """Estado del reporte fotográfico PEXT de un WO (para el detalle del ticket)."""
+    key = str(request.args.get('key') or '').strip()
+    pid = request.args.get('proyecto_id', type=int) or session.get('current_proyecto_id')
+    if not key or not pid:
+        return jsonify({'error': 'Falta el ticket o el proyecto.'}), 400
+    try:
+        slots = _pext_config()
+    except Exception as exc:
+        current_app.logger.warning('No se pudo leer la configuracion del reporte PEXT: %s', exc)
+        slots = []
+    fila = NucleusData.query.filter_by(proyecto_id=pid, key_value=key).first()
+    try:
+        d = json.loads(fila.data_json or '{}') if fila else {}
+    except (TypeError, ValueError):
+        d = {}
+    if not isinstance(d, dict):
+        d = {}
+    if fila and _evidencia_migrar_legacy(d):
+        fila.data_json = json.dumps(d, ensure_ascii=False)
+        db.session.commit()
+
+    def _lista(campo):
+        try:
+            valor = json.loads(d.get(campo) or '[]') if isinstance(d.get(campo), str) else (d.get(campo) or [])
+            return valor if isinstance(valor, list) else []
+        except (TypeError, ValueError):
+            return []
+
+    n = len(slots)
+    fotos = [str(x or '') for x in _lista('_EVIDENCIA_FOTOS')][:n]
+    obs = [str(x or '') for x in _lista('_EVIDENCIA_OBS')][:n]
+    aplica_raw = _lista('_EVIDENCIA_APLICA')[:n]
+    while len(fotos) < n:
+        fotos.append('')
+    while len(obs) < n:
+        obs.append('')
+    while len(aplica_raw) < n:
+        aplica_raw.append(True)
+    aplica = [bool(x) for x in aplica_raw]
+    try:
+        bloqueado = bool(_evidencia_aprobacion_bloquea(pid, key))
+    except Exception:
+        bloqueado = False
+    return jsonify({'slots': slots, 'fotos': fotos, 'obs': obs, 'aplica': aplica,
+                    'max': n, 'bloqueado': bloqueado})
+
+
+@bp.route('/api/evidencia/pex_reporte', methods=['POST'])
+@login_required
+def api_evidencia_pex_reporte():
+    """Guarda observaciones y marcas de 'no aplica' del reporte PEXT."""
+    data = request.get_json(silent=True) or {}
+    key = str(data.get('key') or '').strip()
+    pid = session.get('current_proyecto_id')
+    if not key or not pid:
+        return jsonify({'error': 'Falta el ticket o el proyecto.'}), 400
+    try:
+        n = len(_pext_config())
+    except Exception:
+        n = 0
+    def _textos(valor):
+        if not isinstance(valor, list):
+            return []
+        return [str(x or '')[:2000] for x in valor[:n]]
+    obs = _textos(data.get('obs'))
+    aplica = [bool(x) for x in (data.get('aplica') if isinstance(data.get('aplica'), list) else [])[:n]]
+    while len(obs) < n:
+        obs.append('')
+    while len(aplica) < n:
+        aplica.append(True)
+    fila = NucleusData.query.filter_by(proyecto_id=pid, key_value=key).first()
+    if fila is None:
+        fila = NucleusData(proyecto_id=pid, key_value=key, data_json='{}')
+        db.session.add(fila)
+    try:
+        d = json.loads(fila.data_json or '{}')
+    except (TypeError, ValueError):
+        d = {}
+    if not isinstance(d, dict):
+        d = {}
+    d['_EVIDENCIA_OBS'] = json.dumps(obs, ensure_ascii=False)
+    d['_EVIDENCIA_APLICA'] = json.dumps(aplica)
+    fila.data_json = json.dumps(d, ensure_ascii=False)
+    db.session.commit()
+    return jsonify({'success': True})
+
 
 @bp.route('/api/evidencia/subir', methods=['POST'])
 @login_required
@@ -211,6 +327,8 @@ def api_evidencia_subir():
 
         url = f'/api/evidencia/foto/{pid}/{secure_filename(str(key))}/{nombre}?v={int(time.time())}'
         actualizar_slot(pid,key,tipo,indice,url)
+        if tipo == 'pex':
+            _guardar_pex_slot(pid, key, indice, url)
         db.session.commit()
         return jsonify({'success': True, 'url': url})
     finally:
@@ -296,6 +414,8 @@ def api_evidencia_eliminar():
     except Exception as e:
         current_app.logger.warning('OD delete fallo: %s', e)
     actualizar_slot(pid,key,tipo,indice,'')
+    if tipo == 'pex':
+        _guardar_pex_slot(pid, key, indice, '')
     db.session.commit()
     return jsonify({'success': True})
 

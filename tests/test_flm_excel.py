@@ -207,6 +207,7 @@ def test_flm_excel_sla_lee_del_excel_en_el_grupo_flm(app, auth_client, monkeypat
     assert sla_pagina.status_code == 200 and 'sla-config' in sla_pagina.get_data(as_text=True)
     datos = auth_client.get('/api/sla/CLARO')
     assert datos.status_code == 200
+    assert datos.json['actualizado']
     casos = {c['ticket']: c for c in datos.json['casos']}
     assert 'CM-SLA-EXCEL' in casos and casos['CM-SLA-EXCEL']['cerrado'] is True
     assert casos['CM-SLA-EXCEL']['sla_status'] == 'normal'

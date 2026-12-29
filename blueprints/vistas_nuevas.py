@@ -93,8 +93,8 @@ def flm_excel(operador):
     session['current_proyecto_id'] = int(proyecto.id)
     session['current_proyecto_nombre'] = proyecto.nombre
     wo = str(request.args.get('wo') or '').strip()
-    # Al entrar desde el grupo FLM se abre SLA por defecto (salvo enlaces directos a una WO).
-    destino = {'vista': request.args.get('vista') or ('tickets' if wo else 'sla')}
+    # Al entrar desde el grupo FLM se abre SLA por defecto (PEXT abre Tickets; también enlaces directos a una WO).
+    destino = {'vista': request.args.get('vista') or ('tickets' if (wo or operador == 'pext') else 'sla')}
     if wo:
         destino['wo'] = wo
     return redirect(url_for('pages.index', **destino))
@@ -378,7 +378,8 @@ def _solo_admin():
 def usuarios():
     _solo_admin()
     vigentes = ('FLM - ENTEL', 'FLM - INTEGRATEL', 'FLM - CLARO', 'FLM - PEXT', 'SITE',
-                'Dataper', 'Caja Chica', 'Cotizaciones', 'Operaciones', 'Liquidaciones', 'Material', 'Abastecimiento')
+                'Dataper', 'Caja Chica', 'Cotizaciones', 'Proveedor', 'Compras', 'Operaciones',
+                'Documentacion', 'Liquidaciones', 'Material', 'Abastecimiento')
     proyectos = Proyecto.query.filter(Proyecto.nombre.in_(vigentes)).order_by(Proyecto.id).all()
     return render_template('vista_nueva.html', slug='usuarios', titulo='Usuarios', icono='fa-user', proyecto_id=0,
                            pestanas=ROLES_USUARIO, campo_clave='Usuario', unidad='', suma='', puede_editar=True,

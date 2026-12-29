@@ -7,22 +7,25 @@ import io
 import json
 import re
 import unicodedata
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
-from flask import Blueprint, abort, jsonify, render_template, request, send_file, session
+from flask import Blueprint, abort, jsonify, render_template, request, send_file, session, url_for
 
 from db import db
-from models import NucleusData, Proyecto
+from models import CajaChicaSolicitud, HistorialCambios, NucleusData, Proyecto
 from services import get_menu_proyectos, login_required
 from services.cotizacion_conceptos import CATALOGO, SUBTIPO, TIPO, clasificar
 from services.utilidades import puede_cotizaciones
+from services import flujo_cotizacion as flujo
 
 bp = Blueprint('cot_new', __name__)
 
 # Pestañas en el orden del flujo: (clave, nombre, icono, color)
 PESTANAS = (
-    ('registro', 'Registro', 'fa-pen-to-square', '#64748b'),
-    ('cliente', 'Cliente', 'fa-user-check', '#f08a1c'),
+    ('registro', 'Cotización', 'fa-pen-to-square', '#64748b'),
+    ('cliente', 'Pdt. Aprobación', 'fa-user-check', '#f08a1c'),
+    ('aprobados', 'Aprobados', 'fa-circle-check', '#16a34a'),
     ('cajachica', 'Caja chica', 'fa-wallet', '#16a34a'),
     ('transito', 'Tránsito', 'fa-shoe-prints', '#0891b2'),
     ('proveedor', 'Proveedor', 'fa-file-invoice', '#7c3aed'),
@@ -53,11 +56,29 @@ CAMPOS = ('N° ORDEN', 'N° COTIZACION', 'FECHA', 'CLIENTE', 'NOMBRE CLIENTE', '
           'FECHA FACTURA PROVEEDOR')
 
 
+def _tiene_modulo(nombre):
+    rol = str(session.get('rol') or '').strip().lower()
+    if rol in ('zeno', 'suport'):
+        return True
+    if str(session.get('current_proyecto_nombre') or '').strip() == nombre:
+        return True
+    try:
+        menu = get_menu_proyectos(session.get('user_id'), rol) or []
+    except Exception:
+        menu = []
+    return any(str(getattr(p, 'nombre', '') or '').strip() == nombre for p in menu)
+
+
+def _puede_flujo():
+    return (puede_cotizaciones(session.get('user_id'), session.get('rol'), session.get('current_proyecto_nombre'))
+            or any(_tiene_modulo(n) for n in ('Cotizaciones', 'Proveedor', 'Compras', 'Caja Chica', 'Operaciones', 'Documentacion')))
+
+
 def _proyecto():
     modulo = Proyecto.query.filter_by(nombre='Cotizaciones').first()
     if not modulo:
         abort(404)
-    if not puede_cotizaciones(session.get('user_id'), session.get('rol'), session.get('current_proyecto_nombre')):
+    if not _puede_flujo():
         abort(403)
     return modulo
 
@@ -79,6 +100,8 @@ def pestana_de(datos):
     from services import operaciones_modulo as opmod
     if not opmod.aprobada_cliente(datos):
         return 'registro'
+    if not tipo_atencion(datos) and not datos.get('_TRANSITO_A_PROVEEDOR') and str(datos.get('ESTADO COTIZACION') or '').strip().casefold() not in ('atendido', 'validado'):
+        return 'aprobados'
     if opmod.servicio_completo(datos):
         return 'atendido'
     tipo = tipo_atencion(datos)
@@ -99,8 +122,7 @@ def pestana_de(datos):
 
 def tipo_atencion(datos):
     """Caja Chica, Proveedor o Tránsito (cómo se atiende la cotización aprobada)."""
-    t = str(datos.get('TIPO GASTO APROBACION') or '').strip().casefold()
-    return {'caja chica': 'Caja Chica', 'proveedor': 'Proveedor', 'transito': 'Tránsito', 'tránsito': 'Tránsito'}.get(t, '')
+    return flujo.tipo_atencion(datos)
 
 
 def documentos_proveedor(datos):
@@ -294,12 +316,18 @@ def _filas():
                     documentos_ok=documentos_proveedor(datos),
                     anterior_noviembre=reg.anterior_a_noviembre(reg.fecha_cotizacion(datos)))
         inicio, fin = fechas_ejecucion(datos)
+        pestana_cot = flujo.etapa_cotizacion(datos)
+        pestana_prov = flujo.pestana_proveedor(datos)
+        pestana_compra = flujo.pestana_compras(datos)
         fila.update(id=rid, key=key, pestanas=pestanas, monto=_monto(datos) or '0.00',
                     inicio_ejecucion=inicio, fin_ejecucion=fin,
                     familia=familia_cotizacion(datos) or str(datos.get('CLIENTE') or '').strip().upper(),
                     transito=transito.get(key),
                     vinculo_cc=datos.get('_CAJA_CHICA_SOLICITUD') if isinstance(datos.get('_CAJA_CHICA_SOLICITUD'), dict) else None,
                     regularizable=regularizable,
+                    pestana_cot=pestana_cot, pestana_proveedor=pestana_prov, pestana_compras=pestana_compra,
+                    modulo_actual=flujo.modulo_actual(datos), modulo_nombre=flujo.nombre_modulo(datos),
+                    en_transito_caja=flujo.caja_chica_transito(datos),
                     depositos_cc=depositos.get(str(datos.get('N° COTIZACION') or key or '').strip().upper(), []))
         fila['SUPERVISOR'] = supervisor_homologado(fila['SUPERVISOR'], fila['familia'])
         filas.append(fila)
@@ -337,10 +365,7 @@ def _proyectos_flm_permitidos():
     return [p for p in PROYECTOS_FLM if p.replace('FLM - ', '') in familias]
 
 
-@bp.get('/cot-new/')
-@login_required
-def pagina():
-    modulo = _proyecto()
+def _contexto_pagina():
     from services.cotizacion_solicitantes import solicitantes
     from blueprints.formularios_prueba import BANCOS
     from models import Usuario as UsuarioWeb
@@ -354,36 +379,110 @@ def pagina():
         if etiqueta:
             responsables_todos.append([uid, etiqueta])
     responsables_todos.sort(key=lambda x: x[1].casefold())
+    return dict(tipos_concepto=list(CATALOGO), subtipos_concepto=CATALOGO, solicitantes=solicitantes(),
+                nombres_cliente=NOMBRES_CLIENTE, supervisores=SUPERVISORES, supervisores_cliente=SUPERVISORES_CLIENTE,
+                bancos=list(BANCOS), responsables=responsables_todos, proyectos_flm=proyectos_flm,
+                proyecto_inicial='FLM - PEXT' if proyectos_flm == ['FLM - PEXT'] else '')
+
+
+def _render_vista(modulo):
+    modulo_row = _proyecto()
     rol = str(session.get('rol') or '').strip().lower()
-    pestanas_vista = (
-        ('cotizaciones', 'Cotizaciones', 'fa-file-invoice', '#2563eb'),
-        ('aprobacion', 'Pdt. Aprobación', 'fa-hourglass-half', '#f08a1c'),
-        *PESTANAS[2:],
-    )
+    if modulo == 'cotizaciones':
+        pestanas_vista = (
+            ('cotizaciones', 'Cotización', 'fa-file-invoice', '#2563eb'),
+            ('aprobacion', 'Pdt. Aprobación', 'fa-hourglass-half', '#f08a1c'),
+            ('aprobados', 'Aprobados', 'fa-circle-check', '#16a34a'),
+            ('cancelado', 'Anulado', 'fa-ban', '#94a3b8'),
+        )
+        grupos = (('Cotización', ('cotizaciones', 'aprobacion', 'aprobados')), ('Cierre', ('cancelado',)))
+        titulo = 'Cotizaciones'
+    elif modulo == 'proveedor':
+        pestanas_vista = (
+            ('proveedor', 'Proveedor', 'fa-file-invoice', '#7c3aed'),
+            ('oc', 'OC', 'fa-file-circle-check', '#0e7490'),
+            ('atendido', 'Atendido', 'fa-circle-check', '#16a34a'),
+            ('cancelado', 'Anulado', 'fa-ban', '#94a3b8'),
+        )
+        grupos = (('Proveedor', ('proveedor', 'oc', 'atendido')), ('Cierre', ('cancelado',)))
+        titulo = 'Proveedor'
+    else:
+        pestanas_vista = (
+            ('compras', 'Compras', 'fa-cart-shopping', '#0891b2'),
+            ('cancelado', 'Anulado', 'fa-ban', '#94a3b8'),
+        )
+        grupos = (('Compras', ('compras',)), ('Cierre', ('cancelado',)))
+        titulo = 'Compras'
     por_clave = {p[0]: p for p in pestanas_vista}
-    grupos_vista = (
-        ('Cotización', [por_clave[k] for k in ('cotizaciones', 'aprobacion')]),
-        ('Pago', [por_clave[k] for k in ('cajachica', 'transito', 'proveedor', 'oc')]),
-        ('Cierre', [por_clave[k] for k in ('compras', 'atendido', 'cancelado')]),
-    )
-    return render_template('cot_new.html', pestanas=pestanas_vista, pestanas_grupos=grupos_vista, proyecto_id=modulo.id, tipos_concepto=list(CATALOGO),
-                           subtipos_concepto=CATALOGO,
-                           solicitantes=solicitantes(),
-                           nombres_cliente=NOMBRES_CLIENTE, supervisores=SUPERVISORES, supervisores_cliente=SUPERVISORES_CLIENTE,
-                           bancos=list(BANCOS), responsables=responsables_todos,
-                           proyectos_flm=proyectos_flm,
-                           proyecto_inicial='FLM - PEXT' if proyectos_flm == ['FLM - PEXT'] else '',
-                           puede_gestionar=rol not in ('demo', 'contrata'),
-                           puede_eliminar=rol in ROLES_ELIMINAR,
-                           puede_admin_campos=str(rol or '').lower() in ('zeno', 'suport'),
-                           puede_reabrir_sustento=str(rol or '').lower() in ('zeno', 'suport', 'admin'),
-                           proyectos_list=get_menu_proyectos(session.get('user_id'), session.get('rol')))
+    grupos_vista = tuple((nombre, [por_clave[k] for k in claves]) for nombre, claves in grupos)
+    ctx = _contexto_pagina()
+    ctx.update(pestanas=pestanas_vista, pestanas_grupos=grupos_vista, proyecto_id=modulo_row.id,
+               modulo=modulo, titulo_vista=titulo,
+               puede_gestionar=rol not in ('demo', 'contrata'),
+               puede_eliminar=rol in ROLES_ELIMINAR and modulo == 'cotizaciones',
+               puede_admin_campos=rol in ('zeno', 'suport') and modulo == 'cotizaciones',
+               puede_reabrir_sustento=rol in ('zeno', 'suport', 'admin'),
+               proyectos_list=get_menu_proyectos(session.get('user_id'), session.get('rol')))
+    gestion_url = url_for(request.endpoint)
+    dash_url = url_for(request.endpoint, vista='dash')
+    if (request.args.get('vista') or '').strip().lower() == 'dash':
+        from services import dash_modulos
+        return render_template('modulo_dashboard.html', datos=dash_modulos.datos_modulo(modulo),
+                               modo_actual='dash', gestion_url=gestion_url, dash_url=dash_url,
+                               proyectos_list=ctx['proyectos_list'])
+    ctx.update(gestion_url=gestion_url, dash_url=dash_url, modo_actual='gestion')
+    return render_template('cot_new.html', **ctx)
+
+
+@bp.get('/cot-new/')
+@login_required
+def pagina():
+    if not (puede_cotizaciones(session.get('user_id'), session.get('rol'), session.get('current_proyecto_nombre'))
+            or _tiene_modulo('Cotizaciones')):
+        abort(403)
+    return _render_vista('cotizaciones')
+
+
+@bp.get('/proveedor/')
+@login_required
+def pagina_proveedor():
+    if not _tiene_modulo('Proveedor'):
+        abort(403)
+    return _render_vista('proveedor')
+
+
+@bp.get('/compras/')
+@login_required
+def pagina_compras():
+    if not _tiene_modulo('Compras'):
+        abort(403)
+    return _render_vista('compras')
 
 
 @bp.get('/api/cot-new/lista')
 @login_required
 def lista():
+    modulo_vista = str(request.args.get('modulo') or '').strip().lower()
+    if modulo_vista in ('proveedor', 'compras') and not _tiene_modulo(modulo_vista.capitalize()):
+        abort(403)
+    if not modulo_vista and not (puede_cotizaciones(session.get('user_id'), session.get('rol'), session.get('current_proyecto_nombre'))
+                                 or _tiene_modulo('Cotizaciones')):
+        abort(403)
     _, filas = _filas()
+    if modulo_vista:
+        campo = {'cotizaciones': 'pestana_cot', 'proveedor': 'pestana_proveedor',
+                 'compras': 'pestana_compras'}.get(modulo_vista)
+        if campo:
+            salida = []
+            for fila in filas:
+                etapa = fila.get(campo)
+                if not etapa:
+                    continue
+                fila = dict(fila)
+                pendientes = 'pendientes' in (fila.get('pestanas') or []) and modulo_vista != 'compras' and etapa != 'cancelado'
+                fila['pestanas'] = [etapa] + (['pendientes'] if pendientes else [])
+                salida.append(fila)
+            filas = salida
     from services import regularizacion as reg
     return jsonify(cotizaciones=filas, usuarios=_nombres_usuarios(), regularizacion=reg.activo('Cotizaciones'))
 
@@ -482,17 +581,84 @@ def admin_editar():
     return jsonify(success=True, cambiados=len(aplicados))
 
 
+@bp.get('/api/cot-new/detalle')
+@login_required
+def detalle_cotizacion():
+    """Ficha completa para consulta: todos los campos, cambios, movimientos y Caja Chica vinculada.
+
+    La lista solo lleva los campos de la tabla; este endpoint se llama al abrir el detalle
+    (botón Ver detalle / ojo en Atendido) para no engordar /api/cot-new/lista.
+    """
+    modulo = _proyecto()
+    key = str(request.args.get('key') or '').strip()
+    if not key:
+        return jsonify(error='Falta la clave de la cotización.'), 400
+    fila = NucleusData.query.filter_by(proyecto_id=modulo.id, key_value=key).first()
+    if not fila:
+        return jsonify(error='Cotización no encontrada.'), 404
+    try:
+        datos = json.loads(fila.data_json or '{}')
+    except (TypeError, ValueError):
+        datos = {}
+    if not isinstance(datos, dict):
+        datos = {}
+
+    cambios = []
+    for cambio in (HistorialCambios.query
+                   .filter_by(proyecto_id=modulo.id, key_value=key)
+                   .order_by(HistorialCambios.id.asc())):
+        fecha = cambio.fecha - timedelta(hours=5) if cambio.fecha else None
+        cambios.append({
+            'id': cambio.id,
+            'fecha': fecha.strftime('%Y-%m-%d %H:%M:%S') if fecha else '',
+            'usuario': cambio.username or '',
+            'campo': cambio.campo_modificado or '',
+            'anterior': cambio.valor_anterior or '',
+            'nuevo': cambio.valor_nuevo or '',
+        })
+
+    caja_chica = None
+    vinculo = datos.get('_CAJA_CHICA_SOLICITUD')
+    if isinstance(vinculo, dict) and vinculo.get('id'):
+        solicitud = db.session.get(CajaChicaSolicitud, vinculo['id'])
+        if solicitud and solicitud.estado != 'ELIMINADO':
+            from services import caja_chica as cc
+            try:
+                caja_chica = cc.a_dict(solicitud, gestion=True)
+            except Exception:
+                caja_chica = {'id': solicitud.id, 'codigo': solicitud.codigo, 'estado': solicitud.estado,
+                              'total': str(solicitud.total or 0), 'tecnico': solicitud.tecnico or '',
+                              'proyecto': solicitud.proyecto or ''}
+
+    return jsonify(key=fila.key_value, id=fila.id, datos=datos,
+                   historial_cambios=cambios, caja_chica=caja_chica)
+
+
 @bp.post('/api/cot-new/exportar')
 @login_required
 def exportar():
-    """Excel de las cotizaciones elegidas (la pestaña o todo), con los filtros que se ven."""
-    ids = request.get_json(silent=True)
+    """Excel de las cotizaciones elegidas (la pestaña o todo), según su módulo."""
+    entrada = request.get_json(silent=True)
+    modulo_vista = ''
+    if isinstance(entrada, dict):
+        ids = entrada.get('ids')
+        modulo_vista = str(entrada.get('modulo') or '').strip().lower()
+    else:
+        ids = entrada
     if not isinstance(ids, list) or not 1 <= len(ids) <= 10000 or any(type(i) is not int for i in ids):
         return jsonify(error='Selecciona cotizaciones válidas para exportar.'), 400
+    if modulo_vista in ('proveedor', 'compras') and not _tiene_modulo(modulo_vista.capitalize()):
+        abort(403)
     _, filas = _filas()
     por_id = {f['id']: f for f in filas}
-    archivo = armar_excel([por_id[i] for i in dict.fromkeys(ids) if i in por_id], _nombres_usuarios())
-    return send_file(archivo, as_attachment=True, download_name='Cotizaciones.xlsx',
+    elegidas = [por_id[i] for i in dict.fromkeys(ids) if i in por_id]
+    if modulo_vista in ('proveedor', 'compras'):
+        archivo = _armar_excel_modulo(elegidas, modulo_vista, _nombres_usuarios())
+        nombre = 'Proveedor.xlsx' if modulo_vista == 'proveedor' else 'Compras.xlsx'
+    else:
+        archivo = armar_excel(elegidas, _nombres_usuarios())
+        nombre = 'Cotizaciones.xlsx'
+    return send_file(archivo, as_attachment=True, download_name=nombre,
                      mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 
@@ -701,6 +867,57 @@ def armar_excel(filas, usuarios=None):
     return archivo
 
 
+def _armar_excel_modulo(filas, modulo, usuarios=None):
+    """Excel propio de Proveedor o Compras, con las columnas de su avance."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    usuarios = usuarios or {}
+    nombre = lambda u: usuarios.get(str(u or '').strip().lower(), str(u or '').strip())
+    libro = Workbook()
+    hoja = libro.active
+    hoja.title = 'Proveedor' if modulo == 'proveedor' else 'Compras'
+    if modulo == 'proveedor':
+        cabecera = ['N.° cotización', 'Cliente', 'Proyecto', 'Site', 'N.° Ticket', 'Descripción', 'Supervisor',
+                    'Tipo de gasto', 'Sub total + FEE', 'Estado', 'Etapa', 'Fecha aprobación', 'Fecha pago',
+                    'Monto pagado', 'Proveedor', 'N.° factura', 'N.° OC', 'Subtotal factura', 'Fecha factura proveedor',
+                    'Documentos proveedor', 'Falta WO / site']
+    else:
+        cabecera = ['N.° cotización', 'Cliente', 'Proyecto', 'Site', 'N.° Ticket', 'Descripción', 'Supervisor',
+                    'Tipo de gasto', 'Sub total + FEE', 'Estado', 'Etapa', 'Fecha aprobación', 'Motivo anulación',
+                    'Fecha anulación']
+    hoja.append(cabecera)
+    for celda in hoja[1]:
+        celda.font = Font(bold=True, color='FFFFFF')
+        celda.fill = PatternFill('solid', fgColor='7C3AED' if modulo == 'proveedor' else '0891B2')
+    etapas = {'proveedor': 'Proveedor', 'oc': 'OC', 'atendido': 'Atendido', 'cancelado': 'Anulado',
+              'compras': 'Compras'}
+    for fila in filas:
+        etapa = fila.get('pestana_proveedor' if modulo == 'proveedor' else 'pestana_compras') or (fila.get('pestanas') or [''])[0]
+        comun = [fila.get('N° COTIZACION') or fila.get('key'), fila.get('CLIENTE'), proyecto_excel(fila),
+                 fila.get('NOMBRE SITE'), fila.get('NUMERO WO'), fila.get('MOTIVO') or fila.get('OBJETIVO'),
+                 fila.get('SUPERVISOR'), fila.get('TIPO DE GASTO'),
+                 float(fila.get('monto') or 0), fila.get('ESTADO COTIZACION'), etapas.get(etapa, etapa),
+                 fila.get('FECHA APROBACION')]
+        if modulo == 'proveedor':
+            fila_excel = comun + [fila.get('FECHA PAGO'), fila.get('MONTO PAGADO'), fila.get('NOMBRE DE PROVEEDOR'),
+                                  fila.get('NUMERO FACTURA PROVEEDOR'), fila.get('NUMERO OC PROVEEDOR'),
+                                  fila.get('SUBTOTAL FACTURA PROVEEDOR'), fila.get('FECHA FACTURA PROVEEDOR'),
+                                  'Completo' if fila.get('documentos_ok') else 'Pendiente',
+                                  'Sí' if fila.get('pestanas') and 'pendientes' in fila.get('pestanas') else 'No']
+        else:
+            fila_excel = comun + [fila.get('MOTIVO CANCELACION'), fila.get('FECHA CANCELACION')]
+        hoja.append(fila_excel)
+    for n, _ in enumerate(cabecera, 1):
+        from openpyxl.utils import get_column_letter
+        hoja.column_dimensions[get_column_letter(n)].width = 20
+    hoja.freeze_panes = 'A2'
+    hoja.auto_filter.ref = hoja.dimensions
+    archivo = io.BytesIO()
+    libro.save(archivo)
+    archivo.seek(0)
+    return archivo
+
+
 def _fijar_cotizaciones():
     """Crear y generar reutilizan los servicios de Cotizaciones, que trabajan sobre el módulo de la sesión."""
     modulo = _proyecto()
@@ -888,7 +1105,10 @@ def mover():
     from services import regularizacion as reg
     regular = reg.regularizable_cotizacion(datos)
     desde, hacia = str(entrada.get('desde') or ''), str(entrada.get('hacia') or '')
-    if (desde, hacia) not in MOVIMIENTOS or (not regular and desde not in pestanas_de(datos)):
+    permitidos_desde = set(pestanas_de(datos))
+    if datos.get('_TRANSITO_A_PROVEEDOR') and str(datos.get('FECHA PAGO') or '').strip():
+        permitidos_desde |= {'proveedor', 'oc'}
+    if (desde, hacia) not in MOVIMIENTOS or (not regular and desde not in permitidos_desde):
         return jsonify(error='Ese cambio no aplica a esta cotización.'), 409
     if desde == 'transito' and hacia == 'proveedor':
         datos['_TRANSITO_A_PROVEEDOR'] = '1'
@@ -922,6 +1142,12 @@ def mover():
             datos.pop('MONTO TRANSITO', None)
         datos['TIPO GASTO APROBACION'] = nuevo
         datos['_PROVEEDOR_PARALELO'] = nuevo == 'Proveedor'
+    if hacia == 'cajachica':
+        try:
+            _crear_solicitud_caja_chica(datos, fila, fila.key_value, None, _usuario())
+        except ValueError as error:
+            db.session.rollback()
+            return jsonify(error=str(error)), 400
     _guardar(fila, datos, 'mover', _usuario(), desde + ' -> ' + hacia)
     return jsonify(success=True, pestanas=pestanas_de(datos))
 
@@ -948,6 +1174,89 @@ def mover_compras():
         datos.pop('_EN_COMPRAS', None)
         _guardar(fila, datos, 'quitar_compras', _usuario(), 'quitar de Compras')
     return jsonify(success=True, pestanas=pestanas_de(datos))
+
+
+def _crear_solicitud_caja_chica(row, fila, key, datos_caja, usuario):
+    """Crea la solicitud REF- en Caja Chica (etapa Depósito) si aún no existe."""
+    existente = row.get('_CAJA_CHICA_SOLICITUD')
+    if isinstance(existente, dict) and existente.get('id'):
+        return existente
+    from services import caja_chica as cc
+    from services.rendicion_presupuesto_cotizacion import monto_cotizacion
+    from services.recursos_flm import familia
+    cliente = familia(row.get('CLIENTE') or row.get('Nombre del proyecto') or '')
+    tipo = tipo_atencion(row)
+    if isinstance(datos_caja, dict) and datos_caja:
+        total = row.get('MONTO TRANSITO') if tipo == 'Tránsito' else monto_cotizacion(row.get('SUB TOTAL + FEE'), row.get('ITEMS_JSON'))
+        solicitud = cc.preparar_desde_cotizacion(
+            key, row.get('N° COTIZACION') or key, cliente,
+            row.get('MOTIVO') or row.get('OBJETIVO') or '',
+            row.get('NOMBRE SITE') or '', row.get('NUMERO WO') or '', total,
+            row.get('TIPO DE GASTO') or 'Gasto Cobra',
+            row.get('TIPO DE COTIZACION') or row.get('TIPO DE CONCEPTO') or ('Cotización ' + tipo),
+            datos_caja, usuario)
+    else:
+        solicitud = cc.preparar_regularizacion_desde_cotizacion(key, row, usuario)
+    db.session.flush()
+    row['_CAJA_CHICA_SOLICITUD'] = {'id': solicitud.id, 'codigo': solicitud.codigo}
+    return row['_CAJA_CHICA_SOLICITUD']
+
+
+@bp.post('/api/cot-new/enrutar')
+@login_required
+def enrutar():
+    """Desde Cotizaciones → Aprobados envía el caso a Proveedor, Caja Chica, Tránsito o Compras."""
+    if not _puede_mover():
+        return jsonify(error='No tienes permisos para mover cotizaciones.'), 403
+    entrada = request.get_json(silent=True) or {}
+    destino = str(entrada.get('destino') or '').strip().lower()
+    if destino not in ('proveedor', 'cajachica', 'transito', 'compras'):
+        return jsonify(error='Selecciona un destino válido.'), 400
+    _, fila, datos = _fila_cotizacion(entrada.get('key'))
+    if flujo.esta_cancelada(datos):
+        return jsonify(error='Una cotización anulada no se puede derivar.'), 409
+    from services import regularizacion as reg
+    regular = reg.regularizable_cotizacion(datos)
+    if not regular and flujo.etapa_cotizacion(datos) != 'aprobados':
+        return jsonify(error='La cotización debe estar en la pestaña Aprobados.'), 409
+    usuario = _usuario()
+    if destino == 'proveedor':
+        datos['TIPO GASTO APROBACION'] = 'Proveedor'
+        datos['_PROVEEDOR_PARALELO'] = True
+        datos['_PAGO_PENDIENTE'] = '1'
+        datos.pop('_EN_COMPRAS', None)
+        datos.pop('_TRANSITO_A_PROVEEDOR', None)
+        datos.pop('MONTO TRANSITO', None)
+    elif destino == 'compras':
+        datos['_EN_COMPRAS'] = '1'
+    elif destino == 'cajachica':
+        datos['TIPO GASTO APROBACION'] = 'Caja Chica'
+        datos['_PROVEEDOR_PARALELO'] = False
+        datos['_PAGO_PENDIENTE'] = '1'
+        datos.pop('MONTO TRANSITO', None)
+        try:
+            _crear_solicitud_caja_chica(datos, fila, fila.key_value, entrada.get('caja_chica'), usuario)
+        except ValueError as error:
+            db.session.rollback()
+            return jsonify(error=str(error)), 400
+    else:
+        from services.cotizacion_transito import monto_transito
+        monto = monto_transito(entrada.get('monto_transito'))
+        if monto is None:
+            return jsonify(error='Escribe el monto a depositar para Tránsito (mayor a 0).'), 400
+        datos['TIPO GASTO APROBACION'] = 'Tránsito'
+        datos['MONTO TRANSITO'] = monto
+        datos['_PROVEEDOR_PARALELO'] = False
+        datos['_PAGO_PENDIENTE'] = '1'
+        try:
+            _crear_solicitud_caja_chica(datos, fila, fila.key_value, entrada.get('caja_chica'), usuario)
+        except ValueError as error:
+            db.session.rollback()
+            return jsonify(error=str(error)), 400
+    _guardar(fila, datos, 'enrutar', usuario, destino)
+    return jsonify(success=True, pestanas=pestanas_de(datos), modulo=flujo.modulo_actual(datos),
+                   pestana=flujo.pestana_proveedor(datos) or flujo.pestana_compras(datos) or flujo.etapa_cotizacion(datos),
+                   caja_chica=datos.get('_CAJA_CHICA_SOLICITUD') or None)
 
 
 @bp.post('/api/cot-new/generar')

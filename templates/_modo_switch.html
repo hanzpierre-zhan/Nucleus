@@ -1,0 +1,8 @@
+<nav class="modo-switch" aria-label="Cambiar entre Gestión y Dash">
+  <a href="{{ gestion_url }}" class="modo-switch-item{% if modo_actual != 'dash' %} activo{% endif %}"{% if modo_actual != 'dash' %} aria-current="page"{% endif %}>
+    <i class="fa-solid fa-table-list" aria-hidden="true"></i> Gestión
+  </a>
+  <a href="{{ dash_url }}" class="modo-switch-item{% if modo_actual == 'dash' %} activo{% endif %}"{% if modo_actual == 'dash' %} aria-current="page"{% endif %}>
+    <i class="fa-solid fa-chart-line" aria-hidden="true"></i> Dash
+  </a>
+</nav>

@@ -1,5 +1,9 @@
 /* Operaciones: hereda el diseño de Cotizaciones / Caja Chica (cc-*/cn-*). */
 .op-gestion .cc-tab { border-color: color-mix(in srgb, var(--cc-color) 55%, transparent); }
+.op-gestion .cc-tab[data-tab="extorno"] { position: relative; margin-left: 14px; }
+.op-gestion .cc-tab[data-tab="extorno"]::before {
+  content: ''; position: absolute; left: -10px; top: 6px; bottom: 6px; width: 1px; background: var(--ios-hairline);
+}
 .op-gestion .cc-lista .op-fila { cursor: pointer; }
 .op-gestion .op-motivo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .op-gestion .op-fecha { white-space: nowrap; }

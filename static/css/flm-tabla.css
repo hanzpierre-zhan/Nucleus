@@ -454,6 +454,46 @@ body.dark-mode .fv-det-link { color: #93c5fd; }
 .fv-sus-foto button:hover { background: #dc2626; }
 .fv-sus-nota { margin: 0; font-size: 11px; color: var(--ios-secondary); }
 
+/* Evidencia PEXT dentro del detalle del ticket. */
+.fv-evi-acciones { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.fv-evi-estado { margin-right: auto; font-size: 11.5px; color: var(--ios-secondary); }
+.fv-evi-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 9px;
+  border: 1px solid var(--ios-hairline); background: var(--ios-card-bg, #fff); color: var(--ios-label);
+  font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.fv-evi-btn:hover:not(:disabled) { background: var(--ios-fill); }
+.fv-evi-btn:disabled { opacity: .45; cursor: default; }
+.fv-evi-btn i { color: #2563eb; font-size: 12px; }
+.fv-evi-btn:last-child i { color: #16a34a; }
+.fv-evi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fv-evi-slot { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--ios-hairline);
+  border-radius: 12px; background: color-mix(in srgb, var(--ios-fill) 38%, transparent); min-width: 0; }
+.fv-evi-slot.no-aplica { opacity: .8; }
+.fv-evi-slot-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.fv-evi-slot-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-evi-aplica { display: inline-flex; align-items: center; gap: 5px; flex: none; font-size: 10.5px; color: var(--ios-secondary); cursor: pointer; }
+.fv-evi-aplica input { accent-color: #16a34a; width: 14px; height: 14px; }
+.fv-evi-foto { position: relative; min-height: 150px; aspect-ratio: 4 / 3; display: grid; place-items: center; overflow: hidden;
+  border: 1px solid var(--ios-hairline); border-radius: 10px; background: var(--ios-card-bg, #fff); }
+.fv-evi-foto > a { display: block; width: 100%; height: 100%; }
+.fv-evi-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fv-evi-foto.na { background: repeating-linear-gradient(45deg, rgba(148,163,184,.12), rgba(148,163,184,.12) 8px, transparent 8px, transparent 16px); }
+.fv-evi-na { font-size: 12px; font-weight: 700; color: var(--ios-secondary); }
+.fv-evi-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 100%; height: 100%;
+  border: 1.5px dashed color-mix(in srgb, #2563eb 40%, var(--ios-hairline)); color: var(--ios-secondary); cursor: pointer; text-align: center; }
+.fv-evi-add:hover { background: color-mix(in srgb, #2563eb 6%, transparent); color: #2563eb; }
+.fv-evi-add i { font-size: 18px; color: #2563eb; }
+.fv-evi-add strong { font-size: 12px; color: var(--ios-label); }
+.fv-evi-add span { font-size: 10.5px; }
+.fv-evi-add input { display: none; }
+.fv-evi-del { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 25px; height: 25px; padding: 0;
+  border: 0; border-radius: 50%; background: rgba(15, 23, 42, .72); color: #fff; font-size: 10px; cursor: pointer; }
+.fv-evi-del:hover { background: #dc2626; }
+.fv-evi-obs { display: flex; flex-direction: column; gap: 3px; font-size: 10px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--ios-secondary); }
+.fv-evi-obs input { box-sizing: border-box; width: 100%; height: 34px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--ios-hairline);
+  background: var(--ios-card-bg, #fff); color: var(--ios-label); font: inherit; font-size: 12px; text-transform: none; letter-spacing: 0; }
+.fv-evi-obs input:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, .14); }
+@media (max-width: 760px) { .fv-evi-grid { grid-template-columns: 1fr; } }
+
 /* ── Carga global (exportaciones / procesos) ─────────────────── */
 .nx-carga { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 16px; background: rgba(15, 23, 42, .38); backdrop-filter: blur(2px); }
 .nx-carga[hidden] { display: none !important; }

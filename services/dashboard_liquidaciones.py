@@ -80,6 +80,7 @@ def _caso(fila, periodo, proyecto):
         'faltantes': faltantes,
         'tipo': _texto(fila.get('tipo')),
         'subtipo': _texto(fila.get('subtipo')),
+        'modulo': _texto(fila.get('modulo_nombre') or fila.get('modulo_actual') or fila.get('modulo')),
     }
 
 

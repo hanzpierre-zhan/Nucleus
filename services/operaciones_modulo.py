@@ -15,14 +15,17 @@ MODULO = 'Operaciones'
 ICONO = 'fa-screwdriver-wrench'
 
 PESTANAS = (
-    ('pdt_presupuesto', 'Pdt. de Presupuesto', 'fa-clipboard-list', '#64748b'),
     ('pdt_programar', 'Pdt. Programar', 'fa-calendar-plus', '#f08a1c'),
     ('en_ejecucion', 'En Ejecución', 'fa-person-digging', '#2563eb'),
-    ('culminado', 'Culminado', 'fa-flag-checkered', '#0891b2'),
-    ('documentado', 'Documentado', 'fa-file-image', '#16a34a'),
+    ('culminados', 'Culminados', 'fa-flag-checkered', '#16a34a'),
     ('extorno', 'Extorno', 'fa-rotate-left', '#b91c1c'),
 )
-ESTADOS = tuple(p[0] for p in PESTANAS)
+PESTANAS_DOCUMENTACION = (
+    ('en_proceso', 'En proceso', 'fa-person-digging', '#2563eb'),
+    ('por_documentar', 'Por documentar', 'fa-file-pen', '#0891b2'),
+    ('documentado', 'Documentado', 'fa-file-image', '#16a34a'),
+)
+ESTADOS = ('pdt_presupuesto', 'pdt_programar', 'en_ejecucion', 'culminado', 'documentado', 'extorno')
 TEXTO_ESTADO = {
     'pdt_presupuesto': 'Pdt. de Presupuesto',
     'pdt_programar': 'Sin Ejecución',
@@ -63,6 +66,8 @@ def instalar():
     if not Proyecto.query.filter_by(nombre=MODULO).first():
         db.session.add(Proyecto(nombre=MODULO, icono=ICONO))
         db.session.commit()
+    from services.flujo_cotizacion import instalar as instalar_flujo
+    instalar_flujo()
 
 
 def ahora():
@@ -515,12 +520,14 @@ def fila_operacion(rid, key, datos):
     }
 
 
-def listar_operaciones():
+def listar_operaciones(modulo_vista='operaciones'):
     modulo = proyecto_cotizaciones()
     if not modulo:
         return []
     from services import regularizacion as reg
     modo_regularizacion = reg.activo('Operaciones')
+    estados = ('pdt_programar', 'en_ejecucion', 'culminado', 'documentado') if modulo_vista == 'documentacion' else (
+        'pdt_programar', 'en_ejecucion', 'extorno', 'culminado', 'documentado')
     filas = []
     for rid, key, crudo in (NucleusData.query.filter_by(proyecto_id=modulo.id)
                             .with_entities(NucleusData.id, NucleusData.key_value, NucleusData.data_json)
@@ -532,7 +539,9 @@ def listar_operaciones():
         if not isinstance(datos, dict) or not aprobada_cliente(datos):
             continue
         fila = fila_operacion(rid, key, datos)
-        fila['regularizable'] = bool(modo_regularizacion and (reg.en_rango(reg.fecha_operacion(datos)) or reg.excepcion_operacion(datos)))
+        if fila.get('estado') not in estados:
+            continue
+        fila['regularizable'] = bool(modo_regularizacion and modulo_vista != 'documentacion' and (reg.en_rango(reg.fecha_operacion(datos)) or reg.excepcion_operacion(datos)))
         filas.append(fila)
     return filas
 

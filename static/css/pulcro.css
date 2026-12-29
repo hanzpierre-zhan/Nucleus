@@ -125,7 +125,10 @@ html body:not(#pl) :is(#cc-solicitud-dialogo .cc-dialogo-acciones, .ab-dialogo-h
   font-size: 14px !important; line-height: 1; text-decoration: none;
 }
 :is(.cc-dialogo-acciones, .ab-dialogo-herramientas, .wo-head-actions) {
-  flex-wrap: wrap; justify-content: flex-end;
+  flex-wrap: wrap; justify-content: flex-end; align-items: center;
+}
+html body:not(#pl) :is(#cc-solicitud-dialogo .cc-dialogo-acciones, .ab-dialogo-herramientas, .wo-head-actions, .ref-modal-header) > form {
+  display: inline-flex; align-items: center; justify-content: center; margin: 0; padding: 0;
 }
 :is(.cc-dialogo-acciones, .ab-dialogo-herramientas, .wo-head-actions) :is(.cn-verde, .cc-dialogo-guardar, #btn-wo-save) { --pl-action: var(--pl-verde); }
 :is(.cc-dialogo-acciones, .ab-dialogo-herramientas) :is(.cn-azul, .cc-dialogo-editar) { --pl-action: var(--pl-azul); }
@@ -212,4 +215,27 @@ html body:not(#pl) .cc-barra > .cc-tabs .cc-tab:is(.activa, [aria-selected="true
 html body:not(#pl) .cc-barra > .cc-tabs .cc-tab:is(.activa, [aria-selected="true"], [aria-current="page"]) .cc-cuenta {
   background: rgb(255 255 255 / .2) !important;
   color: #fff !important;
+}
+
+/* Interruptor Gestión / Dash de cada módulo de Gestión. */
+html body:not(#pl) .modo-switch {
+  display: inline-flex; align-items: center; gap: 2px; flex: none;
+  padding: 3px; border-radius: 999px; background: var(--ios-fill);
+}
+html body:not(#pl) .modo-switch-item {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 12px; border-radius: 999px;
+  font-size: 12px; font-weight: 700; line-height: 1.2; white-space: nowrap;
+  color: var(--ios-secondary); text-decoration: none !important;
+  transition: background .15s, color .15s;
+}
+html body:not(#pl) .modo-switch-item i { font-size: 11.5px; }
+html body:not(#pl) .modo-switch-item:hover { background: var(--ios-card-bg); color: var(--ios-label); }
+html body:not(#pl) .modo-switch-item.activo,
+html body:not(#pl) .modo-switch-item[aria-current="page"] {
+  background: var(--pl-marca, #173e76); color: #fff;
+}
+html body:not(#pl) .modo-switch-item.activo:hover,
+html body:not(#pl) .modo-switch-item[aria-current="page"]:hover {
+  background: var(--pl-marca-h, #1d4c91); color: #fff;
 }

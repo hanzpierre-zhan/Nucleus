@@ -294,6 +294,26 @@ def filas_si_activo(nombre_proyecto):
         return []
 
 
+def actualizado_si_activo(nombre_proyecto):
+    """Fecha/hora de modificación del Excel cuando el grupo FLM está leyendo ese archivo."""
+    from flask import session
+    nombre = str(nombre_proyecto or '').strip()
+    if not nombre.upper().startswith('FLM - '):
+        return ''
+    operador = nombre[6:].strip().lower()
+    if operador not in ARCHIVOS:
+        return ''
+    if not modo_operacion(operador):
+        return ''
+    if session.get('flm_vista_excel') != operador and not session.get('flm_modo_excel'):
+        return ''
+    try:
+        return str(fuente_vigente(operador)[1] or '')
+    except Exception:
+        current_app.logger.warning('No se pudo obtener la fecha del Excel FLM de %s', operador, exc_info=True)
+        return ''
+
+
 def _archivo_local_sincronizado(operador):
     """Copia local de OneDrive en Windows (para equipos sin credenciales Graph)."""
     nombre = ARCHIVOS.get(operador)

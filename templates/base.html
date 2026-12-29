@@ -33,10 +33,10 @@
     <script src="/static/js/rendicion-estados-labels.js?v=1"></script>
     <link rel="stylesheet" href="/static/css/toast.css?v=1">
     <link rel="stylesheet" href="/static/css/sidebar.css?v=8">
-    <link rel="stylesheet" href="/static/css/flm-tabla.css?v=38">
+    <link rel="stylesheet" href="/static/css/flm-tabla.css?v=39">
     {% block pulido %}<link rel="stylesheet" href="/static/css/pulido.css?v=3"><script src="/static/js/pulido.js?v=1"></script>{% endblock %}
     {# Estándar visual común (barras y acciones por fila); va al final para ordenar todos los módulos. #}
-    <link rel="stylesheet" href="/static/css/pulcro.css?v=17">
+    <link rel="stylesheet" href="/static/css/pulcro.css?v=19">
 </head>
 <body data-options-role="{{ session.get('rol', '') }}" data-options-user="{{ session.get('user_id', '') }}">
     <script>
@@ -78,13 +78,7 @@
                 {% set _rol = (session.get('rol') or '').lower() %}
                 {% set _flm_nombres = ['FLM - ENTEL','FLM - INTEGRATEL','FLM - CLARO','FLM - PEXT'] %}
                 {% set _ve_flm = _nombres | select('in', _flm_nombres) | list %}
-
-                {% if _rol != 'contrata' %}
-                <div class="sidebar-section-label">Indicadores</div>
-                <a href="/analytics" class="sidebar-link {% if request.path.startswith('/analytics') or request.path == '/dashboard' %}active{% endif %}" data-nav="/analytics" title="Liquidaciones">
-                    <i class="fa-solid fa-chart-pie"></i> <span class="sidebar-link-text">Liquidaciones</span>
-                </a>
-                {% endif %}
+                {% set _dash_flm = request.path.startswith('/analytics/claro') or request.path.startswith('/analytics/entel') or request.path.startswith('/analytics/integratel') or request.path.startswith('/analytics/pext') %}
 
                 {# FLM: proyectos a la vista (con su logo), leyendo el Excel compartido. #}
                 {% if _ve_flm %}
@@ -94,7 +88,7 @@
                 {% for p in proyectos_list %}{% if p.nombre == 'FLM - ' ~ operador|upper %}{% set ns.proyecto = p %}{% endif %}{% endfor %}
                 {% if 'FLM - ' ~ operador|upper in _ve_flm and ns.proyecto %}
                 {% set ruta = url_for('vistas_nuevas.flm_excel', operador=operador) %}
-                <a href="{{ ruta }}" class="sidebar-link{% if request.path == '/' and session.get('flm_vista_excel') == operador and ns.proyecto.id == session.get('current_proyecto_id') %} active{% endif %}" data-nav="{{ ruta }}" title="FLM · {{ etiqueta }}">
+                <a href="{{ ruta }}" class="sidebar-link{% if (request.path == '/' and session.get('flm_vista_excel') == operador and ns.proyecto.id == session.get('current_proyecto_id')) or request.path == '/analytics/' ~ operador %} active{% endif %}" data-nav="{{ ruta }}" title="FLM · {{ etiqueta }}">
                     <img class="project-brand-icon" src="/static/img/project-{{ operador }}.svg?v=1" width="20" height="20" alt="">
                     <span class="sidebar-link-text">{{ etiqueta }}</span>
                 </a>
@@ -124,11 +118,20 @@
                 {% if 'Cotizaciones' in _nombres %}
                 <a href="/cot-new/" class="sidebar-link {% if request.path.startswith('/cot-new/') %}active{% endif %}" data-nav="/cot-new/" title="Cotizaciones"><i class="fa-solid fa-file-invoice-dollar"></i><span class="sidebar-link-text">Cotizaciones</span></a>
                 {% endif %}
+                {% if 'Proveedor' in _nombres %}
+                <a href="/proveedor/" class="sidebar-link {% if request.path.startswith('/proveedor') %}active{% endif %}" data-nav="/proveedor/" title="Proveedor"><i class="fa-solid fa-file-invoice"></i><span class="sidebar-link-text">Proveedor</span></a>
+                {% endif %}
+                {% if 'Compras' in _nombres %}
+                <a href="/compras/" class="sidebar-link {% if request.path.startswith('/compras') %}active{% endif %}" data-nav="/compras/" title="Compras"><i class="fa-solid fa-cart-shopping"></i><span class="sidebar-link-text">Compras</span></a>
+                {% endif %}
                 {% if 'Caja Chica' in _nombres %}
                 <a href="/caja-chica/" class="sidebar-link {% if request.path.startswith('/caja-chica') %}active{% endif %}" data-nav="/caja-chica/" title="Caja Chica"><i class="fa-solid fa-cash-register"></i><span class="sidebar-link-text">Caja Chica</span></a>
                 {% endif %}
                 {% if 'Operaciones' in _nombres %}
                 <a href="/operaciones/" class="sidebar-link {% if request.path.startswith('/operaciones') %}active{% endif %}" data-nav="/operaciones/" title="Operaciones"><i class="fa-solid fa-screwdriver-wrench"></i><span class="sidebar-link-text">Operaciones</span></a>
+                {% endif %}
+                {% if 'Documentacion' in _nombres %}
+                <a href="/documentacion/" class="sidebar-link {% if request.path.startswith('/documentacion') %}active{% endif %}" data-nav="/documentacion/" title="Documentación"><i class="fa-solid fa-folder-open"></i><span class="sidebar-link-text">Documentación</span></a>
                 {% endif %}
                 <a href="/liquidaciones/" class="sidebar-link {% if (request.path.startswith('/refacturable') or request.path.startswith('/liquidaciones')) %}active{% endif %}" data-nav="/liquidaciones/" title="Liquidaciones">
                     <i class="fa-solid fa-file-invoice"></i> <span class="sidebar-link-text">Liquidaciones</span>
@@ -225,12 +228,12 @@
         </aside>
         {% endif %}
 
-        <div class="app-main" data-flm-resource="{{ flm_resource_context.flm_nombre if flm_resource_context and flm_resource_context.recurso in ['personal','material'] else '' }}" data-proyecto-id="{{ session.get('current_proyecto_id', '') }}" data-flm-origin="{{ flm_resource_context.flm_id if flm_resource_context else (session.get('current_proyecto_id') if session.get('current_proyecto_nombre') in ['FLM - ENTEL','FLM - INTEGRATEL','FLM - CLARO','FLM - PEXT'] else '') }}">
+        <div class="app-main" data-proyecto-nombre="{{ session.get('current_proyecto_nombre', '') }}" data-flm-resource="{{ flm_resource_context.flm_nombre if flm_resource_context and flm_resource_context.recurso in ['personal','material'] else '' }}" data-proyecto-id="{{ session.get('current_proyecto_id', '') }}" data-flm-origin="{{ flm_resource_context.flm_id if flm_resource_context else (session.get('current_proyecto_id') if session.get('current_proyecto_nombre') in ['FLM - ENTEL','FLM - INTEGRATEL','FLM - CLARO','FLM - PEXT'] else '') }}">
             <!-- Main Content Grid -->
             {# FLM: la tabla usa el diseño de Caja Chica (solo visual, ver flm-tabla.css). #}
             {% set _vista_flm = request.path == '/' and session.get('current_proyecto_nombre') in ['FLM - ENTEL','FLM - INTEGRATEL','FLM - CLARO','FLM - PEXT'] and not flm_resource_context and not vista_operativa %}
             <main class="excel-main{% if _vista_flm %} vista-flm{% endif %}"{% if _vista_flm %} data-proyecto="{{ session.get('current_proyecto_nombre') }}" data-filtros-flm="{{ filtros_flm|default([])|join(' ') }}"{% endif %}>
-            {% if _vista_flm %}<link rel="stylesheet" href="/static/css/caja-chica.css?v=115"><link rel="stylesheet" href="/static/css/flm-tabla.css?v=38">{% endif %}
+            {% if _vista_flm %}<link rel="stylesheet" href="/static/css/caja-chica.css?v=127"><link rel="stylesheet" href="/static/css/flm-tabla.css?v=39">{% endif %}
                 {% if request.path != '/' and request.path != '/salud' and not request.path.startswith('/analytics') %}{% include '_flm_recursos.html' %}{% endif %}
                 {% block content %}{% endblock %}
             </main>
@@ -272,7 +275,7 @@
 
     {# FLM: antes de la tabla, para que ajuste sus columnas antes del primer dibujo. #}
     {% if _vista_flm %}<script src="/static/js/flm-vista.js?v=53"></script>{% endif %}
-    {% if _vista_flm and flm_solo_lectura|default(false) %}<script src="/static/js/flm-detalle-lectura.js?v=5"></script>{% endif %}
+    {% if _vista_flm and flm_solo_lectura|default(false) %}<script src="/static/js/flm-detalle-lectura.js?v=6"></script>{% endif %}
     {% block scripts %}{% endblock %}
 
     <!-- Bottom Nav Bar para móvil: se construye a partir del sidebar existente -->
@@ -461,8 +464,8 @@
     {% include 'cookie_banner.html' %}
     {% if session.get('user_id') %}
     {% if avisos_nucleus_vigentes is defined %}{% include '_aviso_nucleus_web.html' %}{% endif %}
-    <link rel="stylesheet" href="/static/css/perfil-personal.css?v=4">
-    <script src="/static/js/perfil-personal.js?v=6" defer></script>
+    <link rel="stylesheet" href="/static/css/perfil-personal.css?v=5">
+    <script src="/static/js/perfil-personal.js?v=7" defer></script>
     {% endif %}
 </body>
 </html>

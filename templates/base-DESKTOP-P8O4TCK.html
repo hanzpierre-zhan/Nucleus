@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Nucleus{% endblock %}</title>
     <!-- Favicon (SVG Inincrustado para que funcione siempre) -->
-    <link rel="icon" type="image/svg+xml" href="/static/img/brand-symbol.svg?v=5">
+    <link rel="icon" type="image/svg+xml" href="/static/img/brand-symbol.svg?v=8">
 
     <!-- Tabulator CSS for the Excel-like grid -->
     <link href="/static/vendor/css/tabulator.min.css?v=1" rel="stylesheet">
@@ -58,8 +58,9 @@
         <aside class="app-sidebar sb">
             <div class="sb-cab">
                 <a href="{{ url_for('auth.inicio') }}" class="sb-marca" title="Nucleus · Inicio" aria-label="Nucleus · Inicio">
-                    <img src="/static/img/brand-symbol.svg?v=5" width="38" height="38" alt="">
-                    <span class="sb-texto"><strong>Nucleus</strong><small>COBRA PERÚ</small></span>
+                    <img class="sb-logo-claro" src="/static/img/brand-symbol.svg?v=8" width="38" height="38" alt="">
+                    <img class="sb-logo-oscuro" src="/static/img/brand-symbol-dark.svg?v=1" width="38" height="38" alt="">
+                    <span class="sb-texto"><strong>Nucleus</strong><small>v2.0</small></span>
                 </a>
                 <button id="sidebar-collapse" class="sb-plegar" type="button" title="Contraer o expandir menú" aria-label="Contraer o expandir menú">
                     <i class="fa-solid fa-chevron-left"></i>
@@ -223,7 +224,7 @@
             {# FLM: la tabla usa el diseño de Caja Chica (solo visual, ver flm-tabla.css). #}
             {% set _vista_flm = request.path == '/' and session.get('current_proyecto_nombre') in ['FLM - ENTEL','FLM - INTEGRATEL','FLM - CLARO','FLM - PEXT'] and not flm_resource_context and not vista_operativa %}
             <main class="excel-main{% if _vista_flm %} vista-flm{% endif %}"{% if _vista_flm %} data-proyecto="{{ session.get('current_proyecto_nombre') }}" data-filtros-flm="{{ filtros_flm|default([])|join(' ') }}"{% endif %}>
-            {% if _vista_flm %}<link rel="stylesheet" href="/static/css/caja-chica.css?v=115"><link rel="stylesheet" href="/static/css/flm-tabla.css?v=32">{% endif %}
+            {% if _vista_flm %}<link rel="stylesheet" href="/static/css/caja-chica.css?v=127"><link rel="stylesheet" href="/static/css/flm-tabla.css?v=32">{% endif %}
                 {% if request.path != '/' and request.path != '/salud' and not request.path.startswith('/analytics') %}{% include '_flm_recursos.html' %}{% endif %}
                 {% block content %}{% endblock %}
             </main>

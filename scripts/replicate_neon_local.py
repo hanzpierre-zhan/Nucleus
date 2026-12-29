@@ -50,7 +50,10 @@ def conectar_origen(url):
     sys.path.insert(0, BASE_DIR)
     from config import _normalizar_db_url  # normaliza driver + sslmode
     import psycopg2
-    con = psycopg2.connect(_normalizar_db_url(url))
+    url_norm = _normalizar_db_url(url)
+    if url_norm.startswith('postgresql+psycopg2://'):
+        url_norm = 'postgresql://' + url_norm[len('postgresql+psycopg2://'):]
+    con = psycopg2.connect(url_norm)
     return con, '%s'
 
 
@@ -153,7 +156,7 @@ def main():
                 print('AVISO %s: columnas de origen ausentes en local, ignoradas: %s'
                       % (tabla, ', '.join(fuera)))
             insert_sql = 'INSERT INTO %s (%s) VALUES (%s)' % (
-                tabla, ','.join(usar), ','.join([ph] * len(usar)))
+                tabla, ','.join(usar), ','.join(['?'] * len(usar)))
             cur_o = origen.cursor()
             for sid, did, nombre in pares:
                 cur_o.execute('SELECT %s FROM %s WHERE proyecto_id=%s'

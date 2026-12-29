@@ -1,8 +1,9 @@
+{% set _vista_actual = vista_operativa or 'tickets' %}
 <nav id="flm-selector-vista" class="flm-selector-vista" aria-label="Cambiar vista del proyecto">
-  {% for clave, nombre, icono in [('sla', 'SLA', 'fa-stopwatch'), ('tickets', 'Tickets', 'fa-list')] %}
-  {% set destino = url_for('pages.index', vista=clave) %}
+  {% for clave_vista, nombre, icono in [('sla', 'SLA', 'fa-stopwatch'), ('tickets', 'Tickets', 'fa-list'), ('dash', 'Dash', 'fa-chart-line')] %}
+  {% set destino = url_for('pages.index', vista=clave_vista) %}
   {% if session.get('flm_vista_excel') %}{% set href = url_for('auth.switch_project', pid=proyecto_vista_id, next=destino, origen='flm') %}{% else %}{% set href = url_for('auth.switch_project', pid=proyecto_vista_id, next=destino) %}{% endif %}
-  <a href="{{ href }}"{% if clave == (vista_operativa or 'tickets') %} aria-current="page"{% endif %}>
+  <a href="{{ href }}"{% if clave_vista == _vista_actual %} aria-current="page"{% endif %}>
     <i class="fa-solid {{ icono }}" aria-hidden="true"></i> {{ nombre }}
   </a>
   {% endfor %}

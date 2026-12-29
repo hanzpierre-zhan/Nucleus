@@ -159,7 +159,7 @@
       && (c.estado === 'culminado' || !!c.regularizable)
       && opciones.editable !== false && !soloLectura;
     const editable = enOperacionesCulminado
-      || (!soloLectura && opciones.editable !== false && !enDocumento && !j.sustento_aprobado && !entry.bloqueado);
+      || (!soloLectura && opciones.editable !== false && !j.sustento_aprobado && !entry.bloqueado);
     const bloqueo = entry.bloqueo || (j.sustento_aprobado ? {motivo: 'aprobado', cotizacion: ''} : {motivo: '', cotizacion: ''});
     const ctx = {subiendo: 0};
     const entrada = (valor, tipo) => { const x = Object.assign(el('input'), {type: tipo || 'text', value: valor || '', disabled: !editable}); return x; };
@@ -379,7 +379,7 @@
       descargar(await x.blob(), nombre ? decodeURIComponent(nombre) : 'Expediente_' + (c.cotizacion || c.key) + '.xlsx');
     })]);
     if (editable) botones.push(['Guardar', 'cn-neutro', 'fa-floppy-disk', conErrorEn(error, async () => { await guardar(false); estado.textContent = 'Sustento guardado.'; })]);
-    if (editable) botones.push(['Enviar a Documentado', 'cn-verde', 'fa-file-circle-check', conErrorEn(error, async () => {
+    if (editable && !enDocumento) botones.push(['Enviar a Documentado', 'cn-verde', 'fa-file-circle-check', conErrorEn(error, async () => {
       const ok = window.nucleusConfirm
         ? await window.nucleusConfirm('Se guardará el sustento y el caso pasará a la pestaña Documentado.', 'Enviar a Documentado', {okText: 'Enviar', circular: true})
         : confirm('¿Enviar el caso a Documentado?');

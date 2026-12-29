@@ -13,6 +13,18 @@
     });
   });
 
+  // Cerrar el menú de la tuerca al hacer clic fuera o pulsar Escape.
+  document.addEventListener('click', (evento) => {
+    if (!evento.target.closest('.mat-menu')) {
+      document.querySelectorAll('.mat-menu[open]').forEach((menu) => menu.removeAttribute('open'));
+    }
+  });
+  document.addEventListener('keydown', (evento) => {
+    if (evento.key === 'Escape') {
+      document.querySelectorAll('.mat-menu[open]').forEach((menu) => menu.removeAttribute('open'));
+    }
+  });
+
   document.querySelectorAll('[data-mat-declarar]').forEach((boton) =>
     boton.addEventListener('click', () => abrirDialogo(document.getElementById('mat-declarar-dialogo'))));
   document.querySelectorAll('[data-mat-nuevo]').forEach((boton) =>
@@ -22,15 +34,16 @@
 
   // ── Rechazar liquidación pidiendo el motivo ──
   const rechazoDialogo = document.getElementById('mat-rechazo-dialogo');
+  const abrirRechazo = (id) => {
+    if (!rechazoDialogo) return;
+    const campo = rechazoDialogo.querySelector('textarea[name="motivo"]');
+    const ident = rechazoDialogo.querySelector('#mat-rechazo-id');
+    if (ident) ident.value = id || '';
+    if (campo) { campo.value = ''; setTimeout(() => campo.focus(), 30); }
+    rechazoDialogo.showModal();
+  };
   document.querySelectorAll('[data-mat-rechazar]').forEach((boton) =>
-    boton.addEventListener('click', () => {
-      if (!rechazoDialogo) return;
-      const campo = rechazoDialogo.querySelector('textarea[name="motivo"]');
-      const ident = rechazoDialogo.querySelector('#mat-rechazo-id');
-      if (ident) ident.value = boton.dataset.id || '';
-      if (campo) { campo.value = ''; setTimeout(() => campo.focus(), 30); }
-      rechazoDialogo.showModal();
-    }));
+    boton.addEventListener('click', () => abrirRechazo(boton.dataset.id)));
 
   // ── Ingresos de un material: ver y eliminar un ingreso hecho por error ──
   const ingresosDialogo = document.getElementById('mat-ingresos-dialogo');
@@ -113,11 +126,10 @@
     if (typeof validarForm.requestSubmit === 'function') validarForm.requestSubmit();
     else validarForm.submit();
   });
-  document.querySelectorAll('[data-mat-validar]').forEach((boton) => {
-    boton.addEventListener('click', async () => {
+  const abrirValidar = async (id) => {
       if (!validarDialogo || !validarForm) return;
       try {
-        const respuesta = await fetch('/api/material/detalle/' + encodeURIComponent(boton.dataset.id || ''),
+        const respuesta = await fetch('/api/material/detalle/' + encodeURIComponent(id || ''),
           {headers: {Accept: 'application/json'}});
         const datos = await respuesta.json().catch(() => ({}));
         if (!respuesta.ok || !datos.registro) throw Error(datos.error || 'No se pudo cargar el detalle.');
@@ -189,8 +201,74 @@
       } catch (error) {
         (window.nucleusAlert || alert)(error.message || 'No se pudo cargar el detalle.');
       }
-    });
-  });
+  };
+  document.querySelectorAll('[data-mat-validar]').forEach((boton) =>
+    boton.addEventListener('click', () => abrirValidar(boton.dataset.id)));
+
+  // ── Menú desplegable de acciones por fila (mismo estilo que Caja Chica / Operaciones) ──
+  let menuAbierto = null, limpiarMenuAbierto = null, anclaMenu = null;
+  function cerrarDesplegable() {
+    if (menuAbierto) { menuAbierto.remove(); menuAbierto = null; }
+    if (limpiarMenuAbierto) { limpiarMenuAbierto(); limpiarMenuAbierto = null; }
+    if (anclaMenu) anclaMenu.setAttribute('aria-expanded', 'false');
+    anclaMenu = null;
+  }
+  function abrirDesplegable(evento, etiqueta, items) {
+    const ancla = evento?.currentTarget || null;
+    if (menuAbierto && ancla && anclaMenu === ancla) { cerrarDesplegable(); return; }
+    cerrarDesplegable();
+    const menu = document.createElement('div');
+    menu.className = 'cn-menu';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', etiqueta);
+    for (const item of items) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'cn-menu-item' + (item.clase ? ' ' + item.clase : '');
+      b.setAttribute('role', 'menuitem');
+      b.disabled = !item.disponible;
+      b.title = item.titulo;
+      const i = document.createElement('i'); i.className = 'fa-solid ' + item.icono; i.setAttribute('aria-hidden', 'true');
+      const span = document.createElement('span'); span.textContent = item.titulo;
+      b.append(i, span);
+      if (item.disponible) b.addEventListener('click', async ev => {
+        ev.stopPropagation(); cerrarDesplegable();
+        try { await item.fn(); } catch (error) {
+          (window.nucleusAlert || alert)(error.message || 'No se pudo completar la acción.');
+        }
+      });
+      menu.append(b);
+    }
+    document.body.append(menu);
+    const rect = evento?.currentTarget?.getBoundingClientRect?.() || {top: 80, bottom: 80, left: innerWidth / 2, right: innerWidth / 2};
+    const caja = menu.getBoundingClientRect();
+    const zoom = menu.offsetWidth ? (caja.width / menu.offsetWidth) : 1;
+    let left = rect.right + 6;
+    if (left + caja.width > innerWidth - 8) left = rect.left - caja.width - 6;
+    left = Math.max(8, Math.min(left, innerWidth - caja.width - 8));
+    const top = Math.max(8, Math.min(rect.top + rect.height / 2 - caja.height / 2, innerHeight - caja.height - 8));
+    menu.style.top = (top / zoom) + 'px';
+    menu.style.left = (left / zoom) + 'px';
+    menuAbierto = menu;
+    anclaMenu = ancla;
+    if (ancla) ancla.setAttribute('aria-expanded', 'true');
+    const cerrarFuera = ev => { if (menuAbierto && !menuAbierto.contains(ev.target)) cerrarDesplegable(); };
+    const tecla = ev => { if (ev.key === 'Escape') cerrarDesplegable(); };
+    document.addEventListener('click', cerrarFuera);
+    document.addEventListener('keydown', tecla);
+    limpiarMenuAbierto = () => {
+      document.removeEventListener('click', cerrarFuera);
+      document.removeEventListener('keydown', tecla);
+    };
+  }
+  document.querySelectorAll('[data-mat-menu-acciones]').forEach((boton) =>
+    boton.addEventListener('click', ev => {
+      ev.stopPropagation(); ev.preventDefault();
+      const id = boton.dataset.id || '';
+      abrirDesplegable(ev, 'Acciones', [
+        {titulo: 'Validar', clase: 'cn-verde', icono: 'fa-check', disponible: true, fn: () => abrirValidar(id)},
+        {titulo: 'Rechazar', clase: 'cn-rojo', icono: 'fa-xmark', disponible: true, fn: () => abrirRechazo(id)},
+      ]);
+    }));
 
   // ── Tabla: filtros por columna y ordenamiento ──
   let refrescarSeleccion = () => {};

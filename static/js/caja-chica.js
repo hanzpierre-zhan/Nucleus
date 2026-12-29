@@ -50,7 +50,7 @@
     return destino > Math.min(...actuales);
   };
   const tienePendientes = sol => sol.etapas.includes('pendientes');
-  let solicitudes = [], tab = 'validacion', solicitudAbierta = null;
+  let solicitudes = [], transito = [], tab = 'validacion', solicitudAbierta = null;
   try { tab = localStorage.getItem('cc-tab') || tab; } catch (_) {}
   if (!document.querySelector('.cc-tab[data-tab="' + tab + '"]')) tab = 'validacion';  // p. ej. la antigua pestaña "cerradas"
 
@@ -313,56 +313,159 @@
     dialogo.showModal();
     dni.focus();
   }
-  function accionesRapidas(sol) {
-    const caja = el('span', 'cc-acciones-rapidas');
+  // ── Menús desplegables de la columna Acciones: Entregables (descargas) y Acciones (engranaje) ──
+  let menuAbierto = null, limpiarMenuAbierto = null, anclaMenu = null;
+  function cerrarDesplegable() {
+    if (menuAbierto) { menuAbierto.remove(); menuAbierto = null; }
+    if (limpiarMenuAbierto) { limpiarMenuAbierto(); limpiarMenuAbierto = null; }
+    if (anclaMenu) anclaMenu.setAttribute('aria-expanded', 'false');
+    anclaMenu = null;
+  }
+  function abrirDesplegable(evento, etiqueta, items) {
+    const ancla = evento?.currentTarget || null;
+    if (menuAbierto && ancla && anclaMenu === ancla) { cerrarDesplegable(); return; }
+    cerrarDesplegable();
+    const menu = el('div', 'cn-menu');
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', etiqueta);
+    for (const item of items) {
+      const b = el('button', 'cn-menu-item' + (item.clase ? ' ' + item.clase : ''));
+      b.type = 'button'; b.setAttribute('role', 'menuitem');
+      b.disabled = !item.disponible;
+      b.title = item.titulo;
+      b.append(icono(item.icono), el('span', null, item.titulo));
+      if (item.disponible) b.addEventListener('click', async ev => {
+        ev.stopPropagation(); cerrarDesplegable();
+        try { await item.fn(); } catch (error) { avisar(error.message); }
+      });
+      menu.append(b);
+    }
+    const contenedor = dialogo && dialogo.open ? dialogo : document.body;
+    contenedor.append(menu);
+    const rect = evento?.currentTarget?.getBoundingClientRect?.() || {top: 80, bottom: 80, left: innerWidth / 2, right: innerWidth / 2};
+    const caja = menu.getBoundingClientRect();
+    const zoom = menu.offsetWidth ? (caja.width / menu.offsetWidth) : 1;
+    let left = rect.right + 6;
+    if (left + caja.width > innerWidth - 8) left = rect.left - caja.width - 6;
+    left = Math.max(8, Math.min(left, innerWidth - caja.width - 8));
+    const top = Math.max(8, Math.min(rect.top + rect.height / 2 - caja.height / 2, innerHeight - caja.height - 8));
+    menu.style.top = (top / zoom) + 'px';
+    menu.style.left = (left / zoom) + 'px';
+    menuAbierto = menu;
+    anclaMenu = ancla;
+    if (ancla) ancla.setAttribute('aria-expanded', 'true');
+    const cerrarFuera = ev => { if (menuAbierto && !menuAbierto.contains(ev.target)) cerrarDesplegable(); };
+    const tecla = ev => { if (ev.key === 'Escape') cerrarDesplegable(); };
+    document.addEventListener('click', cerrarFuera);
+    document.addEventListener('keydown', tecla);
+    limpiarMenuAbierto = () => {
+      document.removeEventListener('click', cerrarFuera);
+      document.removeEventListener('keydown', tecla);
+    };
+  }
+  function botonMenu(sol, etiqueta, clase, simbolo, items) {
+    const b = el('button', 'cc-rapida cn-redondo ' + clase); b.type = 'button';
+    b.title = etiqueta; b.setAttribute('aria-label', etiqueta);
+    b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false');
+    b.append(icono(simbolo));
+    b.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); abrirDesplegable(e, etiqueta, items); });
+    return b;
+  }
+  function entregablesDe(sol) {
+    const lista = [];
+    const abrir = url => window.open(url, '_blank', 'noopener');
+    const fotoUrl = nombre => '/mobile/caja-chica/foto/' + sol.id + '/' + encodeURIComponent(nombre);
+    if (sol.deposito_foto) lista.push({titulo: 'Comprobante de depósito', icono: 'fa-money-check-dollar',
+      disponible: true, fn: () => abrir(fotoUrl(sol.deposito_foto))});
+    if (sol.revision?.archivo) lista.push({titulo: 'Correo de validación', icono: 'fa-envelope-open-text',
+      disponible: true, fn: () => window.location.assign('/api/caja-chica/' + sol.id + '/correo-validacion')});
+    if (sol.devolucion_foto) lista.push({titulo: 'Captura de devolución', icono: 'fa-money-bill-transfer',
+      disponible: true, fn: () => abrir(fotoUrl(sol.devolucion_foto))});
+    for (const item of sol.items || []) {
+      const sufijo = ' · ' + (item.tipo_gasto || ('Ítem ' + item.numero));
+      (item.fotos || []).forEach((nombre, i) => lista.push({
+        titulo: 'Comprobante ' + (i + 1) + sufijo, icono: 'fa-file-invoice',
+        disponible: true, fn: () => abrir(fotoUrl(nombre))}));
+      const evidencias = item.evidencias?.length ? item.evidencias : (item.evidencia ? [item.evidencia] : []);
+      evidencias.forEach((nombre, i) => lista.push({
+        titulo: 'Evidencia ' + (i + 1) + sufijo, icono: 'fa-camera',
+        disponible: true, fn: () => abrir(fotoUrl(nombre))}));
+    }
+    if (!lista.length) lista.push({titulo: 'Sin entregables disponibles', icono: 'fa-folder-open', disponible: false, fn: () => {}});
+    return lista;
+  }
+  function accionesDe(sol) {
+    const lista = [];
+    const agregar = (titulo, clase, simbolo, fn) => lista.push({titulo, clase, icono: simbolo, disponible: true, fn});
     if (sol.historico_entel) {
-      caja.append(botonRapido(sol, 'Ver histórico', 'cc-ver', 'fa-eye', () => verDetalle(sol)));
-      return caja;
+      agregar('Ver histórico', 'cn-azul', 'fa-eye', () => verDetalle(sol));
+      return lista;
     }
     if (soloPendientes && puedeGestionar && tienePendientes(sol)) {
-      caja.append(botonRapido(sol, 'Completar CM / Site', 'cc-ok', 'fa-pen', () => completarDatos(sol)));
+      agregar('Completar CM / Site', 'cn-verde', 'fa-pen', () => completarDatos(sol));
     }
-    // En "Por rendir": tiempo desde el depósito y rendir desde PC.
+    // En "Por rendir": rendir desde PC (el tiempo del SLA queda visible junto a los botones).
     if (tab === 'por_rendir') {
-      caja.append(sla(sol));
-      if (puedeRendirOficina(sol)) caja.append(botonRapido(sol, 'Rendir', 'cc-ok', 'fa-upload', () => abrirRendirOficina(sol)));
-      return caja;
+      if (puedeRendirOficina(sol)) agregar('Rendir', 'cn-verde', 'fa-upload', () => abrirRendirOficina(sol));
+      return lista;
     }
     if (tab === 'sustento') {
       // También cuando lo aprobado espera la devolución u otros ítems de la solicitud.
       if (sol.estado === 'SUSTENTO' || rechazableEnSustento(sol)) {
-        if (puedeGestionar) caja.append(botonRapido(sol, 'Archivar', 'cc-ok', 'fa-box-archive', () => pasarEtapa(sol, 'archivar')),
-          botonRapido(sol, 'Rechazar: vuelve a Por rendir', 'cc-rechazar', 'fa-rotate-left', conMotivo(sol, 'rechazar_sustentada', {
+        if (puedeGestionar) {
+          agregar('Archivar', 'cn-verde', 'fa-box-archive', () => pasarEtapa(sol, 'archivar'));
+          agregar('Rechazar: vuelve a Por rendir', 'cn-naranja', 'fa-rotate-left', conMotivo(sol, 'rechazar_sustentada', {
             titulo: 'Rechazar sustentada', subtitulo: sol.codigo + ' · ' + (sol.tecnico || ''), sugerencias: SUGERENCIAS.item,
-            ayuda: 'Los ítems aprobados vuelven al técnico en Por rendir para que corrija.', okText: 'Rechazar'})));
-        if (sol.estado === 'POR_DEVOLVER' && Number(sol.diferencia) > 0) caja.append(el('span', 'cc-nota', 'Falta devolución ' + dinero(sol.diferencia)));
+            ayuda: 'Los ítems aprobados vuelven al técnico en Por rendir para que corrija.', okText: 'Rechazar'}));
+        }
       }
-      return caja;
+      return lista;
     }
     if (tab === 'archivado') {
-      if (sol.estado === 'ARCHIVADO') {
-        if (puedeGestionar) caja.append(botonRapido(sol, 'Rechazar: vuelve a Por rendir', 'cc-rechazar', 'fa-rotate-left', conMotivo(sol, 'rechazar_sustentada', {
+      if (sol.estado === 'ARCHIVADO' && puedeGestionar) {
+        agregar('Rechazar: vuelve a Por rendir', 'cn-naranja', 'fa-rotate-left', conMotivo(sol, 'rechazar_sustentada', {
           titulo: 'Rechazar archivada', subtitulo: sol.codigo + ' · ' + (sol.tecnico || ''), sugerencias: SUGERENCIAS.item,
-          ayuda: 'Los ítems vuelven al técnico en Por rendir para que corrija.', okText: 'Rechazar'})));
+          ayuda: 'Los ítems vuelven al técnico en Por rendir para que corrija.', okText: 'Rechazar'}));
       }
-      return caja;
+      return lista;
     }
     if (tab === 'revision') {
-      caja.append(botonRapido(sol, 'Revisar', 'cc-ok', 'fa-magnifying-glass-dollar', () => verDetalle(sol)));
-      return caja;
+      agregar('Revisar', 'cn-verde', 'fa-magnifying-glass-dollar', () => verDetalle(sol));
+      return lista;
     }
     if (tab === 'deposito') {
       if (puedeGestionar && sol.estado === 'VALIDADO') {
-        caja.append(botonRapido(sol, 'Depositar', 'cc-ok', 'fa-money-bill-transfer', () => verDetalle(sol)));
+        agregar('Depositar', 'cn-verde', 'fa-money-bill-transfer', () => verDetalle(sol));
+        agregar('Rechazar', 'cn-rojo', 'fa-rotate-left', conMotivo(sol, 'rechazar', {
+          titulo: 'Rechazar solicitud', subtitulo: sol.codigo + ' · ' + (sol.tecnico || ''),
+          datos: [['Proyecto', sol.proyecto], ['Total', dinero(sol.total)]], sugerencias: SUGERENCIAS.rechazar,
+          ayuda: 'La solicitud volverá a Validación.', okText: 'Rechazar'}));
       }
-      return caja;
+      return lista;
     }
     if (puedeGestionar && sol.estado === 'PENDIENTE') {
-      caja.append(botonRapido(sol, 'Validar', 'cc-ok', 'fa-check', () => verDetalle(sol)));
+      agregar('Validar', 'cn-verde', 'fa-check', () => verDetalle(sol));
     }
     if (puedeGestionar && ['PENDIENTE', 'VALIDADO', 'RECHAZADO'].includes(sol.estado)) {
-      caja.append(botonRapido(sol, 'Anular', 'cc-no', 'fa-ban', () => verDetalle(sol)));
+      agregar('Anular', 'cn-rojo', 'fa-ban', () => verDetalle(sol));
     }
+    return lista;
+  }
+  function botonDetalle(sol) {
+    const b = el('button', 'cc-rapida cn-redondo cn-azul'); b.type = 'button';
+    b.title = 'Ver detalle'; b.setAttribute('aria-label', 'Ver detalle');
+    b.append(icono('fa-eye'));
+    b.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); verDetalle(sol); });
+    return b;
+  }
+  function accionesRapidas(sol) {
+    const caja = el('span', 'cc-acciones-rapidas');
+    if (['archivado', 'anuladas'].includes(tab)) caja.append(botonDetalle(sol));
+    const acciones = accionesDe(sol);
+    if (acciones.length) caja.append(botonMenu(sol, 'Acciones', 'cn-neutro', 'fa-gear', acciones));
+    if (tab === 'por_rendir') caja.append(sla(sol));
+    if (tab === 'sustento' && sol.estado === 'POR_DEVOLVER' && Number(sol.diferencia) > 0)
+      caja.append(el('span', 'cc-nota', 'Falta devolución ' + dinero(sol.diferencia)));
     return caja;
   }
 
@@ -1558,8 +1661,8 @@
   }).then(r => { if (!r.ok) avisar('No se pudo guardar el orden de columnas.'); })
     .catch(() => avisar('No se pudo guardar el orden de columnas.'));
   // Ancho de cada columna: el que el usuario fijó arrastrando o, si no, el automático.
-  // Acciones: solo "Por rendir" lleva el chip de tiempo (y botón Rendir); el resto, botones.
-  const anchoAcciones = () => (tab === 'por_rendir' ? 140 : 82) + (soloPendientes && puedeGestionar ? 36 : 0);
+  // Acciones: Entregables + Acciones (y el chip de tiempo en "Por rendir").
+  const anchoAcciones = () => tab === 'por_rendir' ? 182 : 78;
   const plantilla = () => {
     // Ancho mínimo de la tabla = suma de columnas + espacios; si no cabe, se desplaza a lo ancho.
     const minimo = columnas.reduce((s, c) => s + (anchos[c] || parseInt(COLUMNAS[c].ancho.slice(7), 10)), 0)
@@ -1743,20 +1846,20 @@
   let exportando = false;
   // El botón de Excel despliega dos opciones: la pestaña actual (con filtros) o todo el historial.
   const menuExportar = $('cc-exportar-menu');
-  const NOMBRE_TAB = {validacion: 'Validación', deposito: 'Depósito', por_rendir: 'Por rendir', revision: 'Revisión', sustento: 'Sustentado', archivado: 'Archivado', anuladas: 'Anuladas', compras: 'Compras'};
+  const NOMBRE_TAB = {validacion: 'Validación', deposito: 'Depósito', transito: 'Tránsito', por_rendir: 'Por rendir', revision: 'Revisión', sustento: 'Sustentado', archivado: 'Archivado', anuladas: 'Anuladas'};
   const cerrarExportar = () => { menuExportar.hidden = true; excel.setAttribute('aria-expanded', 'false'); };
   excel.addEventListener('click', e => {
     e.stopPropagation();
     if (!menuExportar.hidden) { cerrarExportar(); return; }
-    const visibles = base().length;
+    const visibles = tab === 'transito' ? transitoVisibles().length : base().length;
     const opcionPestana = menuExportar.querySelector('[data-alcance="pestana"]');
     opcionPestana.disabled = !visibles;
     const opcionSeleccion = menuExportar.querySelector('[data-alcance="seleccion"]');
     opcionSeleccion.disabled = !seleccionadas.size;
     $('cc-exportar-seleccion').textContent = seleccionadas.size ? seleccionadas.size + (seleccionadas.size === 1 ? ' solicitud marcada' : ' solicitudes marcadas') : 'Marca solicitudes con la casilla';
     $('cc-exportar-pestana').textContent = NOMBRE_TAB[tab] + ' · ' + visibles + (visibles === 1 ? ' solicitud' : ' solicitudes');
-    const todas = delProyecto().length;
-    $('cc-exportar-todo').textContent = 'Todas las pestañas' + (selectorProyecto.value ? ' · ' + selectorProyecto.value : '') + ' · ' + todas + (todas === 1 ? ' solicitud' : ' solicitudes');
+    const todas = tab === 'transito' ? transito.length : delProyecto().length;
+    $('cc-exportar-todo').textContent = (tab === 'transito' ? 'Todo Tránsito' : 'Todas las pestañas') + (selectorProyecto.value ? ' · ' + selectorProyecto.value : '') + ' · ' + todas + (todas === 1 ? ' solicitud' : ' solicitudes');
     menuExportar.hidden = false; excel.setAttribute('aria-expanded', 'true');
     menuExportar.querySelector('button:not(:disabled)')?.focus();
   });
@@ -1765,10 +1868,35 @@
   menuExportar.querySelectorAll('.cc-exportar-opcion').forEach(opcion => opcion.addEventListener('click', () => {
     const alcance = opcion.dataset.alcance, todo = alcance === 'todo';
     cerrarExportar();
+    if (tab === 'transito') {
+      if (alcance === 'seleccion') return exportarTransito([...seleccionadas], 'Caja-Chica-Transito-seleccionadas.xlsx');
+      const filas = todo ? transito : transitoVisibles();
+      return exportarTransito(filas.map(c => c.key), todo ? 'Caja-Chica-Transito.xlsx' : 'Caja-Chica-Transito-' + selectorProyecto.value + '.xlsx');
+    }
     if (alcance === 'seleccion') return exportar([...seleccionadas], 'Caja-Chica-seleccionadas.xlsx');
     exportar(todo ? delProyecto().map(s => s.id) : base().map(s => s.id),
       todo ? 'Caja-Chica-historial.xlsx' : 'Caja-Chica-' + NOMBRE_TAB[tab].replace(/\s+/g, '-') + '.xlsx');
   }));
+  async function exportarTransito(claves, nombre) {
+    if (exportando || !claves.length) return;
+    const carga = $('cc-exportar-carga'), estado = $('cc-exportar-estado');
+    exportando = excel.disabled = true;
+    excel.setAttribute('aria-busy', 'true');
+    carga.hidden = false;
+    estado.textContent = 'Preparando el Excel de ' + claves.length + (claves.length === 1 ? ' caso…' : ' casos…');
+    try {
+      const respuesta = await fetch('/api/caja-chica/transito/exportar', {
+        method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': excel.dataset.csrf},
+        body: JSON.stringify(claves),
+      });
+      if (!respuesta.ok || !respuesta.headers.get('Content-Type')?.includes('spreadsheetml')) throw Error('No se pudo exportar.');
+      estado.textContent = 'Descargando el archivo…';
+      const url = URL.createObjectURL(await respuesta.blob());
+      const descarga = el('a'); descarga.href = url; descarga.download = nombre; descarga.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch { window.nucleusToast('No se pudo descargar el Excel. Inténtalo de nuevo.', {error: true}); }
+    finally { carga.hidden = true; estado.textContent = ''; excel.removeAttribute('aria-busy'); exportando = false; excel.disabled = !solicitudes.length; }
+  }
   async function exportar(ids, nombre) {
     if (exportando || !ids.length) return;
     const carga = $('cc-exportar-carga'), estado = $('cc-exportar-estado');
@@ -1803,6 +1931,204 @@
       excel.disabled = !solicitudes.length;
     }
   }
+  const CLIENTES_TRANSITO = {CLARO: 'Claro', ENTEL: 'Entel', INTEGRATEL: 'Integratel', PEXT: 'PEXT'};
+  const TRANSITO_COLUMNAS = {
+    cotizacion: {titulo: 'N.° cotización', ancho: 'minmax(145px, 1fr)', texto: c => c['N° COTIZACION'] || c.key,
+      celda: c => el('a', 'cc-codigo-link', c['N° COTIZACION'] || c.key)},
+    cliente: {titulo: 'Cliente', ancho: 'minmax(100px, .8fr)', texto: c => CLIENTES_TRANSITO[c.familia] || c.CLIENTE || '-',
+      celda: c => { const n = CLIENTES_TRANSITO[c.familia]; return el('span', n ? 'project-badge project-badge--' + String(c.familia || '').toLowerCase() : null, n || c.CLIENTE || '-'); }},
+    site: {titulo: 'Site', ancho: 'minmax(150px, 1.2fr)', texto: c => c['NOMBRE SITE'] || '—'},
+    wo: {titulo: 'N.° Ticket', ancho: 'minmax(145px, 1fr)', texto: c => c['NUMERO WO'] || '—'},
+    supervisor: {titulo: 'Supervisor', ancho: 'minmax(160px, 1.2fr)', texto: c => c['SUPERVISOR'] || '—'},
+    motivo: {titulo: 'Descripción', ancho: 'minmax(260px, 2fr)', texto: c => c['MOTIVO'] || c.OBJETIVO || '—',
+      celda: c => { const s = el('span', 'cc-justificacion-celda', c['MOTIVO'] || c.OBJETIVO || '—'); s.title = c['MOTIVO'] || c.OBJETIVO || ''; return s; }},
+    total: {titulo: 'Sub total + FEE', ancho: 'minmax(120px, .85fr)', num: true, orden: c => Number(c.monto) || 0,
+      texto: c => dinero(c.monto), celda: c => el('strong', 'cc-num', dinero(c.monto))},
+    pagado: {titulo: 'Monto pagado', ancho: 'minmax(130px, .85fr)', num: true,
+      orden: c => Number(c['MONTO PAGADO'] || c['MONTO TRANSITO'] || 0) || 0,
+      texto: c => dinero(c['MONTO PAGADO'] || c['MONTO TRANSITO'] || 0),
+      celda: c => el('span', 'cc-num', dinero(c['MONTO PAGADO'] || c['MONTO TRANSITO'] || 0))},
+  };
+  const ORDEN_TRANSITO = Object.keys(TRANSITO_COLUMNAS);
+  let filtrosTransito = {}, busquedasTransito = {}, ordenTransito = null;
+  function coincideTransito(c, excepto) {
+    const q = plano($('cc-buscar')?.value.trim() || '');
+    if (q && !plano([c['N° COTIZACION'], c.key, c.CLIENTE, c['NOMBRE SITE'], c['NUMERO WO'], c['MOTIVO'], c.OBJETIVO, c.SUPERVISOR].join(' ')).includes(q)) return false;
+    if (!Object.entries(filtrosTransito).every(([id, vals]) => id === excepto || vals.includes(TRANSITO_COLUMNAS[id].texto(c)))) return false;
+    if (!Object.entries(busquedasTransito).every(([id, t]) => id === excepto || plano(TRANSITO_COLUMNAS[id].texto(c)).includes(plano(t.trim())))) return false;
+    return true;
+  }
+  const transitoVisibles = (excepto) => {
+    let filas = transito.filter(c => (!selectorProyecto.value || c.familia === selectorProyecto.value) && coincideTransito(c, excepto));
+    const col = ordenTransito && TRANSITO_COLUMNAS[ordenTransito.col];
+    if (col) {
+      const valor = col.orden || (c => col.texto(c));
+      filas.sort((a, b) => {
+        const x = valor(a), y = valor(b);
+        const cmp = typeof x === 'number' && typeof y === 'number' ? x - y
+          : String(x).localeCompare(String(y), 'es', {numeric: true, sensitivity: 'base'});
+        return cmp * ordenTransito.dir;
+      });
+    }
+    return filas;
+  };
+  function abrirFiltroTransito(id, boton) {
+    const caja = $('cc-filtro');
+    if (!caja.hidden && caja.dataset.col === id) { caja.hidden = true; return; }
+    const col = TRANSITO_COLUMNAS[id];
+    const valores = [...new Set(transitoVisibles(id).map(col.texto))].sort((a, b) => String(a).localeCompare(String(b), 'es', {numeric: true}));
+    const marcados = new Set(filtrosTransito[id] || valores);
+    const buscar = Object.assign(el('input'), {type: 'search', placeholder: 'Buscar valor', value: ''});
+    const lista = el('div', 'cc-filtro-valores');
+    const opciones = valores.map(valor => {
+      const etiqueta = el('label', 'cc-filtro-opcion');
+      const check = Object.assign(el('input'), {type: 'checkbox', checked: marcados.has(valor)});
+      check.value = valor;
+      etiqueta.append(check, ' ', String(valor));
+      lista.append(etiqueta);
+      return {valor, etiqueta, check};
+    });
+    buscar.addEventListener('input', () => {
+      const q = plano(buscar.value.trim());
+      opciones.forEach(o => { o.etiqueta.hidden = !!q && !plano(String(o.valor)).includes(q); });
+    });
+    const pie = el('div', 'cc-filtro-pie');
+    const limpiar = el('button', '', 'Limpiar'); limpiar.type = 'button';
+    limpiar.addEventListener('click', () => { delete filtrosTransito[id]; caja.hidden = true; pintar(); });
+    const aplicar = el('button', '', 'Aplicar'); aplicar.type = 'button';
+    aplicar.addEventListener('click', () => {
+      const elegidos = opciones.filter(o => o.check.checked).map(o => o.valor);
+      if (!elegidos.length) filtrosTransito[id] = new Set();
+      else if (elegidos.length === valores.length) delete filtrosTransito[id];
+      else filtrosTransito[id] = new Set(elegidos);
+      caja.hidden = true; pintar();
+    });
+    pie.append(limpiar, aplicar);
+    caja.replaceChildren(buscar, lista, pie);
+    caja.dataset.col = id; caja.hidden = false;
+    const rect = boton.getBoundingClientRect();
+    caja.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - caja.offsetWidth - 8)) + 'px';
+    caja.style.top = Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - caja.offsetHeight - 8)) + 'px';
+    buscar.focus();
+  }
+  async function cargarTransito() {
+    try {
+      const r = await fetch('/api/caja-chica/transito'); const j = await r.json().catch(() => ({}));
+      if (r.ok) transito = Array.isArray(j.transito) ? j.transito : [];
+    } catch (_) {}
+  }
+  async function derivarTransito(c, destino) {
+    const nombre = c['N° COTIZACION'] || c.key;
+    const esProveedor = destino === 'proveedor';
+    const titulo = esProveedor ? 'Derivar a Proveedor' : 'Derivar a Compras';
+    const modulo = esProveedor ? 'Proveedor' : 'Compras';
+    const ok = window.nucleusConfirm
+      ? await window.nucleusConfirm('La cotización ' + nombre + ' pasará al módulo ' + modulo + '.', titulo, {okText: 'Derivar', circular: true})
+      : confirm('¿' + titulo + '?');
+    if (!ok) return;
+    const r = esProveedor
+      ? await fetch('/api/caja-chica/transito/' + encodeURIComponent(c.key) + '/derivar', {method: 'POST'})
+      : await fetch('/api/cot-new/mover-compras', {method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({key: c.key, activo: true})});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Error(j.error || 'No se pudo derivar.');
+    avisar(nombre + ' pasó al módulo ' + modulo + '.');
+    await cargarTransito(); pintar();
+  }
+  async function anularTransito(c) {
+    const nombre = c['N° COTIZACION'] || c.key;
+    const motivo = await pedirMotivo({
+      titulo: 'Anular cotización', subtitulo: nombre + ' · ' + (c['NOMBRE SITE'] || ''),
+      datos: [['Cliente', CLIENTES_TRANSITO[c.familia] || c.CLIENTE || '-'], ['Total', dinero(c.monto)]],
+      sugerencias: SUGERENCIAS.anular, ayuda: 'La cotización pasará a Anuladas.', okText: 'Anular', iconoNombre: 'fa-ban',
+    });
+    if (motivo === null) return;
+    const r = await fetch('/api/cotizacion/accion', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({key: c.key, accion: 'cancelar', motivo})});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Error(j.error || 'No se pudo anular.');
+    avisar(nombre + ' fue anulada.');
+    await cargarTransito(); pintar();
+  }
+  function accionesTransito(c) {
+    return [
+      {titulo: 'Derivar a Proveedor', clase: 'cn-verde', icono: 'fa-file-invoice', disponible: true,
+        fn: () => derivarTransito(c, 'proveedor')},
+      {titulo: 'Derivar a Compras', clase: 'cn-azul', icono: 'fa-cart-shopping', disponible: true,
+        fn: () => derivarTransito(c, 'compras')},
+      {titulo: 'Anular', clase: 'cn-rojo', icono: 'fa-ban', disponible: true,
+        fn: () => anularTransito(c)},
+    ];
+  }
+  function pintarTransito() {
+    const tabla = $('cc-tabla');
+    const visibles = transitoVisibles();
+    const medidas = ORDEN_TRANSITO.map(id => TRANSITO_COLUMNAS[id].ancho);
+    const minimo = ORDEN_TRANSITO.reduce((s, id) => s + parseInt(TRANSITO_COLUMNAS[id].ancho.slice(7), 10), 0)
+      + 12 * ORDEN_TRANSITO.length + anchoAcciones() + 52;
+    tabla.style.setProperty('--cc-cols', ['40px', anchoAcciones() + 'px', ...medidas].join(' '));
+    tabla.style.setProperty('--cc-min', Math.max(1000, minimo) + 'px');
+    const cab = $('cc-encabezado');
+    const activo = document.activeElement;
+    const foco = activo && cab.contains(activo) && activo.dataset.buscar
+      ? {col: activo.dataset.buscar, ini: activo.selectionStart, fin: activo.selectionEnd} : null;
+    cab.replaceChildren();
+    const celdaTodas = el('div', 'cc-th cc-th-nombre cc-acciones-cab cc-seleccion');
+    const todas = Object.assign(el('input'), {type: 'checkbox', title: 'Seleccionar todas las visibles'});
+    const clavesVisibles = visibles.map(c => c.key);
+    todas.checked = clavesVisibles.length > 0 && clavesVisibles.every(k => seleccionadas.has(k));
+    todas.addEventListener('change', () => { clavesVisibles.forEach(k => todas.checked ? seleccionadas.add(k) : seleccionadas.delete(k)); pintar(); });
+    celdaTodas.append(todas);
+    cab.append(celdaTodas);
+    cab.append(el('div', 'cc-th cc-th-nombre cc-acciones-cab cc-col-acciones', 'Acciones'));
+    for (const id of ORDEN_TRANSITO) {
+      const col = TRANSITO_COLUMNAS[id], th = el('div', 'cc-th' + (col.num ? ' cc-th-num' : ''));
+      const fila = el('div', 'cc-th-fila');
+      const sentido = ordenTransito?.col === id ? ordenTransito.dir : 0;
+      const ordenar = el('button', 'cc-th-btn' + (sentido ? ' activo' : '')); ordenar.type = 'button';
+      ordenar.append(icono(sentido === 1 ? 'fa-arrow-up-short-wide' : sentido === -1 ? 'fa-arrow-down-wide-short' : 'fa-sort'));
+      ordenar.title = sentido === 1 ? 'De menor a mayor · clic: de mayor a menor' : sentido === -1 ? 'De mayor a menor · clic: quitar orden' : 'Ordenar de menor a mayor';
+      ordenar.addEventListener('click', e => { e.stopPropagation(); ordenTransito = sentido === 1 ? {col: id, dir: -1} : sentido === -1 ? null : {col: id, dir: 1}; pintar(); });
+      const filtrar = el('button', 'cc-th-btn' + (filtrosTransito[id] ? ' activo' : '')); filtrar.type = 'button';
+      filtrar.append(icono('fa-filter')); filtrar.title = 'Filtrar ' + col.titulo;
+      filtrar.addEventListener('click', e => { e.stopPropagation(); abrirFiltroTransito(id, filtrar); });
+      fila.append(el('span', 'cc-th-nombre', col.titulo), ordenar, filtrar);
+      const buscar = el('input', 'cc-th-buscar'); buscar.dataset.buscar = id;
+      Object.assign(buscar, {type: 'search', value: busquedasTransito[id] || '', placeholder: 'Buscar…'});
+      buscar.setAttribute('aria-label', 'Buscar en ' + col.titulo);
+      buscar.addEventListener('input', () => { if (buscar.value.trim()) busquedasTransito[id] = buscar.value; else delete busquedasTransito[id]; pintar(); });
+      th.append(fila, buscar);
+      cab.append(th);
+    }
+    if (foco) {
+      const i = cab.querySelector('[data-buscar="' + foco.col + '"]');
+      if (i) { i.focus(); i.setSelectionRange(foco.ini, foco.fin); }
+    }
+    const lista = $('cc-lista'); lista.replaceChildren();
+    const clavesSet = new Set(clavesVisibles);
+    for (const k of seleccionadas) if (!clavesSet.has(k)) seleccionadas.delete(k);
+    excel.disabled = exportando || !visibles.length;
+    if (!visibles.length) {
+      lista.append(el('p', 'cc-vacio', transito.length ? 'Ningún caso coincide con los filtros.' : 'No hay casos en Tránsito pendientes de derivar a Proveedor.'));
+      return;
+    }
+    for (const c of visibles) {
+      const fila = el('div', 'cc-card cc-resumen cc-fila-solicitud');
+      const celda = el('span', 'cc-seleccion');
+      const check = Object.assign(el('input'), {type: 'checkbox', checked: seleccionadas.has(c.key)});
+      check.setAttribute('aria-label', 'Seleccionar ' + (c['N° COTIZACION'] || c.key));
+      check.addEventListener('change', () => { if (check.checked) seleccionadas.add(c.key); else seleccionadas.delete(c.key); pintar(); });
+      celda.append(check); fila.append(celda);
+      const controles = el('span', 'cc-acciones-rapidas cc-col-acciones');
+      controles.append(botonMenu(c, 'Acciones', 'cn-neutro', 'fa-gear', accionesTransito(c)));
+      fila.append(controles);
+      for (const id of ORDEN_TRANSITO) {
+        const col = TRANSITO_COLUMNAS[id];
+        fila.append(col.celda ? col.celda(c) : el('span', col.num ? 'cc-num' : null, col.texto(c)));
+      }
+      lista.append(fila);
+    }
+  }
   function pintar() {
     pintarProyecto();
     document.querySelectorAll('.cc-tab').forEach(b => { b.classList.toggle('activa', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); });
@@ -1812,14 +2138,20 @@
       botonPendientes.setAttribute('aria-pressed', soloPendientes);
       botonPendientes.querySelector('.cc-cuenta').textContent = filtradas.filter(s => enPestana(s, tab) && tienePendientes(s)).length;
     }
-    document.querySelectorAll('[data-cuenta]').forEach(c => { c.textContent = filtradas.filter(s => enPestana(s, c.dataset.cuenta)).length; });
+    document.querySelectorAll('[data-cuenta]').forEach(c => {
+      if (c.dataset.cuenta === 'transito') { c.textContent = transitoVisibles().length; return; }
+      c.textContent = filtradas.filter(s => enPestana(s, c.dataset.cuenta)).length;
+    });
     // Plata acumulada de cada etapa: suma del total solicitado de sus solicitudes.
     document.querySelectorAll('[data-plata]').forEach(p => {
-      const suma = filtradas.filter(s => enPestana(s, p.dataset.plata)).reduce((t, s) => t + Number(importeEtapa(s, p.dataset.plata)), 0);
+      const suma = p.dataset.plata === 'transito'
+        ? transitoVisibles().reduce((t, c) => t + Number(c.monto || 0), 0)
+        : filtradas.filter(s => enPestana(s, p.dataset.plata)).reduce((t, s) => t + Number(importeEtapa(s, p.dataset.plata)), 0);
       p.textContent = 'S/ ' + suma.toLocaleString('es-PE', {minimumFractionDigits: suma >= 1000 || !suma ? 0 : 2, maximumFractionDigits: suma >= 1000 ? 0 : 2});
       p.classList.toggle('cc-plata-cero', suma === 0);
       p.title = 'Total acumulado: ' + dinero(suma);
     });
+    if (tab === 'transito') { pintarTransito(); return; }
     pintarEncabezado();
     const lista = $('cc-lista'); lista.replaceChildren();
     const visibles = base();
@@ -1856,7 +2188,9 @@
   async function cargar() {
     const r = await fetch('/api/caja-chica/solicitudes'); const j = await r.json().catch(() => ({}));
     if (!r.ok) { $('cc-lista').replaceChildren(el('p', 'cc-alerta', j.error || 'No se pudo cargar Caja Chica.')); return; }
-    solicitudes = j.solicitudes; modoRegularizacion = !!j.regularizacion; actualizarRegularizacion(); pintar();
+    solicitudes = j.solicitudes; modoRegularizacion = !!j.regularizacion; actualizarRegularizacion();
+    await cargarTransito();
+    pintar();
     // Enlace directo (p. ej. desde Cot_New): #solicitud-<id> abre su detalle.
     const pedida = /^#solicitud-(\d+)$/.exec(location.hash);
     const sol = pedida && solicitudes.find(s => String(s.id) === pedida[1]);
@@ -2222,7 +2556,12 @@
   $('cc-solicitar')?.addEventListener('click', e => { e.preventDefault(); abrirSolicitudOficina(); });
 
   // Los filtros de columna se aplican a la etapa elegida: al cambiar de etapa se limpian.
-  document.querySelectorAll('.cc-tab').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; filtros = {}; busquedas = {}; seleccionadas.clear(); try { localStorage.setItem('cc-tab', tab); } catch (_) {} pintar(); }));
+  document.querySelectorAll('.cc-tab').forEach(b => b.addEventListener('click', () => {
+    tab = b.dataset.tab; filtros = {}; busquedas = {}; orden = null;
+    filtrosTransito = {}; busquedasTransito = {}; ordenTransito = null; seleccionadas.clear();
+    try { localStorage.setItem('cc-tab', tab); } catch (_) {}
+    pintar();
+  }));
   $('cc-buscar').addEventListener('input', () => {
     // Si en la pestaña actual no hay coincidencias, salta a la primera pestaña donde está el registro.
     if ($('cc-buscar').value.trim()) {

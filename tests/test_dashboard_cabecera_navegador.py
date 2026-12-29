@@ -20,17 +20,21 @@ def test_cabeceras_comparten_orden_y_posicion(app,auth_client,servidor):
                          '/analytics/liquidaciones']:
                 page.goto(servidor+path,wait_until='networkidle')
                 assert page.locator('.dashboard-header').count()==1
-                assert page.locator('.dashboard-switch-bar > .dash-switch').count()==1
-                assert page.locator('.dashboard-switch-bar + .dashboard-header').count()==1
-                assert page.locator('.dash-switch [aria-current="page"]').count()==1
-                assert page.locator('.dash-switch [aria-current="page"]').get_attribute('href')==path
-                assert page.evaluate("""() => getComputedStyle(document.querySelector('.dash-switch .is-active')).backgroundColor
-                    === getComputedStyle(document.querySelector('.sidebar-link[data-nav="/analytics"]')).backgroundColor""")
-                assert page.locator('.dash-switch a').count()==6
-                gestion = page.get_by_role('group', name='Gestión')
-                assert [t.strip() for t in gestion.get_by_role('link').all_text_contents()] == ['Liquidaciones', 'Cotizaciones']
-                assert gestion.get_by_role('link').count() == 2
-                assert page.locator('.dash-switch-label').count()==0
+                if path == '/analytics/liquidaciones':
+                    assert page.locator('.dashboard-switch-bar > .dash-switch').count()==1
+                    assert page.locator('.dashboard-switch-bar + .dashboard-header').count()==1
+                    assert page.locator('.dash-switch [aria-current="page"]').count()==1
+                    assert page.locator('.dash-switch [aria-current="page"]').get_attribute('href')==path
+                    assert page.locator('.dash-switch a').count()==2
+                    gestion = page.get_by_role('group', name='Gestión')
+                    assert [t.strip() for t in gestion.get_by_role('link').all_text_contents()] == ['Liquidaciones', 'Cotizaciones']
+                    assert gestion.get_by_role('link').count() == 2
+                    assert page.locator('.dash-switch-label').count()==0
+                else:
+                    assert page.locator('.dor-barra-flm').count()==1
+                    assert page.locator('.dashboard-switch-bar').count()==0
+                    assert page.locator('#flm-selector-vista [aria-current="page"]').count()==1
+                    assert 'Dash' in page.locator('#flm-selector-vista [aria-current="page"]').inner_text()
                 if path in ('/analytics/entel','/analytics/integratel','/analytics/pext'):
                     assert page.locator('.di-story').count()==0
                 if path in ('/analytics/claro','/analytics/entel','/analytics/integratel','/analytics/pext'):
@@ -40,7 +44,8 @@ def test_cabeceras_comparten_orden_y_posicion(app,auth_client,servidor):
                     assert page.locator('[data-dias="30"]').get_attribute('aria-pressed')=='true'
                     assert page.locator('#dor-sla').count()==1
                 assert page.locator('.dashboard-header .di-eyebrow,.dashboard-header .re-key').count()==0
-                positions.append(page.locator('.dash-switch').bounding_box())
+                if path != '/analytics/liquidaciones':
+                    positions.append(page.locator('.dor-barra-flm').bounding_box())
                 assert page.locator('.di-page').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
             assert max(pos['x'] for pos in positions)-min(pos['x'] for pos in positions)<1
             assert max(pos['y'] for pos in positions)-min(pos['y'] for pos in positions)<1

@@ -1,5 +1,11 @@
 /* Claro · Operación diaria CM (estilo del reporte diario del cliente). */
 .dor-page { padding: 16px 20px 40px; }
+.dor-selector-flm { display: flex; align-items: center; margin: 0 0 8px; }
+.dor-barra-flm { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 6px 8px; border: 1px solid var(--ios-hairline); border-radius: 999px; background: var(--ios-card-bg, #fff); }
+.dor-barra-flm input[type="search"] { flex: 1 1 240px; max-width: 420px; min-width: 120px; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ios-hairline); background: var(--ios-fill); color: var(--ios-label); font: inherit; font-size: 12.5px; outline: none; }
+.dor-barra-flm input[type="search"]:focus { border-color: var(--ios-blue, #2563eb); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ios-blue, #2563eb) 18%, transparent); }
+.dor-barra-flm .flm-selector-vista { margin-left: auto; }
+@media (max-width: 760px) { .dor-barra-flm { flex-wrap: wrap; border-radius: 18px; } .dor-barra-flm input[type="search"] { flex-basis: 100%; max-width: none; } .dor-barra-flm .flm-selector-vista { margin-left: 0; } }
 .dor-page .dashboard-header { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'title' 'filters'; row-gap: 10px; }
 .dor-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; width: 100%; }
 .dor-filtros label, .dor-filtros .dor-campo { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--ios-secondary); min-width: 130px; }

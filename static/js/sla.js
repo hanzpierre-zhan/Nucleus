@@ -48,6 +48,7 @@
   try { proyecto = localStorage.getItem('sla-proyecto') || ''; k = localStorage.getItem('sla-k') || 'k1'; } catch (_) {}
   if (!['k1', 'k2', 'k3'].includes(k)) k = 'k1';
   const cache = {};
+  const cacheActualizado = {};
 
   // Fechas guardadas como "2026-11-02 14:47:13" (hora de Perú, la del navegador).
   const fecha = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) : null; };
@@ -843,13 +844,28 @@
       });
       caja.append(tarjeta);
     }
-    $('sla-reloj').textContent = 'Actualizado ' + ahora.toLocaleTimeString('es-PE', {hour: '2-digit', minute: '2-digit'});
+    const reloj = $('sla-reloj');
+    const fechaExcel = cacheActualizado[proyecto] ? new Date(cacheActualizado[proyecto]) : null;
+    if (fechaExcel && !isNaN(fechaExcel.getTime())) {
+      reloj.textContent = 'Excel actualizado ' + fechaExcel.toLocaleString('es-PE', {
+        day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+        hour12: true, timeZone: 'America/Lima',
+      });
+      reloj.title = 'Fecha y hora de la última modificación del archivo Excel.';
+    } else {
+      reloj.textContent = 'Actualizado ' + ahora.toLocaleString('es-PE', {
+        day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+        hour12: true,
+      });
+      reloj.title = 'Fecha y hora en que se actualizó esta vista.';
+    }
   }
 
   async function cargar(clave) {
     if (cache[clave]) return;
     const r = await fetch('/api/sla/' + clave); const j = await r.json().catch(() => ({}));
     cache[clave] = r.ok ? j.casos || [] : [];
+    cacheActualizado[clave] = r.ok ? j.actualizado || '' : '';
     if (j.pendiente) {
       document.querySelector('[data-cuenta="' + clave + '"]').textContent = '—';
       document.querySelector('[data-cumple="' + clave + '"]').textContent = 'Por definir';

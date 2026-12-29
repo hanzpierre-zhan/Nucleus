@@ -47,12 +47,21 @@ bp = Blueprint('cotizacion', __name__)
 
 
 def _puede_cotizaciones():
-    """True si el usuario puede usar el módulo Cotizaciones (ver services)."""
-    return puede_cotizaciones(
-        session.get('user_id'),
-        str(session.get('rol') or '').strip().lower(),
-        session.get('current_proyecto_nombre'),
-    )
+    """True si el usuario puede usar Cotizaciones o los módulos Proveedor/Compras."""
+    rol = str(session.get('rol') or '').strip().lower()
+    if puede_cotizaciones(session.get('user_id'), rol, session.get('current_proyecto_nombre')):
+        return True
+    if rol in ('zeno', 'suport'):
+        return True
+    modulos = ('Cotizaciones', 'Proveedor', 'Compras', 'Caja Chica', 'Operaciones', 'Documentacion')
+    try:
+        from services.utilidades import get_menu_proyectos
+        menu = get_menu_proyectos(session.get('user_id'), rol) or []
+        if any(str(getattr(p, 'nombre', '') or '').strip() in modulos for p in menu):
+            return True
+    except Exception:
+        pass
+    return str(session.get('current_proyecto_nombre') or '').strip() in modulos
 
 
 def _split_wos(valor):
@@ -1085,24 +1094,38 @@ def api_cotizacion_accion():
     elif accion == 'conformar_aprobacion':
         if pestania != 'cliente' and not regular:
             return jsonify({'error': 'La aprobación solo aplica a una cotización "En Aprobación" (pestaña Cliente).'}), 409
-        tipo_gasto = str(data.get('tipo_gasto_aprobacion', row.get('TIPO GASTO APROBACION')) or '').strip()
-        tipo_gasto = {'caja chica': 'Caja Chica', 'proveedor': 'Proveedor', 'transito': 'Tránsito',
-                      'tránsito': 'Tránsito'}.get(tipo_gasto.casefold(), tipo_gasto)
-        if tipo_gasto not in ('Caja Chica', 'Proveedor', 'Tránsito'):
-            return jsonify({'error': 'Selecciona Caja Chica, Proveedor o Tránsito para aprobar.'}), 400
-        row['TIPO GASTO APROBACION'] = tipo_gasto
-        row['ESTADO COTIZACION'] = ESTADO_SUSTENTO
-        row['_PROVEEDOR_PARALELO'] = tipo_gasto == 'Proveedor'
-        # Flujo de pago: queda en Caja chica o Proveedor hasta registrar el pago; luego va a Operaciones.
-        row['_PAGO_PENDIENTE'] = '1'
-        if tipo_gasto == 'Tránsito':
-            from services.cotizacion_transito import monto_transito
-            monto = monto_transito(data.get('monto_transito'))
-            if monto is None:
-                return jsonify({'error': 'Escribe el monto a depositar para Tránsito (mayor a 0).'}), 400
-            row['MONTO TRANSITO'] = monto
+        if 'tipo_gasto_aprobacion' in data:
+            tipo_gasto = str(data.get('tipo_gasto_aprobacion') or '').strip()
+            tipo_gasto = {'caja chica': 'Caja Chica', 'proveedor': 'Proveedor', 'transito': 'Tránsito',
+                          'tránsito': 'Tránsito'}.get(tipo_gasto.casefold(), tipo_gasto)
+            if tipo_gasto not in ('Caja Chica', 'Proveedor', 'Tránsito'):
+                return jsonify({'error': 'Selecciona Caja Chica, Proveedor o Tránsito para aprobar.'}), 400
         else:
+            existente = str(row.get('TIPO GASTO APROBACION') or '').strip()
+            tipo_gasto = {'caja chica': 'Caja Chica', 'proveedor': 'Proveedor', 'transito': 'Tránsito',
+                          'tránsito': 'Tránsito'}.get(existente.casefold(), existente)
+            if tipo_gasto not in ('Caja Chica', 'Proveedor', 'Tránsito'):
+                tipo_gasto = ''
+        if tipo_gasto:
+            row['TIPO GASTO APROBACION'] = tipo_gasto
+            row['_PROVEEDOR_PARALELO'] = tipo_gasto == 'Proveedor'
+            row['_PAGO_PENDIENTE'] = '1'
+            if tipo_gasto == 'Tránsito':
+                from services.cotizacion_transito import monto_transito
+                monto = monto_transito(data.get('monto_transito'))
+                if monto is None:
+                    return jsonify({'error': 'Escribe el monto a depositar para Tránsito (mayor a 0).'}), 400
+                row['MONTO TRANSITO'] = monto
+            else:
+                row.pop('MONTO TRANSITO', None)
+        else:
+            # Aprobación del cliente: queda en la pestaña Aprobados para que
+            # el cotizador decida luego a qué módulo pasa.
+            row.pop('TIPO GASTO APROBACION', None)
+            row.pop('_PAGO_PENDIENTE', None)
+            row.pop('_PROVEEDOR_PARALELO', None)
             row.pop('MONTO TRANSITO', None)
+        row['ESTADO COTIZACION'] = ESTADO_SUSTENTO
         datos_caja = data.get('caja_chica') if isinstance(data.get('caja_chica'), dict) else None
         if tipo_gasto in ('Caja Chica', 'Tránsito') and datos_caja and not row.get('_CAJA_CHICA_SOLICITUD'):
             from services.caja_chica import preparar_desde_cotizacion
@@ -1901,11 +1924,11 @@ def _cot_regularizable(datos):
 
 
 def _operaciones_culminado(datos):
-    """Ficha editable desde Operaciones en Culminado o en modo regularización de casos antiguos."""
+    """Ficha editable desde Operaciones y Documentación mientras el caso esté en el flujo operativo."""
     if request.headers.get('X-Nucleus-Operaciones') != '1':
         return False
     from services.operaciones_modulo import estado_operacion
-    if estado_operacion(datos) == 'culminado':
+    if estado_operacion(datos) in ('pdt_programar', 'en_ejecucion', 'culminado', 'documentado'):
         return True
     from services import regularizacion as reg
     return reg.regularizable_operacion(datos)
@@ -2053,12 +2076,18 @@ def _guardar_sustento(datos, finalizar=False):
     d=json.loads(cot.data_json or '{}')
     operaciones_modo = bool(datos.get('operaciones')) or request.headers.get('X-Nucleus-Operaciones') == '1'
     operaciones_culminado = False
+    estado_operativo = ''
     if operaciones_modo:
         from services.operaciones_modulo import estado_operacion
-        if estado_operacion(d) != 'culminado':
+        estado_operativo = estado_operacion(d)
+        if estado_operativo not in ('pdt_programar', 'en_ejecucion', 'culminado', 'documentado'):
             from services import regularizacion as reg
             if not reg.regularizable_operacion(d):
-                return jsonify({'error':'La ficha de sustento solo se edita en la etapa Culminado.'}),409
+                return jsonify({'error':'La ficha de sustento solo se edita mientras el caso está en el flujo operativo.'}),409
+        if finalizar and estado_operativo not in ('culminado', 'documentado'):
+            from services import regularizacion as reg
+            if not reg.regularizable_operacion(d):
+                return jsonify({'error':'La ficha solo se puede enviar a Documentado cuando el caso está Culminado.'}),409
         operaciones_culminado = True
     if bloqueado(d) and not operaciones_culminado:
         return jsonify({'error':'El sustento aprobado no puede modificarse.'}),403
