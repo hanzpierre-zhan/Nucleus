@@ -943,6 +943,10 @@ def gestion_accion(sid, accion):
             cc.rechazar_sustentada(sol, usuario, datos.get('motivo'))
         elif accion == 'devolucion':
             cc.confirmar_devolucion(sol, usuario, datos.get('aceptar') is True, datos.get('motivo') or '')
+        elif accion == 'derivar_rxh':
+            cc.derivar_rxh(sol, usuario, datos.get('motivo') or '')
+        elif accion == 'quitar_rxh':
+            cc.quitar_rxh(sol, usuario)
         else:
             abort(404)
     except ValueError as exc:

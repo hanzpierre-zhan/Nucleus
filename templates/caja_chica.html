@@ -15,6 +15,7 @@
           ('revision', 'fa-magnifying-glass-dollar', 'Revisión'),
           ('sustento', 'fa-folder-open', 'Sustentado'),
           ('archivado', 'fa-box-archive', 'Archivado'),
+          ('rxh', 'fa-file-invoice-dollar', 'RxH'),
           ('anuladas', 'fa-ban', 'Anuladas'),
           ('compras', 'fa-cart-shopping', 'Compras')] %}
       {% if clave != 'compras' or 'COMPRAS' in proyectos %}
@@ -106,6 +107,7 @@
         <button type="button" id="cc-solicitud-tecnico" class="cc-dialogo-icono cc-dialogo-editar" aria-label="Corregir DNI del técnico" title="Corregir DNI del técnico" hidden><i class="fa-solid fa-id-card" aria-hidden="true"></i></button>
         <button type="button" id="cc-solicitud-rechazar-sustento" class="cc-dialogo-icono cc-dialogo-rechazar" aria-label="Rechazar: vuelve a Por rendir" title="Rechazar: vuelve a Por rendir" hidden><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>
         <button type="button" id="cc-solicitud-archivar" class="cc-dialogo-icono cc-dialogo-guardar" aria-label="Archivar solicitud" title="Archivar solicitud" hidden><i class="fa-solid fa-box-archive" aria-hidden="true"></i></button>
+        <button type="button" id="cc-solicitud-rxh" class="cc-dialogo-icono cc-dialogo-editar" aria-label="Derivar a RxH" title="Derivar a RxH" hidden><i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i></button>
         <button type="submit" id="cc-solicitud-depositar" form="cc-deposito-form" class="cc-dialogo-icono cc-dialogo-depositar" aria-label="Confirmar depósito" title="Confirmar depósito" hidden><i class="fa-solid fa-sack-dollar" aria-hidden="true"></i></button>
         <form method="dialog"><button type="submit" class="cc-dialogo-icono cc-dialogo-cerrar" aria-label="Cerrar detalle" title="Cerrar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></form>
       </div>
@@ -124,5 +126,5 @@
     <small>Puede tardar unos segundos. No cierres la página.</small>
   </div>
 </div>
-<script src="/static/js/caja-chica.js?v=148" defer></script>
+<script src="/static/js/caja-chica.js?v=149" defer></script>
 {% endblock %}

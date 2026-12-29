@@ -363,6 +363,11 @@
     if (puedeGestionar && ['PENDIENTE', 'VALIDADO', 'RECHAZADO'].includes(sol.estado)) {
       caja.append(botonRapido(sol, 'Anular', 'cc-no', 'fa-ban', () => verDetalle(sol)));
     }
+    if (puedeGestionar && sol.rxh) {
+      caja.append(botonRapido(sol, 'Quitar de RxH', 'cc-no', 'fa-rotate-left', intentar(() => accion(sol, 'quitar_rxh'))));
+    } else if (puedeGestionar && !sol.historico_entel && ['PENDIENTE', 'VALIDADO', 'RECHAZADO'].includes(sol.estado)) {
+      caja.append(botonRapido(sol, 'Derivar a RxH', 'cc-ok', 'fa-file-invoice-dollar', intentar(() => accion(sol, 'derivar_rxh'))));
+    }
     return caja;
   }
 
@@ -1288,6 +1293,18 @@
     const botonArchivar = $('cc-solicitud-archivar');
     botonArchivar.hidden = !(puedeGestionar && tab === 'sustento' && (sol.estado === 'SUSTENTO' || rechazableEnSustento(sol)));
     botonArchivar.onclick = intentar(() => pasarEtapa(sol, 'archivar'));
+    const botonRxh = $('cc-solicitud-rxh');
+    if (botonRxh) {
+      const esRxh = !!sol.rxh;
+      botonRxh.hidden = !puedeGestionar || ['ANULADO', 'ELIMINADO'].includes(sol.estado);
+      botonRxh.title = esRxh ? 'Quitar de RxH' : 'Derivar a RxH';
+      botonRxh.setAttribute('aria-label', botonRxh.title);
+      botonRxh.innerHTML = '<i class="fa-solid ' + (esRxh ? 'fa-rotate-left' : 'fa-file-invoice-dollar') + '" aria-hidden="true"></i>';
+      botonRxh.onclick = intentar(async () => {
+        await accion(sol, esRxh ? 'quitar_rxh' : 'derivar_rxh');
+        avisar(esRxh ? 'Solicitud retirada de RxH.' : 'Solicitud derivada a RxH.');
+      });
+    }
     // Sustentado: rechazar devuelve los ítems al técnico (Por rendir) con el motivo.
     const botonRechazarSustento = $('cc-solicitud-rechazar-sustento');
     // Sustentado y Archivado: rechazar devuelve los ítems al técnico (Por rendir).
@@ -1383,6 +1400,7 @@
     const hay = estado => items.some(i => i.estado === estado);
     const devolucionPorRevisar = s.devolucion_foto && !s.devolucion_aceptada;
     if (s.estado === 'ANULADO') return ['Anulada', 'cc-e-anulada'];
+    if (s.rxh) return ['Derivada a RxH', 'cc-e-observada'];
     if (s.estado === 'RECHAZADO') return ['Observada · la corrige el técnico', 'cc-e-observada'];
     if (s.estado === 'PENDIENTE') {
       if (s.retorno === 'desde_deposito') return ['Devuelta desde Depósito · por validar', 'cc-e-observada'];
@@ -1743,7 +1761,7 @@
   let exportando = false;
   // El botón de Excel despliega dos opciones: la pestaña actual (con filtros) o todo el historial.
   const menuExportar = $('cc-exportar-menu');
-  const NOMBRE_TAB = {validacion: 'Validación', deposito: 'Depósito', por_rendir: 'Por rendir', revision: 'Revisión', sustento: 'Sustentado', archivado: 'Archivado', anuladas: 'Anuladas', compras: 'Compras'};
+  const NOMBRE_TAB = {validacion: 'Validación', deposito: 'Depósito', por_rendir: 'Por rendir', revision: 'Revisión', sustento: 'Sustentado', archivado: 'Archivado', rxh: 'RxH', anuladas: 'Anuladas', compras: 'Compras'};
   const cerrarExportar = () => { menuExportar.hidden = true; excel.setAttribute('aria-expanded', 'false'); };
   excel.addEventListener('click', e => {
     e.stopPropagation();

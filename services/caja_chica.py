@@ -1223,10 +1223,47 @@ def es_anterior_noviembre(sol):
     return bool(fecha and fecha < date(2026, 11, 1))
 
 
+def es_rxh(sol):
+    """True si la solicitud fue derivada a la pestaña RxH (Recibo por Honorarios)."""
+    try:
+        historial = json.loads(sol.historial or '[]')
+    except (TypeError, ValueError):
+        return False
+    activo = False
+    for evento in historial:
+        if not isinstance(evento, dict):
+            continue
+        if evento.get('accion') == 'derivar_rxh':
+            activo = True
+        elif evento.get('accion') == 'quitar_rxh':
+            activo = False
+    return activo
+
+
+def derivar_rxh(sol, usuario, motivo=''):
+    """Deriva una solicitud a la pestaña RxH (Recibo por Honorarios)."""
+    if sol.estado in ('ANULADO', 'ELIMINADO'):
+        raise ValueError('No se puede derivar una solicitud anulada o eliminada.')
+    if es_rxh(sol):
+        return
+    _historial(sol, 'derivar_rxh', usuario, str(motivo or '').strip()[:300])
+    db.session.commit()
+
+
+def quitar_rxh(sol, usuario):
+    """Devuelve una solicitud derivada a RxH a su etapa normal."""
+    if not es_rxh(sol):
+        return
+    _historial(sol, 'quitar_rxh', usuario)
+    db.session.commit()
+
+
 def montos_etapa(sol):
     """Importes por etapa sin repetir el depósito completo."""
     if es_historico_entel(sol):
         return {'archivado': sol.total}
+    if es_rxh(sol) and sol.estado not in ('ANULADO', 'ELIMINADO'):
+        return {'rxh': sol.total}
     if sol.estado in ('PENDIENTE', 'RECHAZADO'):
         return {'validacion': sol.total}
     if sol.estado == 'VALIDADO':
@@ -1372,6 +1409,7 @@ def a_dict(sol, gestion=False):
         'anterior_noviembre': es_anterior_noviembre(sol),
         'lote_entel_2026': any(e.get('accion') == 'lote_entel_2026' for e in historial),
         'estado': sol.estado, 'etapas': sorted(montos), 'total': dinero(sol.total),
+        'rxh': es_rxh(sol),
         'rendicion_cerrada': rendicion_cerrada(sol),
         'montos_etapa': {vista: dinero(monto) for vista, monto in montos.items()},
         'creado': sol.creado.isoformat(timespec='minutes'), 'anio_fiscal': anio_fiscal(sol.creado),
