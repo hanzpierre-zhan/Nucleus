@@ -4,8 +4,19 @@
   const el = (tag, cls, texto) => { const n = document.createElement(tag); if (cls) n.className = cls; if (texto !== undefined) n.textContent = texto; return n; };
   const icono = nombre => { const i = el('i', 'fa-solid ' + nombre); i.setAttribute('aria-hidden', 'true'); return i; };
   const plano = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const proyectoNombre = String(document.querySelector('.app-main')?.dataset.proyectoNombre || '').toLowerCase();
-  const esPext = proyectoNombre.includes('pext');
+  // PEXT puede abrirse desde su propio proyecto, desde SLA (pestaña PEXT) o desde el grupo FLM.
+  function esProyectoPext(extra) {
+    if (String(extra || '').toLowerCase().includes('pext')) return true;
+    const pistas = [
+      document.querySelector('.app-main')?.dataset.proyectoNombre,
+      document.querySelector('.app-main')?.dataset.proyecto,
+      document.querySelector('.sidebar-link.active')?.getAttribute('title'),
+      document.querySelector('.sla-proyecto.activa')?.getAttribute('data-proyecto'),
+      document.querySelector('.sla-proyecto.activa')?.textContent,
+      location.pathname, location.search,
+    ];
+    return pistas.filter(Boolean).join(' ').toLowerCase().includes('pext');
+  }
 
   function abrirDetalleLectura(row, opciones) {
     const data = row && typeof row.getData === 'function' ? row.getData() : row;
@@ -40,6 +51,7 @@
     cab.append(izq, der);
     panel.append(cab);
 
+    const esPext = esProyectoPext(opciones?.proyecto) || /pext/i.test(String(data['Project'] || data['Proyecto'] || data['PROYECTO FLM'] || ''));
     const MODULOS = [
       ['ticket', 'Ticket', 'fa-ticket'],
       ['materiales', 'Materiales', 'fa-boxes-packing'],

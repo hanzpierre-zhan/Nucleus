@@ -519,7 +519,7 @@
     };
     const datos = {};
     Object.entries(campos).forEach(([k, v]) => { if (v !== undefined && v !== null && String(v).trim() !== '') datos[k] = v; });
-    window.FlmDetalleLectura.abrir(datos, {sustento: true});
+    window.FlmDetalleLectura.abrir(datos, {sustento: true, proyecto});
   }
 
   function pintar() {
