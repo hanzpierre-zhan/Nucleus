@@ -251,6 +251,25 @@ class CajaChicaItem(db.Model):
     revisado_en = db.Column(db.DateTime)
 
 
+class ControlCJMovimiento(db.Model):
+    """Control CJ: registro manual de ingresos y egresos de dinero (caja chica)."""
+    __tablename__ = 'control_cj_movimientos'
+    id = db.Column(db.Integer, primary_key=True)
+    fecha = db.Column(db.String(10), nullable=False, index=True)
+    tipo = db.Column(db.String(10), nullable=False, index=True)  # Ingreso | Egreso
+    concepto = db.Column(db.String(300), nullable=False)
+    categoria = db.Column(db.String(80), nullable=False, default='')
+    proyecto = db.Column(db.String(40), nullable=False, default='General')
+    responsable = db.Column(db.String(150), nullable=False, default='')
+    medio_pago = db.Column(db.String(60), nullable=False, default='')
+    comprobante = db.Column(db.String(80), nullable=False, default='')
+    monto = db.Column(db.Numeric(12, 2), nullable=False, default=0)
+    observacion = db.Column(db.Text, nullable=False, default='')
+    creado = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    creado_por = db.Column(db.String(100), nullable=False, default='')
+    actualizado = db.Column(db.DateTime)
+
+
 class HistorialCambios(db.Model):
     __tablename__ = 'historial_cambios'
     id = db.Column(db.Integer, primary_key=True)

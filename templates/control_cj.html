@@ -1,0 +1,127 @@
+{% extends 'base.html' %}
+{% block title %}Control CJ — Nucleus{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/control_cj.css?v=1">
+<section class="cj-page" id="cj-app" data-puede-editar="{{ '1' if puede_editar else '0' }}">
+  <div class="cj-resumen">
+    <div class="cj-card">
+      <span class="cj-card-label"><i class="fa-solid fa-wallet" aria-hidden="true"></i> Saldo actual</span>
+      <strong class="cj-card-valor" id="cj-saldo">S/ 0.00</strong>
+    </div>
+    <div class="cj-card">
+      <span class="cj-card-label"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Ingresos</span>
+      <strong class="cj-card-valor cj-verde" id="cj-ingresos">S/ 0.00</strong>
+    </div>
+    <div class="cj-card">
+      <span class="cj-card-label"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i> Egresos</span>
+      <strong class="cj-card-valor cj-rojo" id="cj-egresos">S/ 0.00</strong>
+    </div>
+    <div class="cj-card">
+      <span class="cj-card-label"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> Movimientos</span>
+      <strong class="cj-card-valor" id="cj-count">0</strong>
+    </div>
+  </div>
+
+  <div class="cj-barra">
+    <label class="cj-buscar">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      <input type="search" id="cj-buscar" placeholder="Buscar concepto, responsable o comprobante" aria-label="Buscar movimiento">
+    </label>
+    <nav class="cj-tabs" role="group" aria-label="Tipo de movimiento">
+      <button type="button" class="cj-tab activa" data-tab="todos">Todos</button>
+      <button type="button" class="cj-tab" data-tab="Ingreso">Ingresos <span id="cj-tab-ingresos">0</span></button>
+      <button type="button" class="cj-tab" data-tab="Egreso">Egresos <span id="cj-tab-egresos">0</span></button>
+    </nav>
+    <button type="button" id="cj-limpiar" class="cj-btn cj-btn-suave" hidden><i class="fa-solid fa-filter-circle-xmark" aria-hidden="true"></i> Limpiar filtros</button>
+    <div class="cj-acciones">
+      <button type="button" id="cj-exportar" class="cj-btn"><i class="fa-solid fa-file-csv" aria-hidden="true"></i> Exportar</button>
+      {% if puede_editar %}
+      <button type="button" id="cj-nuevo" class="cj-btn cj-btn-primario"><i class="fa-solid fa-plus" aria-hidden="true"></i> Nuevo movimiento</button>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="cj-tabla-wrap" tabindex="0" role="region" aria-label="Movimientos de Control CJ">
+    <table class="cj-tabla" id="cj-tabla">
+      <thead>
+        <tr class="cj-encabezados">
+          {% if puede_editar %}<th class="cj-col-acciones">Acciones</th>{% endif %}
+          <th>Fecha</th>
+          <th>Tipo</th>
+          <th>Concepto</th>
+          <th>Categoría</th>
+          <th>Proyecto</th>
+          <th>Medio de pago</th>
+          <th>Responsable</th>
+          <th>Comprobante</th>
+          <th class="cj-der">Monto</th>
+          <th>Observación</th>
+        </tr>
+        <tr class="cj-filtros">
+          {% if puede_editar %}<th></th>{% endif %}
+          <th><input type="month" data-col="fecha" aria-label="Filtrar fecha"></th>
+          <th><select data-col="tipo" aria-label="Filtrar tipo"><option value="">Todos</option><option value="Ingreso">Ingreso</option><option value="Egreso">Egreso</option></select></th>
+          <th><input type="search" data-col="concepto" placeholder="Buscar..." aria-label="Filtrar concepto"></th>
+          <th><select data-col="categoria" aria-label="Filtrar categoría"><option value="">Todas</option>{% for lista in categorias.values() %}{% for c in lista %}<option value="{{ c }}">{{ c }}</option>{% endfor %}{% endfor %}</select></th>
+          <th><select data-col="proyecto" aria-label="Filtrar proyecto"><option value="">Todos</option>{% for p in proyectos %}<option value="{{ p }}">{{ p }}</option>{% endfor %}</select></th>
+          <th><select data-col="medio_pago" aria-label="Filtrar medio de pago"><option value="">Todos</option>{% for m in medios %}<option value="{{ m }}">{{ m }}</option>{% endfor %}</select></th>
+          <th><input type="search" data-col="responsable" placeholder="Buscar..." aria-label="Filtrar responsable"></th>
+          <th><input type="search" data-col="comprobante" placeholder="Buscar..." aria-label="Filtrar comprobante"></th>
+          <th><input type="search" data-col="monto" placeholder="Buscar..." aria-label="Filtrar monto"></th>
+          <th><input type="search" data-col="observacion" placeholder="Buscar..." aria-label="Filtrar observación"></th>
+        </tr>
+      </thead>
+      <tbody id="cj-cuerpo">
+        <tr><td colspan="11" class="cj-vacio">Cargando movimientos…</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <dialog id="cj-dialogo" class="cj-dialogo" aria-labelledby="cj-dialogo-titulo">
+    <form id="cj-form" novalidate>
+      <header class="cj-dialogo-cab">
+        <div>
+          <h2 id="cj-dialogo-titulo">Nuevo movimiento</h2>
+          <p>Registro manual de ingreso o egreso de dinero.</p>
+        </div>
+        <button type="button" id="cj-cerrar" class="cj-cerrar" aria-label="Cerrar" title="Cerrar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </header>
+      <div class="cj-dialogo-cuerpo">
+        <div class="cj-campo">
+          <span class="cj-etiqueta">Tipo de movimiento</span>
+          <div class="cj-tipo-opciones">
+            <button type="button" class="cj-tipo cj-tipo-ingreso" data-tipo="Ingreso"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Ingreso</button>
+            <button type="button" class="cj-tipo cj-tipo-egreso" data-tipo="Egreso"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i> Egreso</button>
+          </div>
+          <input type="hidden" name="tipo" id="cj-tipo">
+        </div>
+        <label class="cj-campo"><span class="cj-etiqueta">Fecha *</span><input type="date" name="fecha" id="cj-fecha" required></label>
+        <label class="cj-campo"><span class="cj-etiqueta">Monto (S/) *</span><input type="number" name="monto" id="cj-monto" min="0" step="0.01" inputmode="decimal" placeholder="0.00" required></label>
+        <label class="cj-campo"><span class="cj-etiqueta">Categoría</span><select name="categoria" id="cj-categoria"></select></label>
+        <label class="cj-campo cj-ancho"><span class="cj-etiqueta">Concepto / Descripción *</span><input type="text" name="concepto" id="cj-concepto" maxlength="300" placeholder="Ej.: Compra de útiles, reposición de caja, movilidad a site…" required></label>
+        <label class="cj-campo"><span class="cj-etiqueta">Proyecto</span>
+          <select name="proyecto" id="cj-proyecto">{% for p in proyectos %}<option value="{{ p }}">{{ p }}</option>{% endfor %}</select>
+        </label>
+        <label class="cj-campo"><span class="cj-etiqueta">Responsable</span><input type="text" name="responsable" id="cj-responsable" maxlength="150" placeholder="Persona que registra o recibe"></label>
+        <label class="cj-campo"><span class="cj-etiqueta">Medio de pago</span>
+          <select name="medio_pago" id="cj-medio-pago">{% for m in medios %}<option value="{{ m }}">{{ m }}</option>{% endfor %}</select>
+        </label>
+        <label class="cj-campo"><span class="cj-etiqueta">Comprobante / Referencia</span><input type="text" name="comprobante" id="cj-comprobante" maxlength="80" placeholder="Ej.: B001-000245"></label>
+        <label class="cj-campo cj-ancho"><span class="cj-etiqueta">Observación</span><textarea name="observacion" id="cj-observacion" rows="3" maxlength="2000" placeholder="Detalle adicional (opcional)"></textarea></label>
+        <p class="cj-error" id="cj-error" role="alert" hidden></p>
+      </div>
+      <footer class="cj-dialogo-pie">
+        <button type="button" id="cj-cancelar" class="cj-btn">Cancelar</button>
+        <button type="submit" id="cj-guardar" class="cj-btn cj-btn-primario">Registrar movimiento</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <div id="cj-toast" class="cj-toast" role="status" hidden></div>
+  <script id="cj-config" type="application/json">{{ {
+    'editar': puede_editar, 'csrf': csrf, 'categorias': categorias, 'medios': medios, 'proyectos': proyectos,
+    'usuario': usuario
+  } | tojson }}</script>
+</section>
+<script src="/static/js/control_cj.js?v=1" defer></script>
+{% endblock %}

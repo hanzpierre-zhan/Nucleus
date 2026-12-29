@@ -126,6 +126,7 @@
                 {% endif %}
                 {% if 'Caja Chica' in _nombres %}
                 <a href="/caja-chica/" class="sidebar-link {% if request.path.startswith('/caja-chica') %}active{% endif %}" data-nav="/caja-chica/" title="Caja Chica"><i class="fa-solid fa-cash-register"></i><span class="sidebar-link-text">Caja Chica</span></a>
+                <a href="/control-cj/" class="sidebar-link {% if request.path.startswith('/control-cj') %}active{% endif %}" data-nav="/control-cj/" title="Control CJ"><i class="fa-solid fa-coins"></i><span class="sidebar-link-text">Control CJ</span></a>
                 {% endif %}
                 {% if 'Operaciones' in _nombres %}
                 <a href="/operaciones/" class="sidebar-link {% if request.path.startswith('/operaciones') %}active{% endif %}" data-nav="/operaciones/" title="Operaciones"><i class="fa-solid fa-screwdriver-wrench"></i><span class="sidebar-link-text">Operaciones</span></a>
