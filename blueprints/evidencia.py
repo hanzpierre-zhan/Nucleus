@@ -648,69 +648,150 @@ def api_evidencia_reporte_xlsx(pid, key):
     ws['J4'] = 'COBRA'
     ws['K5'] = 'COBRA'
 
-    n_fotos = 0
     try:
         conf_slots = _pext_config() or []
     except Exception:
         conf_slots = []
+
+    # Solo se muestran las fotos subidas, en orden de FOTOGRAFIA (01, 02, ...),
+    # compactadas en los primeros cuadros del reporte. Los cuadros que quedan
+    # sin foto se limpian y las bandas vacias se ocultan.
+    from openpyxl.styles import Border
+
+    def _num_foto(titulo, indice):
+        m = re.search(r'FOTOGRAFIA\s+(\d+)', str(titulo or ''), re.I)
+        return (int(m.group(1)) if m else 10 ** 6, indice)
+
+    def _obs_efectiva(i, slot):
+        o = obs[i] if i < len(obs) else ''
+        o = ('' if o is None else str(o)).strip()
+        return o or str(slot.get('obs') or '').strip()
+
+    cargadas = []
     for i, slot in enumerate(conf_slots):
         top = slot.get('top')
         bottom = slot.get('bottom')
         col0 = slot.get('col0')
         col1 = slot.get('col1')
         anchor = slot.get('anchor')
-        if not (top and bottom and col0 and col1):
+        if not (top and bottom and col0 and col1 and anchor):
             continue
         url = fotos[i] if i < len(fotos) else ''
         no_aplica = (i < len(aplica)) and not aplica[i]
-        if url and not no_aplica:
-            fname = os.path.basename(str(url).split('?')[0])
-            data = _evidencia_leer(pid, key, fname)
-            if data:
-                box_w, box_h = _box_px(ws, top, bottom, col0, col1)
-                img_w, img_h = _encajar_foto_cover(data, box_w, box_h)
-                xl = XLImage(io.BytesIO(data))
-                xl.width = img_w
-                xl.height = img_h
-                off_x = max(0, (box_w - img_w) // 2)
-                off_y = max(0, (box_h - img_h) // 2)
-                from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor
-                from openpyxl.drawing.xdr import XDRPositiveSize2D
-                from openpyxl.utils.units import pixels_to_EMU
-                mk = AnchorMarker(col=col0 - 1, colOff=pixels_to_EMU(off_x),
-                                  row=top - 1, rowOff=pixels_to_EMU(off_y))
-                xl.anchor = OneCellAnchor(_from=mk,
-                                          ext=XDRPositiveSize2D(cx=pixels_to_EMU(img_w),
-                                                                cy=pixels_to_EMU(img_h)))
-                ws.add_image(xl)
-                ws[anchor] = None  # quitar "N/A" del interior
-                n_fotos += 1
-        elif no_aplica:
-            _n_a_en_box(ws, top, bottom, col0, col1)
+        if not url or no_aplica:
+            continue
+        fname = os.path.basename(str(url).split('?')[0])
+        data = _evidencia_leer(pid, key, fname)
+        if not data:
+            continue
+        cargadas.append({
+            'i': i, 'slot': slot, 'data': data,
+            'titulo': slot.get('titulo') or f'FOTOGRAFIA {i + 1:02d}',
+            'obs': _obs_efectiva(i, slot),
+        })
+    cargadas.sort(key=lambda e: _num_foto(e['titulo'], e['i']))
 
-        # Observaciones: la fila justo debajo del cuadro de la foto.
-        # Si el gestor no escribió nada se conserva el texto por defecto que
-        # viene en la plantilla; si escribió, se pisa con su observación.
+    # Posiciones visuales de la plantilla: izquierda/derecha por banda, de arriba a abajo.
+    posiciones = sorted(
+        [s for s in conf_slots if s.get('top') and s.get('col0')],
+        key=lambda s: (s.get('top') or 0, s.get('col0') or 0),
+    )
+    filas_totales = ws.max_row
+
+    def _limpiar_casilla(slot):
+        top, bottom = slot['top'], slot['bottom']
+        col0, col1 = slot['col0'], slot['col1']
+        titulo_row = top - 1
+        obs_row = bottom + 1
+        vistos = set()
+        for r in (titulo_row, obs_row):
+            for c in range(col0, col1 + 1):
+                if (r, c) in vistos:
+                    continue
+                vistos.add((r, c))
+                celda = ws.cell(row=r, column=c)
+                try:
+                    celda.value = None
+                except AttributeError:
+                    pass
+                try:
+                    celda.border = Border()
+                except AttributeError:
+                    pass
+        for r in range(top, bottom + 1):
+            for c in range(col0, col1 + 1):
+                celda = ws.cell(row=r, column=c)
+                try:
+                    celda.value = None
+                except AttributeError:
+                    pass
+                try:
+                    celda.border = Border()
+                except AttributeError:
+                    pass
+        ws[slot['anchor']] = None
+
+    n_fotos = 0
+    for k, entry in enumerate(cargadas):
+        if k >= len(posiciones):
+            break
+        slot = posiciones[k]
+        top, bottom = slot['top'], slot['bottom']
+        col0, col1 = slot['col0'], slot['col1']
+        anchor = slot['anchor']
+        box_w, box_h = _box_px(ws, top, bottom, col0, col1)
+        img_w, img_h = _encajar_foto_cover(entry['data'], box_w, box_h)
+        xl = XLImage(io.BytesIO(entry['data']))
+        xl.width = img_w
+        xl.height = img_h
+        off_x = max(0, (box_w - img_w) // 2)
+        off_y = max(0, (box_h - img_h) // 2)
+        from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor
+        from openpyxl.drawing.xdr import XDRPositiveSize2D
+        from openpyxl.utils.units import pixels_to_EMU
+        mk = AnchorMarker(col=col0 - 1, colOff=pixels_to_EMU(off_x),
+                          row=top - 1, rowOff=pixels_to_EMU(off_y))
+        xl.anchor = OneCellAnchor(_from=mk,
+                                  ext=XDRPositiveSize2D(cx=pixels_to_EMU(img_w),
+                                                        cy=pixels_to_EMU(img_h)))
+        ws.add_image(xl)
+        ws[anchor] = None
+        # Titulo del cuadro: el que corresponde a la foto reubicada.
+        ws.cell(row=top - 1, column=col0).value = entry['titulo']
+        # Observaciones: la de la foto; si no hay, se deja vacia.
         orng = None
         for mr in ws.merged_cells.ranges:
             if (mr.min_row == bottom + 1
                     and mr.min_col <= col1 and mr.max_col >= col0):
                 orng = mr
                 break
-        o = obs[i] if i < len(obs) else ''
-        o = ('' if o is None else str(o)).strip()
-        if o:
-            if orng:
-                # Forzar que la observación quede en una sola fila.
-                if orng.min_row != orng.max_row:
-                    ws.unmerge_cells(str(orng))
-                    ws.merge_cells(
-                        start_row=orng.min_row, start_column=orng.min_col,
-                        end_row=orng.min_row, end_column=orng.max_col,
-                    )
-                ws.cell(row=orng.min_row, column=orng.min_col).value = 'OBSERVACIONES: ' + o
-            else:
-                ws.cell(row=bottom + 1, column=col0).value = 'OBSERVACIONES: ' + o
+        o = entry['obs']
+        if orng:
+            if orng.min_row != orng.max_row:
+                ws.unmerge_cells(str(orng))
+                ws.merge_cells(start_row=orng.min_row, start_column=orng.min_col,
+                               end_row=orng.min_row, end_column=orng.max_col)
+            celda_obs = ws.cell(row=orng.min_row, column=orng.min_col)
+        else:
+            celda_obs = ws.cell(row=bottom + 1, column=col0)
+        celda_obs.value = ('OBSERVACIONES: ' + o) if o else ''
+        n_fotos += 1
+
+    # Cuadros restantes: limpiar los que sobran en bandas usadas y ocultar
+    # las bandas que quedan completamente vacias.
+    for k in range(len(cargadas), len(posiciones)):
+        slot = posiciones[k]
+        _limpiar_casilla(slot)
+    for b in range(0, len(posiciones), 2):
+        if b < len(cargadas):
+            continue
+        fila_ini = (posiciones[b]['top'] or 1) - 1
+        fila_fin = (posiciones[b]['bottom'] or 1) + 1
+        if b + 1 < len(posiciones):
+            fila_fin = max(fila_fin, (posiciones[b + 1]['bottom'] or 1) + 1)
+        fila_fin = min(fila_fin, filas_totales)
+        for r in range(fila_ini, fila_fin + 1):
+            ws.row_dimensions[r].hidden = True
 
     buf = io.BytesIO()
     wb.save(buf)
