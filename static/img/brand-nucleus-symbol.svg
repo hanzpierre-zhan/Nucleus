@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-labelledby="title desc">
+  <title id="title">Nucleus</title>
+  <desc id="desc">Núcleo de partículas con electrones en órbita.</desc>
+  <defs>
+    <mask id="orbit-cut">
+      <rect width="120" height="120" fill="#fff"/>
+      <circle cx="60" cy="60" r="24" fill="#000"/>
+      <circle cx="60" cy="15" r="9.5" fill="#000"/>
+      <circle cx="98.97" cy="82.5" r="9.5" fill="#000"/>
+      <circle cx="21.03" cy="82.5" r="9.5" fill="#000"/>
+    </mask>
+  </defs>
+  <g mask="url(#orbit-cut)" fill="none" stroke="#0B1220" stroke-width="4.6">
+    <ellipse cx="60" cy="60" rx="45" ry="13.5" transform="rotate(90 60 60)"/>
+    <ellipse cx="60" cy="60" rx="45" ry="13.5" transform="rotate(30 60 60)"/>
+    <ellipse cx="60" cy="60" rx="45" ry="13.5" transform="rotate(150 60 60)"/>
+  </g>
+  <g fill="#0B1220">
+    <circle cx="60" cy="15" r="4.6"/>
+    <circle cx="98.97" cy="82.5" r="4.6"/>
+    <circle cx="21.03" cy="82.5" r="4.6"/>
+    <circle cx="60" cy="49.9" r="7.4"/>
+    <circle cx="68.73" cy="65" r="7.4"/>
+    <circle cx="51.27" cy="65" r="7.4"/>
+    <circle cx="60" cy="60" r="2.8"/>
+  </g>
+</svg>

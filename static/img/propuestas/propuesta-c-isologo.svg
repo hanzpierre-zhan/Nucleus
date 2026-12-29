@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 140" role="img" aria-labelledby="title desc">
+  <title id="title">Nucleus · Propuesta C</title>
+  <g transform="translate(10 10)">
+    <g stroke="#0B1220" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M 32 92 L 32 28 L 88 92 L 88 28"/>
+    </g>
+    <g fill="#0B1220">
+      <circle cx="32" cy="28" r="9.5"/>
+      <circle cx="32" cy="92" r="9.5"/>
+      <circle cx="88" cy="28" r="9.5"/>
+      <circle cx="88" cy="92" r="9.5"/>
+      <circle cx="60" cy="60" r="14"/>
+    </g>
+    <circle cx="60" cy="60" r="5.5" fill="#fff"/>
+    <circle cx="60" cy="60" r="2.5" fill="#0B1220"/>
+  </g>
+  <text x="148" y="89" fill="#0B1220" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="72" font-weight="700" letter-spacing="-2.5">Nucleus</text>
+</svg>

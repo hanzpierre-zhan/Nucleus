@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nucleus v2.0 · Propuesta de rediseño</title>
+  <link rel="stylesheet" href="../static/vendor/css/fontawesome.min.css">
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <div class="design-app">
+    <div class="mobile-backdrop" id="mobile-backdrop"></div>
+    <aside class="sidebar" id="sidebar">
+      <div class="sb-brand">
+        <img class="logo-light" src="../static/img/brand-symbol.svg" alt="Nucleus">
+        <img class="logo-dark hidden" src="../static/img/brand-symbol-dark.svg" alt="Nucleus">
+        <div class="brand-text"><strong>Nucleus</strong><small>v2.0 · Rediseño</small></div>
+        <button class="sb-collapse" type="button" id="sb-collapse" aria-label="Contraer menú" title="Contraer menú"><i class="fa-solid fa-panel-left"></i></button>
+      </div>
+      <nav class="sb-nav" id="sb-nav" aria-label="Secciones de la propuesta"></nav>
+      <button class="sb-user" type="button" id="sb-user" title="Cuenta">
+        <span class="avatar">HV</span>
+        <span class="sb-user-info"><strong>Hanz Pierre Vargas</strong><span>Administrador · Zen</span></span>
+        <i class="fa-solid fa-chevrons-up-down" style="font-size:11px;color:var(--muted)"></i>
+      </button>
+    </aside>
+
+    <div class="main-wrap">
+      <div class="surface-shell">
+        <header class="topbar">
+          <button class="icon-btn topbar-menu-btn" type="button" id="open-mobile" aria-label="Abrir menú"><i class="fa-solid fa-bars"></i></button>
+          <nav class="topbar-crumbs" id="topbar-crumbs" aria-label="Ubicación"></nav>
+          <div class="topbar-actions">
+            <button class="topbar-search" type="button" id="open-palette" title="Buscar (Ctrl+K)">
+              <i class="fa-solid fa-magnifying-glass"></i><span>Buscar módulos, componentes…</span><kbd>Ctrl K</kbd>
+            </button>
+            <button class="icon-btn" type="button" id="toggle-theme" aria-label="Cambiar tema" title="Cambiar tema"><i class="fa-solid fa-moon"></i></button>
+            <button class="icon-btn" type="button" id="toggle-notif" aria-label="Notificaciones" title="Notificaciones">
+              <i class="fa-regular fa-bell"></i><span class="dot-red"></span>
+            </button>
+          </div>
+        </header>
+        <div class="page-scroll" id="page-scroll">
+          <main class="page-content" id="content"></main>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-root" id="modal-root"></div>
+  <div class="toast-stack" id="toast-stack"></div>
+  <div id="palette-root"></div>
+  <div id="notif-root"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
