@@ -30,11 +30,12 @@
     return texto ? texto.charAt(0).toUpperCase() + texto.slice(1) : valor;
   };
   const selecciones = {
-    estado: new Set(['abiertos']), categoria: new Set(), oficina: new Set(), tecnico: new Set(),
+    estado: new Set(), sla_estado: new Set(['abiertos']), categoria: new Set(), oficina: new Set(), tecnico: new Set(),
     prioridad: new Set(), site: new Set(), sla_status: new Set(),
   };
   const MULTI_DEFS = {
-    estado: {vacio: 'Abiertos', texto: v => NOMBRE_FILTRO[v] || v},
+    estado: {vacio: 'Todos los estados'},
+    sla_estado: {vacio: 'Abiertos', texto: v => NOMBRE_FILTRO[v] || v},
     categoria: {vacio: 'Todas las categorías'},
     oficina: {vacio: 'Todas las oficinas'},
     tecnico: {vacio: 'Todos los técnicos'},
@@ -82,12 +83,7 @@
       timer.textContent = dias + ' d · ' + reloj;
     });
   }
-  // K3: ticket abierto cuya fecha de creación (o de inicio, si falta) es de un mes anterior al actual.
-  const esDeMesAnterior = (c, ahora) => {
-    const creado = fecha(c.creado || c.inicio || c.dispatch);
-    if (!creado) return false;
-    return creado < new Date(ahora.getFullYear(), ahora.getMonth(), 1);
-  };
+  // K3: todos los tickets abiertos, del mes actual y de meses anteriores.
 
   // Estado de un caso abierto, calculado contra la hora actual.
   function medir(c, ahora) {
@@ -155,6 +151,7 @@
     sla_status: {valor: c => c.sla_status_original || '', texto: c => c.sla_status_original || '(vacío)'},
     uso: {valor: c => Number(c.uso) || 0, texto: c => !c.uso ? '0 %' : c.uso > 100 ? 'Más del 100 %' : c.uso >= 75 ? '75 a 100 %' : c.uso >= 50 ? '50 a 75 %' : 'Menos del 50 %'},
     estado: {valor: c => c.resto ?? (c.estado === 'cumple' ? 1e9 : -1e9), texto: c => (ESTADOS[c.estado] || [c.estado])[0]},
+    estado_ticket: {valor: c => String(c.estado_ticket || ''), texto: c => c.estado_ticket || '(vacío)'},
   };
   let ordenCol = null;            // {col, dir: 1 | -1}
   const filtrosCol = {};          // col -> Set de textos elegidos
@@ -233,7 +230,7 @@
     const sel = selecciones[clave], def = MULTI_DEFS[clave];
     const nombres = [...sel].map(v => def.texto ? def.texto(v) : v);
     if (!nombres.length) return def.vacio;
-    if (clave === 'estado' && sel.size === 1 && sel.has('abiertos')) return 'Abiertos';
+    if (clave === 'sla_estado' && sel.size === 1 && sel.has('abiertos')) return 'Abiertos';
     if (nombres.length <= 2) return nombres.join(', ');
     return nombres.slice(0, 2).join(', ') + ' +' + (nombres.length - 2);
   }
@@ -242,8 +239,8 @@
       const clave = cont.dataset.multi, def = MULTI_DEFS[clave], sel = selecciones[clave];
       const btn = cont.querySelector('.sla-multi-btn'); if (!btn) return;
       const txt = btn.querySelector('.sla-multi-texto'), badge = btn.querySelector('.sla-multi-cuenta');
-      const porDefecto = clave === 'estado' ? (sel.size === 1 && sel.has('abiertos')) : sel.size === 0;
-      txt.textContent = porDefecto ? (clave === 'estado' ? 'Abiertos' : def.vacio) : textoSeleccion(clave);
+      const porDefecto = clave === 'sla_estado' ? (sel.size === 1 && sel.has('abiertos')) : sel.size === 0;
+      txt.textContent = porDefecto ? (clave === 'sla_estado' ? 'Abiertos' : def.vacio) : textoSeleccion(clave);
       if (badge) { badge.hidden = porDefecto; badge.textContent = sel.size; }
       btn.classList.toggle('activo', !porDefecto);
       btn.title = porDefecto ? def.vacio : [...sel].map(v => def.texto ? def.texto(v) : v).join('\n');
@@ -252,7 +249,7 @@
   function sincronizarMulti(clave, opciones) {
     const sel = selecciones[clave], validos = new Set(opciones.map(o => o.valor));
     for (const v of [...sel]) if (!validos.has(v)) sel.delete(v);
-    if (clave === 'estado') {
+    if (clave === 'sla_estado') {
       if (!sel.size) sel.add('abiertos');
       if (sel.has('abiertos')) ['vencido', 'por_vencer', 'en_plazo', 'sin_medir'].forEach(v => sel.delete(v));
     }
@@ -266,7 +263,7 @@
   }
   function toggleMulti(clave, valor, marcado) {
     const sel = selecciones[clave];
-    if (clave === 'estado') {
+    if (clave === 'sla_estado') {
       const abiertosEspecificos = ['vencido', 'por_vencer', 'en_plazo', 'sin_medir'];
       if (valor === 'abiertos') {
         if (marcado) { abiertosEspecificos.forEach(v => sel.delete(v)); sel.add('abiertos'); }
@@ -312,7 +309,7 @@
     const limpiar = el('button', 'sla-pop-limpiar', 'Limpiar selección'); limpiar.type = 'button';
     limpiar.addEventListener('click', () => {
       const sel = selecciones[clave]; sel.clear();
-      if (clave === 'estado') sel.add('abiertos');
+      if (clave === 'sla_estado') sel.add('abiertos');
       lista.querySelectorAll('input[data-valor]').forEach(x => { x.checked = selecciones[clave].has(x.dataset.valor); });
       pintar();
     });
@@ -347,21 +344,21 @@
       caja.append(b);
     };
     const etiquetaPeriodo = periodo === 'mes' ? nombreMes(mes) : (PERIODOS[periodo] || 'Periodo');
-    const selEstado = selecciones.estado;
+    const selEstado = selecciones.sla_estado;
     const estadoPorDefecto = selEstado.size === 1 && selEstado.has('abiertos');
     const quitarEstado = () => { selEstado.clear(); selEstado.add('abiertos'); pintar(); };
     if (esK3) {
-      agregar('Abiertos de meses anteriores', 'fa-box-archive', null, 'Abrir filtros', 'sla-activo-periodo');
-      if (!estadoPorDefecto) agregar('Estado: ' + textoSeleccion('estado'), 'fa-filter', quitarEstado, 'Quitar filtro de estado', 'sla-activo-estado');
+      agregar('Abiertos · mes actual y anteriores', 'fa-box-archive', null, 'Abrir filtros', 'sla-activo-periodo');
+      if (!estadoPorDefecto) agregar('Situación SLA: ' + textoSeleccion('sla_estado'), 'fa-filter', quitarEstado, 'Quitar filtro de situación SLA', 'sla-activo-estado');
       if (periodo !== 'mes' || mes !== MES_ACTUAL) agregar(etiquetaPeriodo, 'fa-calendar-day', () => {
         periodo = 'mes'; mes = MES_ACTUAL; sincronizarFecha(); pintar();
       }, 'Quitar filtro de fecha', 'sla-activo-estado');
     } else {
       agregar(etiquetaPeriodo, 'fa-calendar-day', null, 'Cambiar mes o periodo', 'sla-activo-periodo');
-      if (!estadoPorDefecto) agregar('Estado: ' + textoSeleccion('estado'), 'fa-filter', quitarEstado, 'Quitar filtro de estado', 'sla-activo-estado');
+      if (!estadoPorDefecto) agregar('Situación SLA: ' + textoSeleccion('sla_estado'), 'fa-filter', quitarEstado, 'Quitar filtro de situación SLA', 'sla-activo-estado');
       else agregar('Abiertos', 'fa-list-check', null, 'Abrir filtros', 'sla-activo-estado');
     }
-    const dimensiones = [['categoria', 'fa-tag', 'Task Category'], ['oficina', 'fa-building', 'FM Office'],
+    const dimensiones = [['estado', 'fa-list-check', 'Estado'], ['categoria', 'fa-tag', 'Task Category'], ['oficina', 'fa-building', 'FM Office'],
       ['tecnico', 'fa-user', 'Técnico'], ['prioridad', 'fa-layer-group', 'Fault Level'],
       ['site', 'fa-location-dot', 'Site'], ['sla_status', 'fa-flag-checkered', 'SLA Status']];
     for (const [clave, ico, titulo] of dimensiones) {
@@ -397,8 +394,8 @@
       t.append(cab, el('strong', null, valor), el('span', 'sla-kpi-detalle', detalle));
       metricas.append(t);
     };
-    metrica('sla-azul', 'fa-box-archive', 'Pendientes de meses anteriores', String(total),
-      total ? 'casos abiertos de meses previos' : 'Sin casos pendientes');
+    metrica('sla-azul', 'fa-box-archive', 'Tickets abiertos', String(total),
+      total ? 'del mes actual y de meses anteriores' : 'Sin casos pendientes');
     metrica('sla-ambar', 'fa-clock-rotate-left', 'Más antiguo', maxDias === null ? '—' : Math.round(maxDias) + ' días',
       masAntiguo ? (masAntiguo.ticket + ' · ' + (masAntiguo.tecnico_nombre || masAntiguo.tecnico || 'Sin técnico')) : 'Sin fecha de creación');
     metrica('sla-gris', 'fa-hourglass-half', 'Antigüedad promedio', promedio === null ? '—' : Math.round(promedio) + ' días',
@@ -421,7 +418,7 @@
     const maxMes = Math.max(1, ...meses.map(x => x.total));
     const cardMes = el('section', 'sla-k3-card sla-k3-meses');
     const headMes = el('header');
-    headMes.append(el('h4', null, 'Pendientes por mes · clic para filtrar'),
+    headMes.append(el('h4', null, 'Abiertos por mes · clic para filtrar'),
       el('span', 'sla-k3-card-nota', meses.length + ' mes' + (meses.length === 1 ? '' : 'es')));
     const barrasMes = el('div', 'sla-k3-barras');
     for (const x of meses) {
@@ -563,8 +560,8 @@
     const vistaSimple = esK3;
     $('sla-kpis').hidden = esK3;
     $('sla-k3-resumen').hidden = !esK3;
-    $('sla-panel-titulo').textContent = esK3 ? 'Tickets abiertos de meses anteriores'
-      : k === 'k2' ? 'Casos abiertos de PM · más urgentes primero' : 'Casos abiertos de CM · más urgentes primero';
+    $('sla-panel-titulo').textContent = esK3 ? 'Tickets abiertos · mes actual y meses anteriores'
+      : k === 'k1' ? 'Casos abiertos de PM · más urgentes primero' : 'Casos abiertos de CM · más urgentes primero';
     if (esK3) {
       document.querySelector('[data-cabecera="dispatch"] .sla-th-txt').textContent = 'Inicio';
       document.querySelector('[data-cabecera="arrive"] .sla-th-txt').textContent = 'Creado';
@@ -574,42 +571,47 @@
     }
     document.querySelector('.sla-tabla').classList.toggle('sla-tabla-backlog', vistaSimple);
     document.querySelectorAll('.sla-encabezado [data-col]').forEach(h => {
-      h.hidden = vistaSimple && ['fin', 'objetivo', 'sla_status'].includes(h.dataset.col);
+      h.hidden = vistaSimple && ['fin', 'objetivo', 'sla_status', 'estado_ticket'].includes(h.dataset.col);
       if (h.dataset.col === 'uso') h.querySelector('.sla-th-txt').textContent = vistaSimple ? 'Tiempo abierto' : 'Tiempo SLA';
       if (h.dataset.col === 'estado') h.querySelector('.sla-th-txt').textContent = vistaSimple ? 'Task Status' : 'Timer';
     });
-    const tipo = k === 'k2' ? 'PM' : k === 'k1' ? 'CM' : '';
-    const delK = lista.filter(c => esK3 ? (!c.cerrado && esDeMesAnterior(c, ahora)) : c.tipo === tipo);
+    const tipo = k === 'k1' ? 'PM' : k === 'k2' ? 'CM' : '';
+    const delK = lista.filter(c => esK3 ? !c.cerrado : c.tipo === tipo);
     // Filtros clave del proyecto (se alimentan solo con los casos del K actual).
-    const opcionesConteo = (fn, etiqueta = v => v) => {
+    const opcionesConteo = (fn, etiqueta = v => v, fuente = delK) => {
       const mapa = new Map();
-      for (const c of delK) {
+      for (const c of fuente) {
         const v = String(fn(c) || '').trim();
         if (v) mapa.set(v, (mapa.get(v) || 0) + 1);
       }
       return [...mapa.entries()].sort((a, b) => etiqueta(a[0]).localeCompare(etiqueta(b[0]), 'es', {numeric: true}))
         .map(([valor, conteo]) => ({valor, texto: etiqueta(valor), conteo}));
     };
-    sincronizarMulti('categoria', opcionesConteo(c => c.categoria));
-    sincronizarMulti('oficina', opcionesConteo(c => c.fm_office));
-    sincronizarMulti('tecnico', opcionesConteo(c => nombreTec(c)));
-    sincronizarMulti('prioridad', opcionesConteo(c => c.prioridad));
-    sincronizarMulti('site', opcionesConteo(c => c.site));
-    sincronizarMulti('sla_status', opcionesConteo(c => c.sla_status || c.sla_status_original));
+    const usaFechaK3 = esK3 && (periodo !== 'mes' || mes !== MES_ACTUAL);
+    const enFecha = c => esK3
+      ? (!usaFechaK3 || enPeriodo({...c, fin: c.creado || c.inicio || c.dispatch, inicio: c.creado || c.inicio || c.dispatch}))
+      : enPeriodo(c);
+    const delPeriodo = delK.filter(enFecha);
+    sincronizarMulti('estado', opcionesConteo(c => c.estado_ticket));
+    sincronizarMulti('categoria', opcionesConteo(c => c.categoria, v => v, delPeriodo));
+    sincronizarMulti('oficina', opcionesConteo(c => c.fm_office, v => v, delPeriodo));
+    sincronizarMulti('tecnico', opcionesConteo(c => nombreTec(c), v => v, delPeriodo));
+    sincronizarMulti('prioridad', opcionesConteo(c => c.prioridad, v => v, delPeriodo));
+    sincronizarMulti('site', opcionesConteo(c => c.site, v => v, delPeriodo));
+    sincronizarMulti('sla_status', opcionesConteo(c => c.sla_status || c.sla_status_original, v => v, delPeriodo));
     sincronizarFecha();
     pintarActivos();
-    const usaFechaK3 = esK3 && (periodo !== 'mes' || mes !== MES_ACTUAL);
     const coincide = (clave, valor) => !selecciones[clave].size || selecciones[clave].has(valor);
-    const delClave = delK.filter(c => coincide('categoria', String(c.categoria || '').trim())
+    const delClave = delPeriodo.filter(c => coincide('estado', String(c.estado_ticket || '').trim())
+      && coincide('categoria', String(c.categoria || '').trim())
       && coincide('oficina', String(c.fm_office || '').trim())
       && coincide('tecnico', nombreTec(c))
       && coincide('prioridad', String(c.prioridad || '').trim())
       && coincide('site', String(c.site || '').trim())
-      && coincide('sla_status', c.sla_status || c.sla_status_original || '')
-      && (!usaFechaK3 || enPeriodo({...c, fin: c.creado || c.inicio || c.dispatch, inicio: c.creado || c.inicio || c.dispatch})));
+      && coincide('sla_status', c.sla_status || c.sla_status_original || ''));
     const delTipo = delClave.filter(c => !q || plano(c.ticket + ' ' + c.site + ' ' + c.tecnico + ' ' + c.tecnico_nombre + ' ' + (c.fme || '') + ' ' + (c.fm_office || '')).includes(q));
     const abiertos = delTipo.filter(c => !c.cerrado).map(c => ({...c, ...medir(c, ahora)}));
-    const cerrados = delTipo.filter(c => c.cerrado && enPeriodo(c));
+    const cerrados = delTipo.filter(c => c.cerrado);
     const cumplidos = cerrados.filter(cumple).length;
     const porcentaje = cerrados.length ? cumplidos / cerrados.length * 100 : null;
     const cuenta = e => abiertos.filter(c => c.estado === e).length;
@@ -618,12 +620,12 @@
     const kpis = $('sla-kpis'); kpis.replaceChildren();
     const totalAbiertos = abiertos.length;
     const tarjeta = (cls, simbolo, titulo, valor, detalle, clave) => {
-      const activo = clave && selecciones.estado.has(clave) && !selecciones.estado.has('abiertos');
+      const activo = clave && selecciones.sla_estado.has(clave) && !selecciones.sla_estado.has('abiertos');
       const t = el(clave ? 'button' : 'div', 'sla-kpi ' + cls + (activo ? ' activo' : ''));
       if (clave) {
         t.type = 'button';
         t.addEventListener('click', () => {
-          const sel = selecciones.estado, soloEste = sel.size === 1 && sel.has(clave);
+          const sel = selecciones.sla_estado, soloEste = sel.size === 1 && sel.has(clave);
           sel.clear(); sel.add(soloEste ? 'abiertos' : clave); pintar();
         });
         t.title = 'Ver solo ' + titulo.toLowerCase();
@@ -687,7 +689,7 @@
     const tecs = Object.values(porTec).map(x => ({...x, pct: x.cerrados ? x.ok / x.cerrados * 100 : null}))
       .sort((a, b) => b.vencido - a.vencido || b.por_vencer - a.por_vencer || b.abiertos - a.abiertos || (a.pct ?? 101) - (b.pct ?? 101));
 
-    // Estado como filtro de lista múltiple (con conteo dinámico).
+    // Situación SLA como filtro de lista múltiple (con conteo dinámico).
     const SIN_MEDIR = ['sin_inicio', 'sla_cero', 'sin_objetivo'];
     const opcionesEstado = [
       {valor: 'abiertos', texto: 'Abiertos', conteo: abiertos.length},
@@ -697,10 +699,11 @@
       {valor: 'sin_medir', texto: 'Sin medir', conteo: sinMedir},
       {valor: 'cerrados', texto: 'Cerrados', conteo: cerrados.length},
     ];
-    sincronizarMulti('estado', opcionesEstado);
+    sincronizarMulti('sla_estado', opcionesEstado);
     pintarBotonesMulti();
     pintarActivos();
-    $('sla-f-estado').title = cuenta('sin_inicio') + ' sin inicio · ' + cuenta('sla_cero') + ' con SLA en 0 · ' + cuenta('sin_objetivo') + ' sin objetivo';
+    const botonSlaEstado = $('sla-f-sla-estado');
+    if (botonSlaEstado) botonSlaEstado.title = cuenta('sin_inicio') + ' sin inicio · ' + cuenta('sla_cero') + ' con SLA en 0 · ' + cuenta('sin_objetivo') + ' sin objetivo';
 
     // "Por técnico" usa el mismo panel: se oculta la tabla de casos y se muestra la lista de técnicos.
     const verTecnicos = false;
@@ -712,11 +715,13 @@
     const usoCerrado = c => { const i = fecha(c.inicio), f = fecha(c.fin); return i && f && c.objetivo ? Math.max(0, (f - i) / 60000 - (c.pausa || 0)) / c.objetivo * 100 : 0; };
     const ordenarAbiertos = lista => lista.slice().sort((a, b) => orden[a.estado] - orden[b.estado]
       || (a.estado === 'vencido' ? b.resto - a.resto : (a.resto ?? 1e9) - (b.resto ?? 1e9)));
-    const selEstado = selecciones.estado;
+    const selEstado = selecciones.sla_estado;
     const soloCerrados = selEstado.size === 1 && selEstado.has('cerrados');
     const abiertosEstado = selEstado.has('abiertos') ? abiertos
       : abiertos.filter(c => selEstado.has(c.estado) || (selEstado.has('sin_medir') && SIN_MEDIR.includes(c.estado)));
-    const cerradosEstado = selEstado.has('cerrados')
+    const verCerrados = selEstado.has('cerrados')
+      || (selEstado.size === 1 && selEstado.has('abiertos') && selecciones.estado.size > 0);
+    const cerradosEstado = verCerrados
       ? cerrados.map(c => ({...c, estado: cumple(c) ? 'cumple' : 'no_cumple', uso: usoCerrado(c)})).sort((a, b) => String(b.fin).localeCompare(String(a.fin)))
       : [];
     if (esK3) pintarK3(abiertosEstado, ahora); else $('sla-k3-resumen').replaceChildren();
@@ -733,7 +738,7 @@
     filasExport = verTecnicos ? [] : visibles;
     pintarEncabezado();
     const cuerpo = $('sla-lista'); cuerpo.replaceChildren();
-    if (!visibles.length && !verTecnicos) cuerpo.append(el('p', 'cc-vacio', soloCerrados ? 'No hay casos cerrados en el periodo.' : abiertos.length ? 'No hay casos con este filtro.' : 'No hay casos abiertos. 🎉'));
+    if (!visibles.length && !verTecnicos) cuerpo.append(el('p', 'cc-vacio', soloCerrados ? 'No hay casos cerrados en el periodo.' : (abiertos.length || selecciones.estado.size || Object.keys(filtrosCol).length || q) ? 'No hay casos con este filtro.' : 'No hay casos abiertos. 🎉'));
     for (const c of visibles.slice(0, 400)) {
       const [nombre, simbolo, cls] = ESTADOS[c.estado];
       const fila = el('div', 'sla-fila ' + cls); fila.setAttribute('role', 'row');
@@ -747,11 +752,14 @@
       else tec.append(el('span', null, c.tecnico || '—'), el('small', null, c.tecnico_nombre || ''));
       // Columnas reales; la fecha con la que empieza el SLA va resaltada (CM: Dispatch; PM/PLM: Arrive).
       const celdaFecha = (valor, usada) => { const s = el('span', 'sla-fecha' + (usada ? ' sla-fecha-inicio' : ''), valor || '—'); if (usada) s.title = 'Desde aquí cuenta el SLA'; return s; };
-      if (vistaSimple) {
-        tec.classList.add('sla-backlog-tecnico');
+      const chipEstadoTicket = () => {
         const actual = plano(c.estado_ticket).replace(/[\s_-]/g, '');
         const color = /dispatch/.test(actual) ? 'dispatch' : /process|arriv|depart|start/.test(actual) ? 'proceso' : /suspend|pause|hold/.test(actual) ? 'pausa' : 'otro';
-        const etiqueta = el('strong', 'sla-wo-estado sla-wo-' + color, c.estado_ticket || 'Sin estado');
+        return el('strong', 'sla-wo-estado sla-wo-' + color, c.estado_ticket || 'Sin estado');
+      };
+      if (vistaSimple) {
+        tec.classList.add('sla-backlog-tecnico');
+        const etiqueta = chipEstadoTicket();
         const inicioFila = esK3 ? (c.inicio || c.dispatch) : c.dispatch;
         const segundaFecha = esK3 ? c.creado : c.arrive;
         const timer = el('strong', 'sla-backlog-timer');
@@ -794,7 +802,7 @@
       else if (c.estado === 'sin_objetivo') estado.title = 'Sin objetivo de SLA configurado';
       else if (c.estado === 'sla_cero') estado.title = 'SLA en 0: no se puede medir';
       estado.append(icono(simbolo), el('span', null, textoEstado));
-      fila.append(t, el('span', 'sla-tipo-chip', c.tipo), el('span', 'sla-categoria', c.categoria || '—'), el('span', 'sla-categoria', c.fm_office || '—'), tec, ...reales, tiempo, estado);
+      fila.append(t, el('span', 'sla-tipo-chip', c.tipo), el('span', 'sla-categoria', c.categoria || '—'), el('span', 'sla-categoria', c.fm_office || '—'), tec, ...reales, tiempo, estado, chipEstadoTicket());
       cuerpo.append(fila);
     }
     if (visibles.length > 400) cuerpo.append(el('p', 'cc-vacio', 'Se muestran 400 de ' + visibles.length + '. Usa la búsqueda o los filtros.'));
@@ -831,7 +839,7 @@
       tarjeta.append(cab, barra, cifras, pie);
       tarjeta.addEventListener('click', () => {
         $('cc-buscar').value = x.nombre === 'Sin técnico asignado' ? '' : x.nombre;
-        selecciones.estado.clear(); selecciones.estado.add('abiertos'); pintar();
+        selecciones.sla_estado.clear(); selecciones.sla_estado.add('abiertos'); pintar();
       });
       caja.append(tarjeta);
     }
@@ -860,14 +868,14 @@
   // Sin casos abiertos (ej. Entel, que llega todo en Completed): se abre en "Cerrados" para no mostrar la lista vacía.
   const filtroInicial = () => {
     if (k === 'k3') return;
-    const l = cache[proyecto], sel = selecciones.estado;
+    const l = cache[proyecto], sel = selecciones.sla_estado;
     if (sel.size === 1 && sel.has('abiertos') && l && l.length && !l.some(c => !c.cerrado)) {
       sel.clear(); sel.add('cerrados');
     }
   };
   const limpiarDimensiones = () => {
     Object.values(selecciones).forEach(sel => sel.clear());
-    selecciones.estado.add('abiertos');
+    selecciones.sla_estado.add('abiertos');
     k3MesSel = '';
     cerrarMulti();
   };

@@ -269,7 +269,11 @@
   // El tipo (CM / PM / PLM) se recuerda por proyecto: elegir PLM en Claro no debe vaciar Entel.
   const claveTipo = 'fv-tipo:' + main.dataset.proyecto;
   const clavePestana = 'fv-estado:' + main.dataset.proyecto + (esEntel ? ':correctivo' : '');
-  try { grupo = localStorage.getItem(clavePestana) || ''; } catch (_) {}
+  try {
+    grupo = localStorage.getItem(clavePestana) || '';
+    tipo = localStorage.getItem(claveTipo) || '';
+    if (!['', 'CM', 'PM', 'PLM'].includes(tipo)) tipo = '';
+  } catch (_) {}
   // El selector CM/PM/PLM queda oculto por ahora; los tickets se ven todos en la pestaña.
   // Tipo de ticket: Task Type (CM, PM o PLM); si no lo trae, el prefijo del N.º de ticket (CM-…, PM-…, PLM-…).
   const tipoDe = f => {
@@ -333,7 +337,12 @@
   buscar.addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(() => { texto = buscar.value; aplicar(); }, 200); });
 
   function aplicar() {
-    if (filtro) tabla.removeFilter(filtro);
+    if (filtro) { tabla.removeFilter(filtro); filtro = null; }
+    // Si la pestaña recordada ya no existe en este grupo, se vuelve a "Todos".
+    if (grupo && !(new Set(tabla.getData().map(claveEstado))).has(grupo)) {
+      grupo = '';
+      try { localStorage.removeItem(clavePestana); } catch (_) {}
+    }
     const campos = tabla.getColumns().filter(c => c.getField() &&
       (c.isVisible() || /site|operat|operador|asignado|\bwo\b/i.test(c.getField()))).map(c => c.getField());
     const q = plano(texto.trim());
@@ -417,6 +426,7 @@
     if (grupo && !etiquetas.has(grupo)) {
       grupo = '';
       try { localStorage.removeItem(clavePestana); } catch (_) {}
+      setTimeout(() => { if (tabla) aplicar(); }, 0);
     }
     const estados = [...etiquetas].sort(([a, x], [b, y]) =>
       posicionEstado(a) - posicionEstado(b) || x.localeCompare(y, 'es'));

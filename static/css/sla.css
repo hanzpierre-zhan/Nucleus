@@ -155,7 +155,7 @@ body .sla-filtros-limpiar:hover { color: #1d4ed8 !important; border-color: #2563
 .sla-tabla::-webkit-scrollbar { width: 9px; height: 9px; }
 .sla-tabla::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 99px; background: color-mix(in srgb, var(--ios-secondary) 35%, transparent); background-clip: padding-box; }
 .sla-tabla::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--ios-secondary) 55%, transparent); background-clip: padding-box; }
-.sla-fila { display: grid; grid-template-columns: minmax(170px, 1.3fr) 50px minmax(120px, .8fr) minmax(130px, .8fr) minmax(130px, .9fr) 128px 128px 128px 80px 104px minmax(150px, 1.1fr) minmax(190px, 1.1fr); gap: 10px; align-items: center; min-width: 1650px;
+.sla-fila { display: grid; grid-template-columns: minmax(170px, 1.3fr) 50px minmax(120px, .8fr) minmax(130px, .8fr) minmax(130px, .9fr) 128px 128px 128px 80px 104px minmax(150px, 1.1fr) minmax(190px, 1.1fr) minmax(110px, .9fr); gap: 10px; align-items: center; min-width: 1780px;
   padding: 10px 14px; border-bottom: 1px solid var(--ios-hairline); border-left: 5px solid transparent; font-size: 13px; transition: background .14s ease; }
 .sla-encabezado { position: sticky; top: 0; z-index: 2; background: color-mix(in srgb, var(--ios-fill) 88%, var(--ios-card-bg, #fff)); color: var(--ios-secondary); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding-top: 9px; padding-bottom: 9px; backdrop-filter: blur(8px); box-shadow: 0 1px 0 var(--ios-hairline); }
 #sla-lista .sla-fila:nth-child(even) { background: color-mix(in srgb, var(--ios-fill) 26%, transparent); }

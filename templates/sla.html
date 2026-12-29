@@ -3,7 +3,7 @@
 {% block content %}
 {# SLA con el diseño de Caja Chica: pestañas por proyecto, indicadores, casos abiertos por urgencia y cumplimiento por técnico. #}
 <link rel="stylesheet" href="/static/css/caja-chica.css?v=115">
-<link rel="stylesheet" href="/static/css/sla.css?v=24">
+<link rel="stylesheet" href="/static/css/sla.css?v=25">
 <section class="cc-gestion sla-gestion" aria-label="SLA">
   <div class="cc-barra sla-barra">
     <input type="search" id="cc-buscar" placeholder="Buscar ticket, site o técnico" aria-label="Buscar">
@@ -17,9 +17,9 @@
       {% endfor %}
     </nav>
     <nav class="sla-tipos" aria-label="Indicador SLA">
-      <button type="button" class="sla-tipo sla-k" data-k="k1" title="K1 · Indicadores de CM">K1</button>
-      <button type="button" class="sla-tipo sla-k" data-k="k2" title="K2 · Indicadores de PM">K2</button>
-      <button type="button" class="sla-tipo sla-k" data-k="k3" title="K3 · Tickets abiertos de meses anteriores">K3</button>
+      <button type="button" class="sla-tipo sla-k" data-k="k1" title="K1 · Indicadores de PM">K1</button>
+      <button type="button" class="sla-tipo sla-k" data-k="k2" title="K2 · Indicadores de CM">K2</button>
+      <button type="button" class="sla-tipo sla-k" data-k="k3" title="K3 · Tickets abiertos del mes actual y meses anteriores">K3</button>
     </nav>
     <button type="button" id="cc-excel" class="cc-excel" title="Exportar a Excel lo que ves" aria-label="Exportar a Excel">
       <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
@@ -63,6 +63,11 @@
             </label>
             <div class="sla-filtro-campo sla-campo-estado sla-multi" data-multi="estado"><span>Estado</span>
               <button type="button" class="sla-multi-btn" id="sla-f-estado" aria-haspopup="listbox" aria-expanded="false">
+                <span class="sla-multi-texto">Todos los estados</span><span class="sla-multi-cuenta" hidden>0</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+              </button>
+            </div>
+            <div class="sla-filtro-campo sla-multi" data-multi="sla_estado"><span>Situación SLA</span>
+              <button type="button" class="sla-multi-btn" id="sla-f-sla-estado" aria-haspopup="listbox" aria-expanded="false">
                 <span class="sla-multi-texto">Abiertos</span><span class="sla-multi-cuenta" hidden>0</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
               </button>
             </div>
@@ -107,7 +112,7 @@
           <span role="columnheader" data-col="ticket">Ticket / site</span><span role="columnheader" data-col="tipo">Tipo</span><span role="columnheader" data-col="categoria" data-cabecera="categoria">Task Category</span><span role="columnheader" data-col="fm_office" data-cabecera="fm_office">FM Office</span><span role="columnheader" data-col="tecnico" data-cabecera="tecnico">Schedule Operator</span>
           <span role="columnheader" data-col="dispatch" data-cabecera="dispatch">Dispatch Time</span><span role="columnheader" data-col="arrive" data-cabecera="arrive">Arrive Time</span><span role="columnheader" data-col="fin" data-cabecera="fin">Complete Time</span>
           <span role="columnheader" data-col="objetivo" data-cabecera="objetivo">SLA Hour</span><span role="columnheader" data-col="sla_status">SLA Status</span>
-          <span role="columnheader" data-col="uso">Tiempo SLA</span><span role="columnheader" data-col="estado">Timer</span>
+          <span role="columnheader" data-col="uso">Tiempo SLA</span><span role="columnheader" data-col="estado">Timer</span><span role="columnheader" data-col="estado_ticket">Estado</span>
         </div>
         <div id="sla-lista" aria-live="polite"><p class="cc-vacio">Cargando…</p></div>
       </div>
@@ -118,5 +123,5 @@
 </section>
 <script id="sla-config" type="application/json">{{ dict(por_vencer, con_criterios=con_criterios) | tojson }}</script>
 <script src="/static/js/flm-detalle-lectura.js?v=5" defer></script>
-<script src="/static/js/sla.js?v=45" defer></script>
+<script src="/static/js/sla.js?v=47" defer></script>
 {% endblock %}
