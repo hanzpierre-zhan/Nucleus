@@ -114,7 +114,12 @@ html {
 }
 
 ::selection {
-    background: rgba(var(--ios-accent-rgb), 0.22);
+    background: var(--selection-bg, #1D4ED8);
+    color: var(--selection-text, #FFFFFF);
+}
+::-moz-selection {
+    background: var(--selection-bg, #1D4ED8);
+    color: var(--selection-text, #FFFFFF);
 }
 
 /* Scrollbars estilo iOS */

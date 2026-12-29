@@ -2,7 +2,8 @@
    No se carga en el dashboard de Claro. */
 
 html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
-::selection { background: rgba(var(--ios-accent-rgb), .18); }
+::selection { background: var(--selection-bg, #1D4ED8); color: var(--selection-text, #FFFFFF); }
+::-moz-selection { background: var(--selection-bg, #1D4ED8); color: var(--selection-text, #FFFFFF); }
 
 /* Números alineados en tablas y KPIs */
 td, th, .tabulator-cell,
