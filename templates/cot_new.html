@@ -1,17 +1,15 @@
 {% extends 'base.html' %}
-{% block title %}{{ titulo_vista|default('Cotizaciones') }} · Nucleus{% endblock %}
+{% block title %}Cotizaciones · Nucleus{% endblock %}
 {% block content %}
 {# Mismo diseño que Caja Chica: reutiliza su hoja de estilos y sus clases cc-*. #}
-<link rel="stylesheet" href="/static/css/caja-chica.css?v=127">
-<link rel="stylesheet" href="/static/css/cot-new.css?v=70">
-<section class="cc-gestion cn-gestion" aria-label="{{ titulo_vista|default('Cotizaciones') }}" data-gestionar="{{ 'si' if puede_gestionar else 'no' }}"
+<link rel="stylesheet" href="/static/css/caja-chica.css?v=117">
+<link rel="stylesheet" href="/static/css/cot-new.css?v=67">
+<section class="cc-gestion cn-gestion" aria-label="Cotizaciones" data-gestionar="{{ 'si' if puede_gestionar else 'no' }}"
          data-proyecto="{{ proyecto_id }}" data-eliminar="{{ 'si' if puede_eliminar else 'no' }}"
          data-admin-campos="{{ 'si' if puede_admin_campos else 'no' }}"
-         data-admin-sustento="{{ 'si' if puede_reabrir_sustento else 'no' }}"
-         data-modulo="{{ modulo|default('cotizaciones') }}">
+         data-admin-sustento="{{ 'si' if puede_reabrir_sustento else 'no' }}">
   <div class="cc-barra">
-    <input type="search" id="cc-buscar" placeholder="Buscar N.º cotización, site o WO" aria-label="Buscar en {{ titulo_vista|default('Cotizaciones') }}">
-    {% include '_modo_switch.html' %}
+    <input type="search" id="cc-buscar" placeholder="Buscar N.º cotización, site o WO" aria-label="Buscar cotización">
     <nav class="cc-tabs cn-tabs-grupos" role="tablist" aria-label="Etapas">
       {% for grupo, tabs in pestanas_grupos %}
       <div class="cn-tab-grupo" role="group" aria-label="{{ grupo }}" title="{{ grupo }}">
@@ -32,7 +30,7 @@
       </button>
       <div id="cn-cliente-menu" class="cc-proyecto-menu" role="listbox" aria-label="Clientes" hidden></div>
     </nav>
-    {% if puede_gestionar and modulo|default('cotizaciones') == 'cotizaciones' %}
+    {% if puede_gestionar %}
     <button type="button" id="cn-nueva" class="cn-nuevo-registro">
       <i class="fa-solid fa-plus" aria-hidden="true"></i> Nueva Cotización
     </button>
@@ -104,5 +102,5 @@
 <script id="cn-config" type="application/json">{{ {'tipos_concepto': tipos_concepto, 'subtipos_concepto': subtipos_concepto, 'proyectos': proyectos_flm, 'solicitantes': solicitantes | dictsort(by='value'), 'nombres_cliente': nombres_cliente, 'supervisores': supervisores, 'supervisores_cliente': supervisores_cliente, 'bancos': bancos, 'responsables': responsables} | tojson }}</script>
 <script id="cn-proyecto-inicial" type="application/json">{{ proyecto_inicial|tojson }}</script>
 <script src="/static/js/filtro-fecha.js?v=1" defer></script>
-<script src="/static/js/cot-new.js?v=152" defer></script>
+<script src="/static/js/cot-new.js?v=147" defer></script>
 {% endblock %}

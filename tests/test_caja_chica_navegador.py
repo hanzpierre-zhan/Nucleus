@@ -136,13 +136,8 @@ def test_acciones_abren_detalle_y_header_valida_o_anula(app, auth_client, servid
             page.on('request', lambda r: posts.append(r.url) if r.method == 'POST' and '/api/caja-chica/' in r.url else None)
             page.goto(servidor + '/caja-chica/')
             page.locator('[data-tab="validacion"]').click()
-            fila = page.locator('#cc-lista .cc-fila-solicitud').filter(has_text=sol['codigo']).first
-            expect(fila.get_by_role('button', name='Entregables', exact=True)).to_have_count(0)
             for titulo in ('Validar', 'Anular'):
-                fila.get_by_role('button', name='Acciones', exact=True).click()
-                menu = page.locator('.cn-menu')
-                expect(menu.locator('button[title="' + titulo + '"]')).to_be_visible()
-                menu.locator('button[title="' + titulo + '"]').click()
+                page.locator('#cc-lista button[title="' + titulo + '"]').first.click()
                 expect(page.locator('#cc-solicitud-dialogo')).to_be_visible()
                 assert not posts
                 page.locator('#cc-solicitud-dialogo [aria-label="Cerrar detalle"]').click()

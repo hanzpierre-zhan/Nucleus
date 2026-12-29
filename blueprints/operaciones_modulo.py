@@ -5,7 +5,7 @@ import os
 import uuid
 import zipfile
 
-from flask import Blueprint, abort, current_app, jsonify, render_template, request, send_file, session, url_for
+from flask import Blueprint, abort, current_app, jsonify, render_template, request, send_file, session
 from werkzeug.utils import secure_filename
 
 from db import db
@@ -24,20 +24,9 @@ def _rol():
     return str(session.get('rol') or '').strip().lower()
 
 
-def _modulo_actual():
-    return 'documentacion' if request.path.startswith(('/documentacion', '/api/documentacion')) else 'operaciones'
-
-
-def _nombre_modulo():
-    return 'Documentacion' if _modulo_actual() == 'documentacion' else 'Operaciones'
-
-
-def _acceso(permitir_cualquiera=False):
+def _acceso():
     menu = get_menu_proyectos(session.get('user_id'), session.get('rol'))
-    if _rol() in ROLES_TODO:
-        return menu
-    nombres = {'Operaciones', 'Documentacion'} if permitir_cualquiera else {_nombre_modulo()}
-    if not any(p.nombre in nombres for p in menu):
+    if _rol() not in ROLES_TODO and not any(p.nombre == op.MODULO for p in menu):
         abort(403)
     return menu
 
@@ -60,29 +49,9 @@ def _carpeta_fotos(fila_id):
 @login_required
 def pagina():
     menu = _acceso()
-    if (request.args.get('vista') or '').strip().lower() == 'dash':
-        from services import dash_modulos
-        return render_template('modulo_dashboard.html', datos=dash_modulos.datos_modulo('operaciones'),
-                               modo_actual='dash', gestion_url=url_for('operaciones_modulo.pagina'),
-                               dash_url=url_for('operaciones_modulo.pagina', vista='dash'), proyectos_list=menu)
     return render_template(
         'operaciones.html', pestanas=op.PESTANAS, puede_gestionar=_puede_gestionar(),
-        proyectos_list=menu, modulo='operaciones', titulo_vista='Operaciones',
-    )
-
-
-@bp.get('/documentacion/')
-@login_required
-def pagina_documentacion():
-    menu = _acceso()
-    if (request.args.get('vista') or '').strip().lower() == 'dash':
-        from services import dash_modulos
-        return render_template('modulo_dashboard.html', datos=dash_modulos.datos_modulo('documentacion'),
-                               modo_actual='dash', gestion_url=url_for('operaciones_modulo.pagina_documentacion'),
-                               dash_url=url_for('operaciones_modulo.pagina_documentacion', vista='dash'), proyectos_list=menu)
-    return render_template(
-        'operaciones.html', pestanas=op.PESTANAS_DOCUMENTACION, puede_gestionar=_puede_gestionar(),
-        proyectos_list=menu, modulo='documentacion', titulo_vista='Documentación',
+        proyectos_list=menu,
     )
 
 
@@ -97,17 +66,15 @@ def _supervisores_por_proyecto():
 
 
 @bp.get('/api/operaciones/lista')
-@bp.get('/api/documentacion/lista')
 @login_required
 def lista():
     _acceso()
     from services import regularizacion as reg
-    return jsonify(casos=op.listar_operaciones(_modulo_actual()), supervisores=_supervisores_por_proyecto(),
+    return jsonify(casos=op.listar_operaciones(), supervisores=_supervisores_por_proyecto(),
                    estatus=op.estatus_catalogo(), regularizacion=reg.activo('Operaciones'))
 
 
 @bp.get('/api/operaciones/estatus')
-@bp.get('/api/documentacion/estatus')
 @login_required
 def estatus_lista():
     _acceso()
@@ -115,7 +82,6 @@ def estatus_lista():
 
 
 @bp.post('/api/operaciones/estatus')
-@bp.post('/api/documentacion/estatus')
 @login_required
 def estatus_guardar():
     _acceso()
@@ -130,16 +96,14 @@ def estatus_guardar():
 
 
 @bp.post('/api/operaciones/exportar')
-@bp.post('/api/documentacion/exportar')
 @login_required
 def exportar():
     _acceso()
-    modulo = _modulo_actual()
     ids = request.get_json(silent=True)
     if ids is not None and (not isinstance(ids, list) or not 1 <= len(ids) <= 10000
                             or any(type(i) is not int for i in ids)):
         return jsonify(error='Selecciona casos válidos para exportar.'), 400
-    casos = op.listar_operaciones(modulo)
+    casos = op.listar_operaciones()
     if ids is not None:
         elegidos = set(ids)
         casos = [c for c in casos if c['id'] in elegidos]
@@ -147,7 +111,7 @@ def exportar():
     from openpyxl.styles import Font, PatternFill
     libro = Workbook()
     hoja = libro.active
-    hoja.title = 'Documentación' if modulo == 'documentacion' else 'Operaciones'
+    hoja.title = 'Operaciones'
     cabecera = ['N.° cotización', 'Cliente', 'Nombre cliente', 'Site', 'N.° Ticket', 'Descripción', 'Supervisor',
                 'Tipo de gasto', '¿Es refacturable?', 'Interacción', 'Sub total + FEE', 'Aprobado cliente', 'Etapa', 'Estado',
                 'Fecha programada', 'Fecha fin programada', 'Responsable', 'Inicio de ejecución', 'Fin de ejecución', 'Comentarios',
@@ -176,13 +140,11 @@ def exportar():
     salida = io.BytesIO()
     libro.save(salida)
     salida.seek(0)
-    return send_file(salida, as_attachment=True,
-                     download_name='Documentacion.xlsx' if modulo == 'documentacion' else 'Operaciones.xlsx',
+    return send_file(salida, as_attachment=True, download_name='Operaciones.xlsx',
                      mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 
 @bp.post('/api/operaciones/<path:key>/accion')
-@bp.post('/api/documentacion/<path:key>/accion')
 @login_required
 def accion(key):
     _acceso()
@@ -197,7 +159,6 @@ def accion(key):
 
 
 @bp.post('/api/operaciones/<path:key>/extorno')
-@bp.post('/api/documentacion/<path:key>/extorno')
 @login_required
 def extorno(key):
     _acceso()
@@ -225,7 +186,6 @@ def extorno(key):
 
 
 @bp.post('/api/operaciones/<path:key>/comprobante')
-@bp.post('/api/documentacion/<path:key>/comprobante')
 @login_required
 def comprobante(key):
     _acceso()
@@ -253,7 +213,6 @@ def comprobante(key):
 
 
 @bp.get('/api/operaciones/<path:key>/facturas')
-@bp.get('/api/documentacion/<path:key>/facturas')
 @login_required
 def facturas_zip(key):
     _acceso()
@@ -296,7 +255,6 @@ def facturas_zip(key):
 
 
 @bp.post('/api/operaciones/<path:key>/reporte')
-@bp.post('/api/documentacion/<path:key>/reporte')
 @login_required
 def reporte(key):
     _acceso()
@@ -331,10 +289,9 @@ def reporte(key):
 
 
 @bp.get('/api/operaciones/foto/<int:fila_id>/<path:nombre>')
-@bp.get('/api/documentacion/foto/<int:fila_id>/<path:nombre>')
 @login_required
 def foto(fila_id, nombre):
-    _acceso(permitir_cualquiera=True)
+    _acceso()
     nombre = secure_filename(nombre)
     ruta = os.path.join(current_app.config['EVIDENCIA_DIR'], 'operaciones', str(fila_id), nombre)
     if not nombre or not os.path.isfile(ruta):

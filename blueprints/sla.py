@@ -330,18 +330,16 @@ def renderizar_proyecto(clave, proyecto_id):
 @bp.get('/api/sla/<familia>')
 @login_required
 def datos(familia):
-    from services.flm_excel import actualizado_si_activo
     proyecto = next((p for p in _permitidos() if p[0] == familia.upper()), None)
     if not proyecto:
         abort(404)
-    actualizado = actualizado_si_activo(proyecto[1])
     if proyecto[0] not in CON_CRITERIOS:
         modulo = Proyecto.query.filter_by(nombre=proyecto[1]).first()
-        return jsonify(casos=casos(modulo) if modulo else [], pendiente=True, actualizado=actualizado)
+        return jsonify(casos=casos(modulo) if modulo else [], pendiente=True)
     modulo = Proyecto.query.filter_by(nombre=proyecto[1]).first()
     if not modulo:
-        return jsonify(casos=[], actualizado=actualizado)
-    return jsonify(casos=casos(modulo), actualizado=actualizado)
+        return jsonify(casos=[])
+    return jsonify(casos=casos(modulo))
 
 
 # ── Alertas: casos por vencer, para avisar en todas las pantallas ──

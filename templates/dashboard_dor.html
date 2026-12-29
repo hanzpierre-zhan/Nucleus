@@ -8,18 +8,10 @@
    Todos los gráficos muestran su número; clic en un punto o barra pregunta y abre el detalle de tickets. #}
 <link rel="stylesheet" href="/static/css/dashboard-integratel.css?v=7">
 <link rel="stylesheet" href="/static/css/analytics-comun.css?v=10">
-<link rel="stylesheet" href="/static/css/dashboard-dor.css?v=11">
+<link rel="stylesheet" href="/static/css/dashboard-dor.css?v=9">
 <section class="di-page dor-page{% if not _es_claro %} dor-una-fila{% endif %}">
-{% set _flm_barra = flm_operador is defined and flm_operador %}
-{% if _flm_barra %}
-<div class="cc-barra dor-barra-flm">
-  <input type="search" id="dor-buscar-global" placeholder="Buscar ticket, site, oficina o técnico" aria-label="Buscar en el dashboard">
-  {% set proyecto_vista_id = proyecto_id %}
-  {% include '_flm_selector_vista.html' %}
-</div>
-{% endif %}
 {% from '_dashboard_header.html' import dashboard_header with context %}
-{% call dashboard_header(dashboard.titulo, 'Operación diaria CM · SLA, backlog y causa raíz', '', 6, ocultar_switch=_flm_barra) %}
+{% call dashboard_header(dashboard.titulo, 'Operación diaria CM · SLA, backlog y causa raíz', '', 6) %}
 <div class="dor-filtros">
   <div class="dor-dias" role="group" aria-label="Periodo">
     {% for n in [7, 15, 30, 45] %}<button type="button" data-dias="{{ n }}" aria-pressed="{{ 'true' if n == 15 else 'false' }}">{{ n }} días</button>{% endfor %}
@@ -105,5 +97,5 @@
 </article>
 </section>
 <script id="dor-data" type="application/json">{{ dashboard|tojson }}</script>
-<script src="/static/js/dashboard-dor.js?v=18"></script>
+<script src="/static/js/dashboard-dor.js?v=17"></script>
 {% endblock %}

@@ -7,7 +7,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 20px 24px 16px;
+  padding: 14px 16px 16px;
   color: var(--ios-label);
 }
 
@@ -19,8 +19,8 @@
 .mat-gestion {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 12px;
+  padding: 12px;
   border-radius: 16px;
   border: 1px solid var(--ios-hairline);
   background: var(--ios-card-bg, #fff);
@@ -33,10 +33,10 @@
   display: flex;
   align-items: center;
   flex: 1 1 320px;
-  max-width: 460px;
-  height: 36px;
-  padding: 0 14px 0 36px;
-  border-radius: 999px;
+  max-width: 420px;
+  height: 42px;
+  padding: 0 14px 0 38px;
+  border-radius: 12px;
   border: 1px solid var(--ios-hairline);
   background: var(--ios-fill);
 }
@@ -53,7 +53,7 @@
   background: transparent;
   color: var(--ios-label);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   outline: none;
 }
 .mat-buscador input[type="search"]::placeholder { color: var(--ios-secondary); }
@@ -63,15 +63,14 @@
 .mat-boton-icono {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 9px;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
   border: 1px solid var(--ios-hairline);
   background: var(--ios-card-bg, #fff);
   color: var(--ios-label);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
@@ -83,14 +82,13 @@
 .mat-btn-secundario {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 34px;
-  padding: 0 12px;
-  border-radius: 9px;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
   border: 1px solid transparent;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   text-decoration: none;
@@ -105,9 +103,9 @@
 .mat-menu > summary {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
   border: 1px solid var(--ios-hairline);
   background: var(--ios-card-bg, #fff);
   color: var(--ios-secondary);
@@ -121,30 +119,27 @@
   right: 0;
   top: calc(100% + 8px);
   z-index: 30;
-  width: max-content;
-  min-width: 0;
-  max-width: min(330px, calc(100vw - 16px));
-  padding: 5px;
+  min-width: 220px;
+  padding: 6px;
   border-radius: 12px;
   border: 1px solid var(--ios-hairline);
   background: var(--ios-card-bg, #fff);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, .25);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .18);
 }
 .mat-menu-panel button,
 .mat-menu-panel a {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
-  padding: 7px 9px;
+  padding: 9px 12px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--ios-label);
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   text-align: left;
-  white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
 }
@@ -279,7 +274,7 @@
   position: sticky;
   top: 0;
   z-index: 3;
-  padding: 8px 12px;
+  padding: 10px 12px;
   background: color-mix(in srgb, var(--ios-fill) 85%, var(--ios-card-bg, #fff));
   border-right: 1px solid var(--ios-hairline);
   color: var(--ios-secondary);
@@ -308,9 +303,9 @@
 
 .mat-tabla-filtros th {
   position: sticky;
-  top: 35px;
+  top: 39px;
   z-index: 2;
-  padding: 4px 8px 6px;
+  padding: 5px 8px 7px;
   background: var(--ios-card-bg, #fff);
   border-bottom: 1px solid var(--ios-hairline);
   border-right: 1px solid var(--ios-hairline);
@@ -385,14 +380,11 @@
 .mat-dialogo input:focus-visible,
 .mat-dialogo select:focus-visible { outline: 2px solid #173e76; outline-offset: 1px; }
 .mat-dialogo-cerrar {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
   width: 34px;
   height: 34px;
-  border-radius: 9px;
+  border-radius: 50%;
   border: 1px solid var(--ios-hairline);
-  background: var(--ios-card-bg);
+  background: var(--ios-fill);
   color: var(--ios-secondary);
   cursor: pointer;
 }
@@ -789,8 +781,8 @@ html body.theme-vercel .mat-page .mat-accion-redonda[data-action]:hover:not(:dis
 }
 
 /* Filas compactas de Material con la misma altura que las tablas de los dem?s m?dulos. */
-.mat-tabla th, .mat-tabla td { padding: 6px 12px; vertical-align: middle; }
-.mat-tabla tbody tr { height: 40px; }
+.mat-tabla th, .mat-tabla td { padding: 8px 12px; vertical-align: middle; }
+.mat-tabla tbody tr { height: 46px; }
 .mat-tabla td { white-space: nowrap; }
 .mat-tabla td small { display: inline-block; margin-left: 5px; font-size: 11px; }
 .mat-col-acciones { vertical-align: middle; }
@@ -928,30 +920,3 @@ body.dark-mode .mat-menu-panel { background: #242426; }
 .mat-ingreso-acciones { display: flex; align-items: center; gap: 6px; flex: none; }
 body.dark-mode .mat-ingreso-item { background: #242426; border-color: rgba(255, 255, 255, .16); }
 body.dark-mode .mat-ingreso-item .mat-foto { color: #7cb4ff; }
-
-/* Ajustes de Material al estandar compartido de barras, pestanas y acciones. */
-.mat-page { padding: 20px 24px 16px; gap: 12px; }
-.mat-page > .cc-barra { margin-bottom: 4px; }
-.mat-page .mat-barra-acciones { display: flex; align-items: center; gap: 6px; flex: none; }
-.mat-page .mat-menu { position: relative; }
-.mat-page .mat-menu > summary { list-style: none; cursor: pointer; }
-.mat-page .mat-menu > summary::-webkit-details-marker { display: none; }
-.mat-page .mat-menu[open] > summary { background: var(--ios-fill) !important; }
-.mat-page .mat-menu-panel {
-  position: absolute; right: 0; top: calc(100% + 8px); z-index: 30;
-  width: max-content; min-width: 0; max-width: min(330px, calc(100vw - 16px));
-  padding: 5px; border: 1px solid var(--ios-hairline); border-radius: 12px;
-  background: var(--ios-card-bg, #fff); box-shadow: 0 12px 32px rgba(0, 0, 0, .25);
-}
-.mat-page .cc-tab.mat-tab-bandeja { --cc-color: #3b82f6; }
-.mat-page .cc-tab.mat-tab-liquidado { --cc-color: #16a34a; }
-.mat-page .cc-tab.mat-tab-stock { --cc-color: #0891b2; }
-.mat-page .cc-tab.mat-tab-entregas { --cc-color: #7c3aed; }
-.mat-page .cc-tab.mat-tab-pedidos { --cc-color: #f08a1c; }
-.mat-page .mat-tabla .mat-col-acciones { text-align: center; }
-.mat-page .mat-col-acciones .cc-acciones-rapidas {
-  display: inline-flex; align-items: center; justify-content: center; gap: 4px; vertical-align: middle;
-}
-.mat-page .mat-col-acciones .cc-acciones-rapidas .mat-accion-redonda { margin-left: 0 !important; }
-.mat-page .mat-accion-form { display: inline-flex; align-items: center; }
-.mat-panel { border-radius: 12px; }

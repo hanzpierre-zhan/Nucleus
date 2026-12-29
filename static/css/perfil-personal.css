@@ -11,9 +11,3 @@ body .cumple-aviso .cumple-cerrar{border-radius:50%!important;padding:0!importan
 #mi-perfil dd { margin: 3px 0 0; overflow-wrap: anywhere; }
 #mi-perfil form { margin: 0; }
 #mi-perfil [hidden] { display: none; }
-.perfil-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 20px; }
-.perfil-acciones .perfil-guardar, .perfil-acciones .perfil-recordar { margin-top: 0; }
-.perfil-recordar { border: 1px solid var(--ios-hairline, #475569); border-radius: 24px; background: transparent; color: var(--ios-secondary, #94a3b8); padding: 10px 18px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
-.perfil-recordar:hover { background: var(--ios-fill, #2c2c2c); color: var(--ios-label, #f8fafc); border-color: var(--ios-gray-1, #72829a); }
-.perfil-recordar:focus-visible { outline: 2px solid var(--ios-accent, #173e76); outline-offset: 2px; }
-body .perfil-dialog .perfil-recordar { background: transparent !important; color: var(--ios-secondary, #94a3b8) !important; border: 1px solid var(--ios-hairline, #475569) !important; }

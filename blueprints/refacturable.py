@@ -218,14 +218,11 @@ def _registros(origen_ids=None, resumen=False, fuentes_control=None):
         documentos = {nombre: ('No aplica' if seguimiento.get('no_aplica_' + nombre) == '1' else ('Completo' if completo else 'Pendiente')) for nombre, completo in respaldo.items()}
         aplicables = [estado for estado in documentos.values() if estado != 'No aplica']
         avance = round(100 * sum(estado == 'Completo' for estado in aplicables) / len(aplicables)) if aplicables else 100
-        from services import flujo_cotizacion as flujo
         registros.append({
             **seguimiento,
             'id': registro.id,
             'cotizacion': datos.get('N° COTIZACION') or registro.key_value,
             'estado_cotizacion': datos.get('ESTADO COTIZACION') or '',
-            'modulo_actual': flujo.modulo_actual(datos),
-            'modulo_nombre': flujo.nombre_modulo(datos),
             'aprobada_cliente': _aprobada(datos),
             'tipo_gasto': datos.get('TIPO GASTO APROBACION') or '',
             'gestor': datos.get('SOLICITADO POR') or datos.get('GESTOR') or '',
@@ -530,7 +527,6 @@ def _control_registros(origen_ids=None):
             'ultimo_cambio': actualizado_en.strftime('%Y-%m-%d %H:%M') if actualizado_en else '',
             'creado_por': nombre_usuario(str(datos.get('COTIZADO POR') or datos.get('SOLICITADO POR') or '').strip()),
             'fecha_creacion': str(datos.get('FECHA') or '').replace('T', ' ')[:16],
-            'modulo': r.get('modulo_nombre') or r.get('modulo_actual') or '',
             'ticket': ticket,
             'presupuesto': str(datos.get('N° COTIZACION') or r.get('cotizacion') or '').strip(),
             'correo_asunto': asuntos.get(nombre_adjunto, ''),
@@ -1176,7 +1172,7 @@ def descargar_expedientes():
 def _generada(datos):
     """Entra desde que se genera la cotización (o ya pasó al cliente o después)."""
     from blueprints.cot_new import pestana_de
-    return str(datos.get('GENERADA') or '') == '1' or pestana_de(datos) in ('cliente', 'aprobados', 'sustentar', 'atendido', 'compras', 'proveedor', 'oc', 'cajachica', 'transito')
+    return str(datos.get('GENERADA') or '') == '1' or pestana_de(datos) in ('cliente', 'sustentar', 'atendido', 'compras')
 
 
 @bp.route('/api/v2/cotizaciones')
@@ -1223,7 +1219,6 @@ def v2_cotizaciones():
             'site': datos.get('NOMBRE SITE') or '', 'wo': datos.get('NUMERO WO') or '',
             'objetivo': datos.get('OBJETIVO') or datos.get('MOTIVO') or '', 'supervisor': datos.get('SUPERVISOR') or '',
             'pestana': nombres.get(pestanas[0], pestanas[0]), 'pestana_clave': pestanas[0],
-            'modulo': r.get('modulo_nombre') or r.get('modulo_actual') or '',
             'interaccion': cot_new.tipo_atencion(datos), 'estado_pago': cot_new.estado_pago(datos),
             'tipo_presupuesto': str(datos.get('TIPO DE GASTO') or '').strip(),
             'estado_operativo': cot_new.estado_operativo(datos), 'estatus': r.get('estatus') or '',

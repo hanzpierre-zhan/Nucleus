@@ -23,9 +23,6 @@
 
   // ── Estado de filtros ──
   const st = {dias: 15, modo: 'dia'};
-  let busquedaGlobal = '';
-  const buscarGlobal = $('dor-buscar-global');
-  if (buscarGlobal) buscarGlobal.addEventListener('input', () => { busquedaGlobal = buscarGlobal.value.trim().toLowerCase(); pintar(); });
   const FILTROS = {region: 'region', oficina: 'oficina', contrata: 'contrata', tecnico: 'tecnico'};
   if ($('dor-rm')) FILTROS.rm = 'rm';
   // Claro trae más detalle: zona, supervisor (Dataper), tickets hijo y parada retirada.
@@ -80,11 +77,8 @@
   function universo(conSinDespachar) {
     const sinDesp = conSinDespachar || $('dor-sin-despachar').checked, pasa = (id, v) => !elegidos[id].size || elegidos[id].has(v);
     const hijos = !$('dor-hijos') || $('dor-hijos').checked;
-    const q = busquedaGlobal;
     return D.rows.filter(r => pasa('region', r.region) && pasa('oficina', r.oficina) && pasa('contrata', r.contrata) && pasa('tecnico', r.tecnico) && pasa('rm', r.rm)
-      && pasa('zona', r.zona) && pasa('supervisor', r.supervisor) && (hijos || !r.hijo) && (sinDesp || r.despacho)
-      && (!q || [r.id, r.site, r.oficina, r.tecnico, r.contrata, r.region, r.zona, r.supervisor]
-        .some(v => String(v || '').toLowerCase().includes(q))));
+      && pasa('zona', r.zona) && pasa('supervisor', r.supervisor) && (hijos || !r.hijo) && (sinDesp || r.despacho));
   }
   // Abierto al cierre del día d (backlog): ya existía, no se había completado ni cancelado hasta ese día.
   const abiertoAl = (r, d) => inicio(r) && dia(inicio(r)) <= d && !(r.completado && (!r.cierre || dia(r.cierre) <= d)) && !(r.cancelado && (!r.cancelacion || dia(r.cancelacion) <= d));

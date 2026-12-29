@@ -1,20 +1,64 @@
 {% extends 'base.html' %}
 {% block title %}Material · Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/css/caja-chica.css?v=127">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=46) }}">
-<section class="mat-page cc-gestion" aria-label="Material" data-pestana="{{ pestana }}">
+<link rel="stylesheet" href="/static/css/caja-chica.css?v=117">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/material.css', v=44) }}">
+<section class="mat-page" aria-label="Material" data-pestana="{{ pestana }}">
   {% set _con_acciones = puede_gestionar and pestana in ('bandeja', 'liquidado', 'stock', 'pedidos') %}
   {% if aviso %}<p class="mat-aviso ok" role="status">{{ aviso }}</p>{% endif %}
   {% if error %}<p class="mat-aviso error" role="alert">{{ error }}</p>{% endif %}
 
-  <div class="cc-barra">
-    <form method="get" id="mat-buscar-form" hidden>
-      <input type="hidden" name="tab" value="{{ pestana }}">
-      <button type="submit" hidden></button>
-    </form>
-    <input type="search" id="cc-buscar" name="q" form="mat-buscar-form" value="{{ consulta }}" placeholder="Buscar código, técnico o documento" aria-label="Buscar movimientos">
-    <nav class="cc-tabs" role="tablist" aria-label="Secciones de Material">
+  <div class="mat-gestion">
+    <div class="mat-barra">
+      <form method="get" class="mat-buscador" role="search">
+        <input type="hidden" name="tab" value="{{ pestana }}">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <input type="search" name="q" value="{{ consulta }}" placeholder="Buscar código, técnico o documento" aria-label="Buscar movimientos">
+      </form>
+      <div class="mat-barra-acciones">
+        {% if puede_gestionar and pestana == 'liquidado' %}
+        <form method="post" id="mat-acciones" hidden action="{{ url_for('material.devolver') }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+        </form>
+        <button type="submit" form="mat-acciones" class="mat-btn-secundario" data-mat-accion disabled>
+          <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Devolver a Bandeja
+        </button>
+        {% endif %}
+        <a class="mat-boton-icono" href="{{ url_for('material.exportar', tab=pestana, q=consulta) }}" title="Exportar a Excel" aria-label="Exportar a Excel">
+          <i class="fa-solid fa-file-excel" aria-hidden="true"></i><span>Excel</span>
+        </a>
+        <details class="mat-menu">
+          <summary title="Opciones" aria-label="Opciones"><i class="fa-solid fa-gear" aria-hidden="true"></i></summary>
+          <div class="mat-menu-panel">
+            {% if puede_gestionar %}
+            <button type="button" data-mat-sin-stock role="menuitemcheckbox"
+                    aria-checked="{{ 'true' if liquidar_sin_stock else 'false' }}"
+                    class="{{ 'activo' if liquidar_sin_stock else '' }}"
+                    title="Permite que el técnico liquide materiales sin stock asignado">
+              <i class="fa-solid fa-boxes-packing" aria-hidden="true"></i>
+              <span>Liquidar sin stock</span>
+              <span class="mat-switch" aria-hidden="true"></span>
+            </button>
+            <button type="button" data-mat-declarar><i class="fa-solid fa-box-open" aria-hidden="true"></i> Declarar material</button>{% endif %}
+            <button type="button" data-mat-catalogo><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i> Materiales declarados</button>
+          </div>
+        </details>
+        {% if puede_gestionar and pestana == 'stock' %}
+        <button type="button" class="mat-btn-primario" data-mat-nuevo>
+          <i class="fa-solid fa-plus" aria-hidden="true"></i>
+          Nuevo stock
+        </button>
+        {% endif %}
+        {% if puede_gestionar and pestana in ('stock', 'entregas') %}
+        <button type="button" class="mat-btn-primario" data-mat-asignar>
+          <i class="fa-solid fa-people-carry-box" aria-hidden="true"></i>
+          Asignar material
+        </button>
+        {% endif %}
+      </div>
+    </div>
+
+    <nav class="mat-tabs" role="tablist" aria-label="Secciones de Material">
       {% for clave, nombre, icono in pestanas %}
       <a href="{{ url_for('material.pagina', tab=clave) }}" role="tab"
          class="cc-tab mat-tab-{{ clave }}{{ ' activa' if pestana == clave }}" {% if pestana == clave %}aria-current="page"{% endif %}>
@@ -27,47 +71,6 @@
       </a>
       {% endfor %}
     </nav>
-    <div class="mat-barra-acciones">
-      <a class="cc-excel" href="{{ url_for('material.exportar', tab=pestana, q=consulta) }}" title="Exportar a Excel" aria-label="Exportar a Excel">
-        <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
-      </a>
-      <details class="mat-menu">
-        <summary class="cc-ajustes-btn" title="Opciones" aria-label="Opciones"><i class="fa-solid fa-gear" aria-hidden="true"></i></summary>
-        <div class="mat-menu-panel">
-          {% if puede_gestionar %}
-          <button type="button" data-mat-sin-stock role="menuitemcheckbox"
-                  aria-checked="{{ 'true' if liquidar_sin_stock else 'false' }}"
-                  class="{{ 'activo' if liquidar_sin_stock else '' }}"
-                  title="Permite que el técnico liquide materiales sin stock asignado">
-            <i class="fa-solid fa-boxes-packing" aria-hidden="true"></i>
-            <span>Liquidar sin stock</span>
-            <span class="mat-switch" aria-hidden="true"></span>
-          </button>
-          <button type="button" data-mat-declarar><i class="fa-solid fa-box-open" aria-hidden="true"></i> Declarar material</button>{% endif %}
-          <button type="button" data-mat-catalogo><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i> Materiales declarados</button>
-        </div>
-      </details>
-      {% if puede_gestionar and pestana == 'liquidado' %}
-      <form method="post" id="mat-acciones" hidden action="{{ url_for('material.devolver') }}">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-      </form>
-      <button type="submit" form="mat-acciones" class="mat-btn-secundario" data-mat-accion disabled>
-        <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Devolver a Bandeja
-      </button>
-      {% endif %}
-      {% if puede_gestionar and pestana == 'stock' %}
-      <button type="button" class="mat-btn-primario cc-nuevo" data-mat-nuevo>
-        <i class="fa-solid fa-plus" aria-hidden="true"></i>
-        Nuevo stock
-      </button>
-      {% endif %}
-      {% if puede_gestionar and pestana in ('stock', 'entregas') %}
-      <button type="button" class="mat-btn-primario cc-nuevo" data-mat-asignar>
-        <i class="fa-solid fa-people-carry-box" aria-hidden="true"></i>
-        Asignar material
-      </button>
-      {% endif %}
-    </div>
   </div>
 
   <div class="mat-panel">
@@ -101,32 +104,25 @@
               <input type="checkbox" name="ids" value="{{ fila.id }}" form="mat-acciones" data-mat-fila aria-label="Seleccionar {{ fila.material_codigo }}">
               {% endif %}
               {% if pestana == 'bandeja' %}
-              <span class="cc-acciones-rapidas">
-                <button type="button" class="cc-rapida cn-redondo mat-accion-redonda" data-mat-menu-acciones
-                        data-id="{{ fila.id }}" data-codigo="{{ fila.material_codigo }}"
-                        title="Acciones" aria-label="Acciones {{ fila.material_codigo }}" aria-haspopup="menu" aria-expanded="false">
-                  <i class="fa-solid fa-gear" aria-hidden="true"></i>
-                </button>
-              </span>
+              <button type="button" class="mat-accion-redonda mat-accion-ok" data-mat-validar data-id="{{ fila.id }}"
+                      title="Validar" aria-label="Validar {{ fila.material_codigo }}"><i class="fa-solid fa-check" aria-hidden="true"></i></button>
+              <button type="button" class="mat-accion-redonda mat-accion-no" data-mat-rechazar data-id="{{ fila.id }}"
+                      title="Rechazar" aria-label="Rechazar {{ fila.material_codigo }}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
               {% endif %}
               {% if pestana == 'stock' and fila is mapping %}
-              <span class="cc-acciones-rapidas">
-                <button type="button" class="cc-rapida cn-redondo mat-accion-redonda" data-mat-ingresos
-                        data-codigo="{{ fila.codigo }}" data-descripcion="{{ fila.descripcion }}"
-                        title="Ver ingresos y eliminar" aria-label="Ver ingresos de {{ fila.descripcion }}">
-                  <i class="fa-solid fa-eye" aria-hidden="true"></i>
-                </button>
-              </span>
+              <button type="button" class="mat-accion-redonda mat-accion-no" data-mat-ingresos
+                      data-codigo="{{ fila.codigo }}" data-descripcion="{{ fila.descripcion }}"
+                      title="Ver ingresos y eliminar" aria-label="Ver ingresos de {{ fila.descripcion }}">
+                <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+              </button>
               {% endif %}
               {% if pestana == 'pedidos' %}
               {% if fila.estado == 'PENDIENTE' %}
-              <span class="cc-acciones-rapidas">
               <form method="post" action="{{ url_for('material.entregar_pedido') }}" class="mat-accion-form">
                 <input type="hidden" name="csrf" value="{{ csrf }}">
                 <input type="hidden" name="ids" value="{{ fila.id }}">
-                <button type="submit" class="cc-rapida cn-redondo cn-verde mat-accion-redonda" title="Entregar al técnico" aria-label="Entregar {{ fila.material_codigo }}"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i></button>
+                <button type="submit" class="mat-accion-redonda mat-accion-ok" title="Entregar al técnico" aria-label="Entregar {{ fila.material_codigo }}"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i></button>
               </form>
-              </span>
               {% else %}<span class="mat-sin-accion">—</span>{% endif %}
               {% endif %}
             </td>
@@ -471,7 +467,7 @@
 </dialog>
 {% endif %}
 
-<script src="{{ url_for('static', filename='js/material.js', v=29) }}" defer></script>
+<script src="{{ url_for('static', filename='js/material.js', v=27) }}" defer></script>
 {% endblock %}
 
 

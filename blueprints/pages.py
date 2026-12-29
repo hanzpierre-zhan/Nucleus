@@ -122,11 +122,8 @@ def index():
         return redirect(url_for('vistas_nuevas.pagina', slug='dataper'))
 
     # Cotizaciones old ya no existe: todos van a Cotizaciones (Cot_New).
-    _actual_nombre = (session.get('current_proyecto_nombre') or '').strip()
-    if _actual_nombre == 'Cotizaciones':
+    if (session.get('current_proyecto_nombre') or '').strip() == 'Cotizaciones':
         return redirect('/cot-new/')
-    if _actual_nombre in ('Proveedor', 'Compras', 'Documentacion'):
-        return redirect('/proveedor/' if _actual_nombre == 'Proveedor' else '/compras/' if _actual_nombre == 'Compras' else '/documentacion/')
 
     # Verify access to current project
     res_obj = {}
@@ -236,13 +233,10 @@ def index():
         clave_operativa = proy_actual_nombre.removeprefix('FLM - ').lower()
         proyecto_operativo, restricciones_operativas = _proyecto_y_restricciones(clave_operativa)
         vistas_operativas_flm = proyecto_operativo is not None
-        vista_defecto = 'tickets' if (request.args.get('wo') or proy_actual_nombre == 'FLM - PEXT') else 'sla'
+        vista_defecto = 'tickets' if request.args.get('wo') else 'sla'
         vista_operativa = (request.args.get('vista') or vista_defecto).strip().lower()
-        if vista_operativa not in ('sla', 'tickets', 'cuadrillas', 'actividad', 'dash'):
+        if vista_operativa not in ('sla', 'tickets', 'cuadrillas', 'actividad'):
             vista_operativa = vista_defecto
-        if vistas_operativas_flm and vista_operativa == 'dash':
-            return _render_dor_proyecto(proyecto_operativo, clave_operativa.upper(), user_rol,
-                                        get_menu_proyectos(user_id, user_rol), restricciones_operativas)
         if vistas_operativas_flm and vista_operativa == 'sla':
             from blueprints.sla import renderizar_proyecto
             return renderizar_proyecto(clave_operativa.upper(), proyecto_operativo.id)
@@ -687,55 +681,6 @@ def _resolver_proyecto_dor(nombres):
     return proy, restricciones
 
 
-def _render_dor_proyecto(proy, operador, user_rol, proyectos, restricciones=None):
-    """Renderiza el dashboard de Operación diaria CM para un proyecto FLM."""
-    operador = str(operador or '').upper()
-    restricciones = restricciones if isinstance(restricciones, dict) else {}
-    def registros():
-        from services.flm_excel import filas_si_activo
-        filas_excel = filas_si_activo(proy.nombre)
-        if filas_excel is not None:
-            for datos in filas_excel:
-                if apply_data_restrictions([datos], restricciones):
-                    yield datos
-            return
-        for fila in NucleusData.query.with_entities(NucleusData.key_value, NucleusData.data_json).filter_by(proyecto_id=proy.id).order_by(NucleusData.id).yield_per(500):
-            try:
-                datos = json.loads(fila.data_json)
-            except (ValueError, TypeError):
-                continue
-            if isinstance(datos, dict):
-                datos['_key'] = fila.key_value
-                if apply_data_restrictions([datos], restricciones):
-                    yield datos
-    from services.dashboard_dor import indicadores as indicadores_dor, ultima_importacion
-    dataper_filas = None
-    if operador == 'CLARO':
-        def dataper():
-            proyecto_dataper = Proyecto.query.filter_by(nombre='Dataper').first()
-            if not proyecto_dataper:
-                return
-            for fila in NucleusData.query.with_entities(NucleusData.key_value, NucleusData.data_json).filter_by(proyecto_id=proyecto_dataper.id).yield_per(500):
-                try:
-                    d = json.loads(fila.data_json)
-                except (ValueError, TypeError):
-                    continue
-                if isinstance(d, dict):
-                    d['_key'] = fila.key_value
-                    yield d
-        dataper_filas = dataper()
-    if user_rol in ROLES_DASHBOARD_TODOS:
-        from services.alcance_proyectos import vista_global
-        with vista_global():
-            dashboard = indicadores_dor(registros(), operador, dataper_filas)
-    else:
-        dashboard = indicadores_dor(registros(), operador, dataper_filas)
-    return render_template('dashboard_dor.html', dashboard=dashboard,
-                           ultima_import=ultima_importacion(proy.id),
-                           proyectos_list=proyectos, proyecto_nombre=proy.nombre, proyecto_id=proy.id,
-                           flm_operador=operador.lower(), vista_operativa='dash')
-
-
 @bp.route('/dashboard')
 @login_required
 def dashboard():
@@ -784,8 +729,7 @@ def analytics_operativo():
     else:
         dashboard = indicadores_dor(registros(), operador)
     return render_template('dashboard_dor.html', dashboard=dashboard, ultima_import=ultima_importacion(proy.id),
-                           proyectos_list=proyectos, proyecto_nombre=proy.nombre, proyecto_id=proy.id,
-                           flm_operador=operador.lower(), vista_operativa='dash')
+                           proyectos_list=proyectos, proyecto_nombre=proy.nombre, proyecto_id=proy.id)
 
 
 @bp.route('/analytics')
@@ -914,8 +858,7 @@ def analytics_claro():
     else:
         dashboard = indicadores_dor(registros(),'CLARO',filas_dataper())
     return render_template('dashboard_dor.html',dashboard=dashboard,ultima_import=ultima_importacion(proy.id),
-                           proyectos_list=proyectos,proyecto_nombre=proy.nombre,proyecto_id=proy.id,
-                           flm_operador='claro', vista_operativa='dash')
+                           proyectos_list=proyectos,proyecto_nombre=proy.nombre,proyecto_id=proy.id)
 
 
 @bp.route('/analytics/cotizaciones')

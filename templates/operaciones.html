@@ -1,14 +1,13 @@
 ﻿{% extends 'base.html' %}
-{% block title %}{{ titulo_vista|default('Operaciones') }} · Nucleus{% endblock %}
+{% block title %}Operaciones · Nucleus{% endblock %}
 {% block content %}
 {# Mismo diseño que Cotizaciones y Caja Chica: clases cc-*/cn-*. #}
-<link rel="stylesheet" href="/static/css/caja-chica.css?v=127">
-<link rel="stylesheet" href="/static/css/cot-new.css?v=70">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/operaciones.css', v=22) }}">
-<section class="cc-gestion cn-gestion op-gestion" aria-label="{{ titulo_vista|default('Operaciones') }}" data-gestionar="{{ 'si' if puede_gestionar else 'no' }}" data-modulo="{{ modulo|default('operaciones') }}">
+<link rel="stylesheet" href="/static/css/caja-chica.css?v=117">
+<link rel="stylesheet" href="/static/css/cot-new.css?v=65">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/operaciones.css', v=20) }}">
+<section class="cc-gestion cn-gestion op-gestion" aria-label="Operaciones" data-gestionar="{{ 'si' if puede_gestionar else 'no' }}">
   <div class="cc-barra">
-    <input type="search" id="cc-buscar" placeholder="Buscar N.° cotización, site, WO o cliente" aria-label="Buscar en {{ titulo_vista|default('Operaciones') }}">
-    {% with gestion_url=url_for(request.endpoint), dash_url=url_for(request.endpoint, vista='dash'), modo_actual='gestion' %}{% include '_modo_switch.html' %}{% endwith %}
+    <input type="search" id="cc-buscar" placeholder="Buscar N.° cotización, site, WO o cliente" aria-label="Buscar en Operaciones">
     <nav class="cc-tabs" role="tablist" aria-label="Etapas de Operaciones">
       {% for clave, nombre, icono, color in pestanas %}
       <button type="button" role="tab" class="cc-tab cn-tab op-tab" data-tab="{{ clave }}" style="--cc-color: {{ color }}">
@@ -73,7 +72,7 @@
     <div id="cc-solicitud-contenido"></div>
   </dialog>
 </section>
-<script src="{{ url_for('static', filename='js/ficha_sustento.js', v=14) }}" defer></script>
+<script src="{{ url_for('static', filename='js/ficha_sustento.js', v=13) }}" defer></script>
 <script src="{{ url_for('static', filename='js/filtro-fecha.js', v=1) }}" defer></script>
-<script src="{{ url_for('static', filename='js/operaciones.js', v=63) }}" defer></script>
+<script src="{{ url_for('static', filename='js/operaciones.js', v=56) }}" defer></script>
 {% endblock %}

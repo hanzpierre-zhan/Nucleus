@@ -1,10 +1,6 @@
 (() => {
   'use strict';
   const campos = [['primer_nombre', 'Primer nombre'], ['segundo_nombre', 'Segundo nombre'], ['apellido_paterno', 'Apellido paterno'], ['apellido_materno', 'Apellido materno'], ['fecha_nacimiento', 'Fecha de nacimiento']];
-  const PERFIL_RECORDAR = 'nucleus-perfil-recordar';
-  const fechaLima = (dias = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + dias * 86400000));
-  function perfilRecordado() { try { const hasta = localStorage.getItem(PERFIL_RECORDAR); return !!hasta && hasta > fechaLima(); } catch (_) { return false; } }
-  function recordarPerfil() { try { localStorage.setItem(PERFIL_RECORDAR, fechaLima(1)); } catch (_) {} }
   function prepararCampos(grid, perfil = {}) {
     grid.replaceChildren();
     for (const [key, nombre] of campos) {
@@ -39,22 +35,15 @@
     const respuesta = await fetch('/api/perfil-personal'); if (!respuesta.ok) return;
     const datos = await respuesta.json();
     if (datos.perfil.fecha_nacimiento) { await aviso(datos.cumpleanos); return; }
-    if (perfilRecordado()) return;
     const dialogo = document.createElement('dialog'); dialogo.className = 'perfil-dialog';
     const titulo = document.createElement('h2'); titulo.textContent = 'Completa tus datos personales';
     titulo.id = 'perfil-dialog-titulo'; dialogo.setAttribute('aria-labelledby', titulo.id);
     const form = document.createElement('form'), grid = document.createElement('div'); grid.className = 'perfil-grid';
     prepararCampos(grid);
     const error = document.createElement('p'); error.className = 'perfil-error'; error.setAttribute('role', 'alert');
-    const acciones = document.createElement('div'); acciones.className = 'perfil-acciones';
     const guardar = document.createElement('button'); guardar.type = 'submit'; guardar.className = 'perfil-guardar'; guardar.textContent = 'Guardar mis datos';
-    const recordar = document.createElement('button'); recordar.type = 'button'; recordar.className = 'perfil-recordar'; recordar.textContent = 'Recordar más tarde';
-    acciones.append(guardar, recordar);
-    form.append(grid, error, acciones); dialogo.append(titulo, form); document.body.append(dialogo);
-    const omitir = () => { recordarPerfil(); dialogo.close(); dialogo.remove(); };
-    recordar.addEventListener('click', omitir);
-    dialogo.addEventListener('cancel', e => { e.preventDefault(); omitir(); });
-    dialogo.showModal();
+    form.append(grid, error, guardar); dialogo.append(titulo, form); document.body.append(dialogo);
+    dialogo.addEventListener('cancel', e => e.preventDefault()); dialogo.showModal();
     form.addEventListener('submit', async e => {
       e.preventDefault(); guardar.disabled = true; error.textContent = '';
       try {

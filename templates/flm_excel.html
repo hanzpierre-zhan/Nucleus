@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}FLM · {{ proyecto.nombre.replace('FLM - ', '') }}{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/css/caja-chica.css?v=127">
+<link rel="stylesheet" href="/static/css/caja-chica.css?v=115">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/abastecimiento.css', v=37) }}">
 <section id="flm-excel" class="cc-gestion" data-url="{{ url_for('vistas_nuevas.flm_excel_datos', operador=operador) }}">
   <section class="ab-excel-panel" aria-label="{{ archivo }}">

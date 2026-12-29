@@ -23,7 +23,6 @@
     {k: 'presupuesto', t: 'N.º de cotización', grupo: 'identificacion'},
     {k: 'expense', t: 'N.º Expense', campo: 'numero_expense', input: 'text', grupo: 'identificacion'},
     {k: 'anexo', t: 'Código AJB/EJB', campo: 'codigo_ajb_ejb', input: 'text', grupo: 'identificacion'},
-    {k: 'modulo', t: 'Módulo actual', grupo: 'identificacion'},
     // Cotizaciones
     {k: 'cliente', t: 'Proyecto', grupo: 'cotizaciones'},
     {k: 'gestor_hw', t: 'Nombre del cliente', grupo: 'cotizaciones'},

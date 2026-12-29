@@ -7,14 +7,12 @@
   const dinero = v => 'S/ ' + Number(v || 0).toLocaleString('es-PE', {minimumFractionDigits: 2, maximumFractionDigits: 2});
   const avisar = m => (window.nucleusAlert || alert)(m);
   const seccion = document.querySelector('.op-gestion');
-  const MODULO = String(seccion.dataset.modulo || 'operaciones').trim().toLowerCase();
-  const API = '/api/' + MODULO;
   const puedeGestionar = seccion.dataset.gestionar === 'si';
   const dialogo = $('cc-solicitud-dialogo');
   const CLIENTES = {CLARO: 'Claro', ENTEL: 'Entel', INTEGRATEL: 'Integratel', PEXT: 'PEXT'};
   const TABS = [...document.querySelectorAll('.op-tab')].map(b => b.dataset.tab);
-  const NOMBRE_TAB = {pdt_presupuesto: 'Pdt. de Presupuesto', pdt_programar: 'Pdt. Programar', en_ejecucion: 'En Ejecución', culminado: 'Culminado', documentado: 'Documentado', extorno: 'Extorno', culminados: 'Culminados', en_proceso: 'En proceso', por_documentar: 'Por documentar'};
-  let casos = [], supervisores = {}, estatusCatalogo = [], tab = TABS[0] || 'pdt_programar', busqueda = '', cliente = '';
+  const NOMBRE_TAB = {pdt_presupuesto: 'Pdt. de Presupuesto', pdt_programar: 'Pdt. Programar', en_ejecucion: 'En Ejecución', culminado: 'Culminado', documentado: 'Documentado', extorno: 'Extorno'};
+  let casos = [], supervisores = {}, estatusCatalogo = [], tab = TABS[0] || 'pdt_presupuesto', busqueda = '', cliente = '';
   let modoRegularizacion = false;
   let ocultarAntiguos = false;
   try { ocultarAntiguos = localStorage.getItem('op-ocultar-antiguos') === '1'; } catch (_) {}
@@ -22,9 +20,6 @@
   // En regularización el caso se ve en su etapa y en las siguientes del flujo.
   // Cuando se regulariza y avanza de etapa, deja de mostrarse en las anteriores.
   const enPestana = (c, pestana) => {
-    if (pestana === 'en_proceso') return ['pdt_programar', 'en_ejecucion'].includes(c.estado);
-    if (pestana === 'por_documentar') return c.estado === 'culminado';
-    if (pestana === 'culminados') return ['culminado', 'documentado'].includes(c.estado);
     if (c.estado === pestana) return true;
     if (!modoRegularizacion || !c.regularizable) return false;
     const actual = ETAPAS_ESPEJO.indexOf(c.estado);
@@ -35,8 +30,7 @@
     && ETAPAS_ESPEJO.includes(c.estado) && enPestana(c, tab);
   let orden = null, filtros = new Map(), busquedas = {};
   const seleccionadas = new Set();
-  const CLAVE_TAB = MODULO === 'documentacion' ? 'doc-tab' : 'op-tab';
-  try { const guardado = localStorage.getItem(CLAVE_TAB); if (TABS.includes(guardado)) tab = guardado; } catch (_) {}
+  try { const guardado = localStorage.getItem('op-tab'); if (TABS.includes(guardado)) tab = guardado; } catch (_) {}
   const hoy = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 
   function fechaValor(t) {
@@ -229,9 +223,6 @@
     b.type = 'button'; b.title = titulo; b.setAttribute('aria-label', titulo); b.append(icono(simbolo));
     b.addEventListener('click', async e => { e.stopPropagation(); b.disabled = true; try { await fn(e); } finally { b.disabled = false; } });
     return b;
-  }
-  function botonVerDetalle(c) {
-    return botonRedondo(['Ver detalle', 'cn-azul', 'fa-eye', () => verDetalle(c)]);
   }
   function ventana(titulo, izquierda, derecha, botones) {
     cerrarDesplegable();
@@ -478,7 +469,7 @@
     if (tab === 'pdt_programar' || tab === 'en_ejecucion') {
       lista.push(['WO/Site', 'cn-azul', 'fa-pen', () => editarWoSite(c)]);
     }
-    if (tab === 'culminado' || tab === 'culminados') lista.push(['Abrir ficha', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]);
+    if (tab === 'culminado') lista.push(['Abrir ficha', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]);
     if (!puedeGestionar) return lista;
     if (tab === 'pdt_programar') {
       lista.push(['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)]);
@@ -491,8 +482,8 @@
         lista.push(['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]);
       }
       lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
-    } else if (tab === 'culminado' || tab === 'culminados') {
-      if (modal && c.estado === 'culminado') lista.push(['Reporte', 'cn-verde', 'fa-camera', () => documentar(c)]);
+    } else if (tab === 'culminado') {
+      if (modal) lista.push(['Reporte', 'cn-verde', 'fa-camera', () => documentar(c)]);
       lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
     }
     return lista;
@@ -503,8 +494,6 @@
       return accionesRegular(c, true);
     }
     const lista = [];
-    if (MODULO === 'documentacion' && ['pdt_programar', 'en_ejecucion'].includes(c.estado))
-      lista.push(['Abrir ficha', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]);
     if (!puedeGestionar) return lista;
     if (c.estado === 'pdt_programar') lista.push(['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)]);
     if (c.estado === 'en_ejecucion') {
@@ -515,7 +504,6 @@
       lista.push(['Abrir ficha', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]);
       lista.push(['Reporte', 'cn-verde', 'fa-camera', () => documentar(c)]);
     }
-    if (c.estado === 'documentado') lista.push(['Abrir ficha', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]);
     if (c.estado === 'extorno' && c.extorno_estado !== 'Extornado') lista.push(['Devolver', 'cn-verde', 'fa-receipt', () => extornar(c)]);
     if (['pdt_programar', 'en_ejecucion', 'culminado'].includes(c.estado)) lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
     return lista;
@@ -540,7 +528,10 @@
       cont.append(izquierda);
     }
     if (c.estado !== 'pdt_programar' || (modoRegularizacion && c.regularizable && tab !== 'pdt_programar')) cont.append(fichaBitacora(c));
-    ventana([c.cotizacion || c.key, clienteTexto(c)].filter(Boolean).join(' · '), cont, null, accionesModal(c));
+    const botones = [botonEntregables(c, 'cn-grande')];
+    const menuAcciones = botonAcciones(accionesModal(c), 'cn-grande');
+    if (menuAcciones) botones.push(menuAcciones);
+    ventana([c.cotizacion || c.key, clienteTexto(c)].filter(Boolean).join(' · '), cont, null, botones);
   }
 
   function verBitacora(c) {
@@ -552,7 +543,7 @@
 
   async function abrirEstatus() {
     try {
-      const r = await fetch(API + '/estatus');
+      const r = await fetch('/api/operaciones/estatus');
       const j = await leerJson(r);
       if (r.ok && Array.isArray(j.estatus)) estatusCatalogo = j.estatus;
     } catch (_) {}
@@ -593,7 +584,7 @@
     const guardar = el('button', 'op-btn-principal'); guardar.type = 'button';
     guardar.append(icono('fa-floppy-disk'), el('span', null, 'Guardar estatus y criterios'));
     guardar.addEventListener('click', conError(error, async () => {
-      const r = await fetch(API + '/estatus', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({estatus: filas})});
+      const r = await fetch('/api/operaciones/estatus', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({estatus: filas})});
       const j = await leerJson(r);
       if (!r.ok || j.error) throw Error(j.error || 'No se pudieron guardar los estatus.');
       estatusCatalogo = Array.isArray(j.estatus) ? j.estatus : filas;
@@ -620,7 +611,7 @@
     if (opcion) opcion.classList.toggle('activo', ocultarAntiguos);
   }
   async function recargar() {
-    const r = await fetch(API + '/lista');
+    const r = await fetch('/api/operaciones/lista');
     const j = await leerJson(r);
     if (!r.ok || !Array.isArray(j.casos)) throw Error(j.error || 'No se pudieron cargar los casos de Operaciones.');
     casos = j.casos;
@@ -633,7 +624,7 @@
   }
 
   async function ejecutarAccion(c, accion, extra) {
-    const r = await fetch(API + '/' + encodeURIComponent(c.key) + '/accion', {
+    const r = await fetch('/api/operaciones/' + encodeURIComponent(c.key) + '/accion', {
       method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({accion, ...(extra || {})})
     });
     const j = await leerJson(r);
@@ -840,7 +831,7 @@
         const datos = new FormData();
         datos.append('monto', Number(c.monto || 0).toFixed(2));
         datos.append('foto', foto.files[0]);
-        const r = await fetch(API + '/' + encodeURIComponent(c.key) + '/extorno', {method: 'POST', body: datos});
+        const r = await fetch('/api/operaciones/' + encodeURIComponent(c.key) + '/extorno', {method: 'POST', body: datos});
         const j = await leerJson(r);
         if (!r.ok || j.error) throw Error(j.error || 'No se pudo registrar la devolución.');
         dialogo.close(); await recargar(); avisar('Devolución registrada: ' + (c.cotizacion || c.key));
@@ -856,7 +847,7 @@
   function extornar(c) { mostrarExtorno(c); }
 
   async function descargarFacturas(c) {
-    const url = API + '/' + encodeURIComponent(c.key) + '/facturas';
+    const url = '/api/operaciones/' + encodeURIComponent(c.key) + '/facturas';
     const r = await fetch(url);
     if (!r.ok) { const j = await leerJson(r); avisar(j.error || 'No se pudieron descargar las facturas.'); return; }
     window.location.assign(url);
@@ -960,7 +951,7 @@
         if (!fotos.files.length) throw Error('Adjunta al menos una foto del reporte.');
         const datos = new FormData(); datos.append('fecha', fecha.value); datos.append('comentario', comentario.value.trim());
         for (const archivo of fotos.files) datos.append('fotos', archivo);
-        const r = await fetch(API + '/' + encodeURIComponent(c.key) + '/reporte', {method: 'POST', body: datos});
+        const r = await fetch('/api/operaciones/' + encodeURIComponent(c.key) + '/reporte', {method: 'POST', body: datos});
         const j = await leerJson(r);
         if (!r.ok || j.error) throw Error(j.error || 'No se pudo guardar el reporte.');
         dialogo.close(); await recargar(); avisar('Reporte fotográfico guardado: ' + (c.cotizacion || c.key));
@@ -973,20 +964,15 @@
       return accionesRegular(c, false);
     }
     if (c.estado === 'pdt_programar') {
-      const lista = [];
-      if (MODULO === 'documentacion') lista.push(['Abrir ficha', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]);
-      if (!puedeGestionar) return lista;
-      lista.push(
+      if (!puedeGestionar) return [];
+      return [
         ['WO/Site', 'cn-azul', 'fa-pen', () => editarWoSite(c)],
         ['Programar', 'cn-verde', 'fa-calendar-plus', () => programar(c)],
         ['Anular', 'cn-rojo', 'fa-ban', () => anular(c)],
-      );
-      return lista;
+      ];
     }
     if (c.estado === 'en_ejecucion') {
-      const lista = [];
-      if (MODULO === 'documentacion') lista.push(['Abrir ficha', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]);
-      lista.push(['WO/Site', 'cn-azul', 'fa-pen', () => editarWoSite(c)], ['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]);
+      const lista = [['WO/Site', 'cn-azul', 'fa-pen', () => editarWoSite(c)], ['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
       if (puedeGestionar) lista.push(['Anular', 'cn-rojo', 'fa-ban', () => anular(c)]);
       return lista;
     }
@@ -999,9 +985,10 @@
       const lista = [];
       if (puedeGestionar && c.extorno_estado !== 'Extornado') lista.push(['Devolver', 'cn-verde', 'fa-receipt', () => extornar(c)]);
       if (c.foto_pago) lista.push(['Ver depósito', 'cn-azul', 'fa-image', () => window.open(c.foto_pago, '_blank', 'noopener')]);
+      lista.push(['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]);
       return lista;
     }
-    if (c.estado === 'documentado') return [['Abrir ficha', 'cn-azul', 'fa-screwdriver-wrench', () => fichaSustento(c)]];
+    if (c.estado === 'documentado') return [];
     return [['Estatus', 'cn-azul', 'fa-clipboard-list', () => verDetalle(c)]];
   }
 
@@ -1209,12 +1196,8 @@
       sel.append(check); fila.append(sel);
       const controles = el('span', 'cc-acciones-rapidas cc-col-acciones');
       const botones = [botonEntregables(c)];
-      if (tab === 'culminados') {
-        botones.push(botonVerDetalle(c));
-      } else {
-        const menuAcciones = botonAcciones(accionesDe(c));
-        if (menuAcciones) botones.push(menuAcciones);
-      }
+      const menuAcciones = botonAcciones(accionesDe(c));
+      if (menuAcciones) botones.push(menuAcciones);
       controles.append(...botones);
       fila.append(controles);
       for (const id of columnasVisibles()) fila.append(COLS[id].celda(c));
@@ -1225,7 +1208,7 @@
   // Al cambiar de pestaña se conserva la búsqueda del buscador superior (para ver si el caso está ahí).
   document.querySelectorAll('.op-tab').forEach(b => b.addEventListener('click', () => {
     tab = b.dataset.tab; filtros = new Map(); busquedas = {}; orden = null; seleccionadas.clear();
-    try { localStorage.setItem(CLAVE_TAB, tab); } catch (_) {}
+    try { localStorage.setItem('op-tab', tab); } catch (_) {}
     pintar();
   }));
   $('cc-buscar').addEventListener('input', e => {
@@ -1237,7 +1220,7 @@
         const destino = [...document.querySelectorAll('.op-tab')].map(b => b.dataset.tab).find(t => buscados.some(c => enPestana(c, t)));
         if (destino) {
           tab = destino; filtros = new Map(); busquedas = {}; orden = null; seleccionadas.clear();
-          try { localStorage.setItem(CLAVE_TAB, tab); } catch (_) {}
+          try { localStorage.setItem('op-tab', tab); } catch (_) {}
         }
       }
     }
@@ -1282,11 +1265,10 @@
     if (!ids.length) { avisar('No hay casos para exportar.'); return; }
     excel.disabled = true; excel.setAttribute('aria-busy', 'true');
     try {
-      const r = await fetch(API + '/exportar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(ids)});
+      const r = await fetch('/api/operaciones/exportar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(ids)});
       if (!r.ok) throw Error((await leerJson(r)).error || 'No se pudo exportar.');
-      const prefijo = MODULO === 'documentacion' ? 'Documentacion' : 'Operaciones';
-      descargar(await r.blob(), alcance === 'todo' ? prefijo + '.xlsx'
-        : alcance === 'seleccion' ? prefijo + '-seleccionados.xlsx' : prefijo + '-' + (NOMBRE_TAB[tab] || tab) + '.xlsx');
+      descargar(await r.blob(), alcance === 'todo' ? 'Operaciones.xlsx'
+        : alcance === 'seleccion' ? 'Operaciones-seleccionados.xlsx' : 'Operaciones-' + (NOMBRE_TAB[tab] || tab) + '.xlsx');
     } catch (e) { avisar(e.message); }
     finally { excel.removeAttribute('aria-busy'); excel.disabled = !casos.length; }
   }));
