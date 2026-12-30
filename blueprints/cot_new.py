@@ -537,7 +537,7 @@ def proyecto_excel(fila):
 def interaccion_excel(fila):
     """El tipo se declara al aprobar. Señala los aprobados históricos sin dato."""
     etapa = (fila.get('pestanas') or [pestana_de(fila)])[0]
-    if etapa in ('sustentar', 'atendido', 'compras'):
+    if etapa in ('sustentar', 'cajachica', 'transito', 'proveedor', 'oc', 'atendido', 'compras'):
         return tipo_atencion(fila) or 'Sin registrar'
     return None
 

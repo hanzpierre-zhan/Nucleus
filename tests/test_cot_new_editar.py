@@ -11,6 +11,13 @@ def test_aprobada_sin_tipo_no_se_marca_atendida():
     assert estado_operativo(datos) == 'Pdt. ejecutar'
 
 
+def test_excel_conserva_tipo_en_etapas_de_pago():
+    from blueprints.cot_new import interaccion_excel
+    for etapa in ('cajachica', 'transito', 'proveedor', 'oc'):
+        datos = {'TIPO GASTO APROBACION': 'Proveedor', 'pestanas': [etapa]}
+        assert interaccion_excel(datos) == 'Proveedor'
+
+
 def _cot(app, estado, extra=None):
     with app.app_context():
         pid = Proyecto.query.filter_by(nombre='Cotizaciones').one().id
