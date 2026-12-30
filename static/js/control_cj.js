@@ -9,7 +9,10 @@
   let movimientos = [];
   let tab = 'todos';
   let buscar = '';
-  let filtros = {};
+  let busquedas = {}; // { clave: string }
+  let filtros = {};   // { clave: Set(valores mostrados) }
+  let orden = null;   // { col: clave, dir: 1 | -1 }
+  let filtroAbierto = null;
   let editando = null;
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -17,12 +20,14 @@
   const soles = n => 'S/ ' + num(n);
   const fechaCorta = iso => {
     const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-    return m ? `${m[3]}/${m[2]}/${m[1]}` : (iso || '—');
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : (iso || '');
   };
   const hoy = () => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
+  const normalizar = texto => String(texto || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+  const comparador = new Intl.Collator('es-PE', { numeric: true, sensitivity: 'base' });
   let toastTimer = null;
   function avisar(texto) {
     const t = $('cj-toast');
@@ -33,26 +38,48 @@
   }
   const headers = () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': CFG.csrf || '' });
 
+  // Texto visible y comparable de cada columna a partir del objeto movimiento.
+  function textoCol(m, clave) {
+    if (clave === 'fecha') return fechaCorta(m.fecha);
+    if (clave === 'proyecto') return String(m.proyecto || 'General').trim();
+    if (clave === 'monto') return `${m.tipo === 'Ingreso' ? '+' : '−'} ${soles(m.monto)}`;
+    return String(m[clave] ?? '').trim();
+  }
+
+  function valorOrden(m, clave) {
+    if (clave === 'fecha') return String(m.fecha || '');
+    if (clave === 'monto') return Number(m.monto || 0);
+    return textoCol(m, clave);
+  }
+
+  function coincideMovimiento(m, ignorarFiltro) {
+    if (tab !== 'todos' && m.tipo !== tab) return false;
+    const q = normalizar(buscar);
+    if (q) {
+      const todo = normalizar(`${fechaCorta(m.fecha)} ${m.tipo} ${m.concepto} ${m.categoria} ${m.proyecto || 'General'} ${m.responsable} ${m.comprobante} ${m.observacion} ${m.medio_pago} ${soles(m.monto)}`);
+      if (!todo.includes(q)) return false;
+    }
+    for (const [clave, valor] of Object.entries(busquedas)) {
+      const t = normalizar(valor);
+      if (!t) continue;
+      if (!normalizar(textoCol(m, clave)).includes(t)) return false;
+    }
+    for (const [clave, valores] of Object.entries(filtros)) {
+      if (clave === ignorarFiltro || !valores) continue;
+      if (!valores.has(textoCol(m, clave))) return false;
+    }
+    return true;
+  }
+
   function visibles() {
-    const q = buscar.trim().toLowerCase();
-    return movimientos.filter(m => {
-      if (tab !== 'todos' && m.tipo !== tab) return false;
-      if (q) {
-        const texto = `${m.concepto} ${m.categoria} ${m.proyecto} ${m.responsable} ${m.comprobante} ${m.observacion} ${m.medio_pago}`.toLowerCase();
-        if (!texto.includes(q)) return false;
-      }
-      for (const [col, valor] of Object.entries(filtros)) {
-        const v = String(valor || '').trim().toLowerCase();
-        if (!v) continue;
-        if (col === 'fecha') {
-          if (!String(m.fecha || '').startsWith(v)) return false;
-        } else if (col === 'monto') {
-          if (!soles(m.monto).toLowerCase().includes(v)) return false;
-        } else if (['tipo', 'categoria', 'proyecto', 'medio_pago'].includes(col)) {
-          if (String(m[col] || '').toLowerCase() !== v) return false;
-        } else if (!String(m[col] || '').toLowerCase().includes(v)) return false;
-      }
-      return true;
+    const lista = movimientos.filter(m => coincideMovimiento(m));
+    if (!orden) return lista;
+    const { col, dir } = orden;
+    return [...lista].sort((a, b) => {
+      const va = valorOrden(a, col);
+      const vb = valorOrden(b, col);
+      if (col === 'monto') return dir * (va - vb);
+      return dir * comparador.compare(String(va), String(vb));
     });
   }
 
@@ -69,11 +96,20 @@
     $('cj-tab-egresos').textContent = movimientos.filter(m => m.tipo === 'Egreso').length;
   }
 
+  function actualizarBotonesEstado() {
+    const hayFiltros = !!(
+      buscar.trim()
+      || Object.values(busquedas).some(v => String(v || '').trim())
+      || Object.values(filtros).some(v => v instanceof Set)
+      || !!orden
+    );
+    $('cj-limpiar').hidden = !hayFiltros;
+  }
+
   function renderTabla() {
     const filas = visibles();
     renderResumen(filas);
-    const hayFiltros = !!(buscar.trim() || Object.values(filtros).some(v => String(v || '').trim()));
-    $('cj-limpiar').hidden = !hayFiltros;
+    actualizarBotonesEstado();
     const cuerpo = $('cj-cuerpo');
     const cols = PUEDE ? 11 : 10;
     if (!filas.length) {
@@ -91,7 +127,7 @@
         </div></td>` : '';
       return `<tr>
         ${acciones}
-        <td>${esc(fechaCorta(m.fecha))}</td>
+        <td>${esc(fechaCorta(m.fecha) || '—')}</td>
         <td><span class="cj-chip ${ingreso ? 'cj-chip-ingreso' : 'cj-chip-egreso'}">${esc(m.tipo)}</span></td>
         <td><span class="cj-truncar" title="${esc(m.concepto)}">${esc(m.concepto || '—')}</span></td>
         <td><span class="cj-truncar cj-corto" title="${esc(m.categoria)}">${esc(m.categoria || '—')}</span></td>
@@ -110,6 +146,110 @@
       .then(r => r.ok ? r.json() : Promise.reject(new Error('No se pudieron cargar los movimientos.')))
       .then(data => { movimientos = data.movimientos || []; renderTabla(); })
       .catch(err => { $('cj-cuerpo').innerHTML = `<tr><td colspan="${PUEDE ? 11 : 10}" class="cj-vacio">${esc(err.message)}</td></tr>`; });
+  }
+
+  // ── Filtro por columna (desplegable estilo Excel) ──
+  function cerrarFiltro() {
+    if (!filtroAbierto) return;
+    filtroAbierto.setAttribute('aria-expanded', 'false');
+    filtroAbierto = null;
+    $('cj-filtro-tabla').hidden = true;
+  }
+
+  function abrirFiltro(clave, boton) {
+    const caja = $('cj-filtro-tabla');
+    const estabaAbierto = filtroAbierto === boton;
+    cerrarFiltro();
+    if (estabaAbierto) return;
+
+    const base = movimientos.filter(m => coincideMovimiento(m, clave));
+    const valores = [...new Set(base.map(m => textoCol(m, clave)))].sort((a, b) => comparador.compare(a, b));
+    const marcados = filtros[clave] ? new Set(filtros[clave]) : new Set(valores);
+
+    caja.dataset.col = clave;
+    caja.replaceChildren();
+
+    const th = boton.closest('th');
+    const titulo = th?.dataset.etiqueta || clave;
+
+    const inputBuscar = document.createElement('input');
+    Object.assign(inputBuscar, { type: 'search', placeholder: 'Buscar en ' + titulo.toLowerCase() });
+    inputBuscar.setAttribute('aria-label', inputBuscar.placeholder);
+
+    const lista = document.createElement('div');
+    lista.className = 'cj-filtro-valores';
+
+    const controles = valores.map(valor => {
+      const etiqueta = document.createElement('label');
+      const check = Object.assign(document.createElement('input'), {
+        type: 'checkbox',
+        value: valor,
+        checked: marcados.has(valor),
+      });
+      etiqueta.append(check, valor || '(vacío)');
+      lista.append(etiqueta);
+      return { etiqueta, check };
+    });
+
+    const todos = document.createElement('label');
+    todos.className = 'cj-todos';
+    const seleccionarTodos = Object.assign(document.createElement('input'), { type: 'checkbox' });
+    todos.append(seleccionarTodos, 'Seleccionar todo');
+    lista.prepend(todos);
+
+    const itemsVisibles = () => controles.filter(({ etiqueta }) => !etiqueta.hidden);
+    const sincronizar = () => {
+      const items = itemsVisibles();
+      seleccionarTodos.checked = items.length > 0 && items.every(({ check }) => check.checked);
+      seleccionarTodos.indeterminate = !seleccionarTodos.checked && items.some(({ check }) => check.checked);
+    };
+
+    seleccionarTodos.addEventListener('change', () => {
+      for (const { check } of itemsVisibles()) check.checked = seleccionarTodos.checked;
+      sincronizar();
+    });
+    lista.addEventListener('change', sincronizar);
+    inputBuscar.addEventListener('input', () => {
+      const t = normalizar(inputBuscar.value);
+      for (const { etiqueta, check } of controles) {
+        const label = check.value || '(vacío)';
+        etiqueta.hidden = Boolean(t && !normalizar(label).includes(t));
+      }
+      sincronizar();
+    });
+
+    const pie = document.createElement('div');
+    pie.className = 'cj-filtro-pie';
+    const limpiar = Object.assign(document.createElement('button'), { type: 'button', className: 'cj-btn', textContent: 'Limpiar' });
+    const aplicar = Object.assign(document.createElement('button'), { type: 'button', className: 'cj-btn cj-btn-primario', textContent: 'Aplicar' });
+
+    limpiar.addEventListener('click', () => {
+      delete filtros[clave];
+      boton.classList.remove('activo');
+      cerrarFiltro();
+      renderTabla();
+      boton.focus();
+    });
+    aplicar.addEventListener('click', () => {
+      const seleccion = controles.filter(({ check }) => check.checked).map(({ check }) => check.value);
+      if (seleccion.length === valores.length) delete filtros[clave];
+      else filtros[clave] = new Set(seleccion);
+      boton.classList.toggle('activo', Boolean(filtros[clave]));
+      cerrarFiltro();
+      renderTabla();
+      boton.focus();
+    });
+    pie.append(limpiar, aplicar);
+
+    caja.append(inputBuscar, lista, pie);
+    sincronizar();
+    caja.hidden = false;
+    filtroAbierto = boton;
+    boton.setAttribute('aria-expanded', 'true');
+    const rect = boton.getBoundingClientRect();
+    caja.style.top = Math.max(8, Math.min(rect.bottom + 6, innerHeight - caja.offsetHeight - 8)) + 'px';
+    caja.style.left = Math.max(8, Math.min(rect.left, innerWidth - caja.offsetWidth - 8)) + 'px';
+    inputBuscar.focus({ preventScroll: true });
   }
 
   // ── Diálogo de alta/edición ──
@@ -218,21 +358,84 @@
 
   // ── Eventos ──
   $('cj-buscar').addEventListener('input', e => { buscar = e.target.value; renderTabla(); });
+
   app.querySelectorAll('.cj-tab').forEach(b => b.addEventListener('click', () => {
     tab = b.dataset.tab;
     app.querySelectorAll('.cj-tab').forEach(x => x.classList.toggle('activa', x === b));
     renderTabla();
   }));
-  app.querySelectorAll('.cj-filtros [data-col]').forEach(el => {
-    const evento = el.tagName === 'SELECT' || el.type === 'month' ? 'change' : 'input';
-    el.addEventListener(evento, () => { filtros[el.dataset.col] = el.value; renderTabla(); });
+
+  const tabla = $('cj-tabla');
+  const columnas = [...tabla.querySelectorAll('th[data-clave]')];
+  for (const th of columnas) {
+    const clave = th.dataset.clave;
+    const ordenar = th.querySelector('[data-ordenar]');
+    const filtrar = th.querySelector('[data-filtrar]');
+    const buscarInput = th.querySelector('.cj-th-buscar');
+
+    ordenar.addEventListener('click', e => {
+      e.stopPropagation();
+      const sentido = orden?.col === clave ? (orden.dir === 1 ? -1 : 0) : 1;
+      orden = sentido ? { col: clave, dir: sentido } : null;
+      for (const otra of columnas) {
+        const otroBtn = otra.querySelector('[data-ordenar]');
+        const activa = otra === th && Boolean(sentido);
+        otroBtn.classList.toggle('activo', activa);
+        otra.removeAttribute('aria-sort');
+        const icon = otroBtn.querySelector('i');
+        if (activa) {
+          otra.setAttribute('aria-sort', sentido === 1 ? 'ascending' : 'descending');
+          icon.className = sentido === 1 ? 'fa-solid fa-arrow-up-short-wide' : 'fa-solid fa-arrow-down-wide-short';
+        } else {
+          icon.className = 'fa-solid fa-sort';
+        }
+      }
+      renderTabla();
+    });
+
+    filtrar.addEventListener('click', e => {
+      e.stopPropagation();
+      abrirFiltro(clave, filtrar);
+    });
+
+    buscarInput?.addEventListener('input', () => {
+      const val = buscarInput.value;
+      if (val.trim()) busquedas[clave] = val;
+      else delete busquedas[clave];
+      renderTabla();
+    });
+  }
+
+  document.addEventListener('click', e => {
+    if (!$('cj-filtro-tabla').contains(e.target) && !e.target.closest('[data-filtrar]')) cerrarFiltro();
   });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !filtroAbierto) return;
+    const boton = filtroAbierto;
+    cerrarFiltro();
+    boton.focus();
+  });
+  tabla.parentElement.addEventListener('scroll', cerrarFiltro);
+  window.addEventListener('resize', cerrarFiltro);
+
   $('cj-limpiar').addEventListener('click', () => {
-    buscar = ''; filtros = {};
+    buscar = '';
+    busquedas = {};
+    filtros = {};
+    orden = null;
     $('cj-buscar').value = '';
-    app.querySelectorAll('.cj-filtros [data-col]').forEach(el => { el.value = ''; });
+    columnas.forEach(th => {
+      th.removeAttribute('aria-sort');
+      th.querySelector('[data-ordenar]').classList.remove('activo');
+      th.querySelector('[data-ordenar] i').className = 'fa-solid fa-sort';
+      th.querySelector('[data-filtrar]').classList.remove('activo');
+      const inp = th.querySelector('.cj-th-buscar');
+      if (inp) inp.value = '';
+    });
+    cerrarFiltro();
     renderTabla();
   });
+
   $('cj-exportar').addEventListener('click', exportar);
   $('cj-nuevo')?.addEventListener('click', () => abrirDialogo(null));
   $('cj-cancelar').addEventListener('click', cerrarDialogo);

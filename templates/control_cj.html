@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Control CJ — Nucleus{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/css/control_cj.css?v=1">
+<link rel="stylesheet" href="/static/css/control_cj.css?v=2">
 <section class="cj-page" id="cj-app" data-puede-editar="{{ '1' if puede_editar else '0' }}">
   <div class="cj-resumen">
     <div class="cj-card">
@@ -41,41 +41,40 @@
     </div>
   </div>
 
+{% macro cj_columna(campo, clave, indice, tipo='texto') %}
+  <th scope="col" class="cj-th{% if tipo == 'numero' %} cj-th-num{% endif %}" data-columna="{{ indice }}" data-clave="{{ clave }}" data-tipo="{{ tipo }}" data-etiqueta="{{ campo }}">
+    <div class="cj-th-fila">
+      <span class="cj-th-nombre">{{ campo }}</span>
+      <button type="button" class="cj-th-btn" data-ordenar title="Ordenar {{ campo }}" aria-label="Ordenar {{ campo }}"><i class="fa-solid fa-sort" aria-hidden="true"></i></button>
+      <button type="button" class="cj-th-btn" data-filtrar title="Filtrar {{ campo }}" aria-label="Filtrar {{ campo }}" aria-expanded="false" aria-controls="cj-filtro-tabla"><i class="fa-solid fa-filter" aria-hidden="true"></i></button>
+    </div>
+    <input class="cj-th-buscar" type="search" placeholder="Buscar…" aria-label="Buscar en {{ campo }}">
+  </th>
+{% endmacro %}
+
   <div class="cj-tabla-wrap" tabindex="0" role="region" aria-label="Movimientos de Control CJ">
-    <table class="cj-tabla" id="cj-tabla">
+    <table class="cj-tabla" id="cj-tabla" data-cj-tabla>
       <thead>
         <tr class="cj-encabezados">
           {% if puede_editar %}<th class="cj-col-acciones">Acciones</th>{% endif %}
-          <th>Fecha</th>
-          <th>Tipo</th>
-          <th>Concepto</th>
-          <th>Categoría</th>
-          <th>Proyecto</th>
-          <th>Medio de pago</th>
-          <th>Responsable</th>
-          <th>Comprobante</th>
-          <th class="cj-der">Monto</th>
-          <th>Observación</th>
-        </tr>
-        <tr class="cj-filtros">
-          {% if puede_editar %}<th></th>{% endif %}
-          <th><input type="month" data-col="fecha" aria-label="Filtrar fecha"></th>
-          <th><select data-col="tipo" aria-label="Filtrar tipo"><option value="">Todos</option><option value="Ingreso">Ingreso</option><option value="Egreso">Egreso</option></select></th>
-          <th><input type="search" data-col="concepto" placeholder="Buscar..." aria-label="Filtrar concepto"></th>
-          <th><select data-col="categoria" aria-label="Filtrar categoría"><option value="">Todas</option>{% for lista in categorias.values() %}{% for c in lista %}<option value="{{ c }}">{{ c }}</option>{% endfor %}{% endfor %}</select></th>
-          <th><select data-col="proyecto" aria-label="Filtrar proyecto"><option value="">Todos</option>{% for p in proyectos %}<option value="{{ p }}">{{ p }}</option>{% endfor %}</select></th>
-          <th><select data-col="medio_pago" aria-label="Filtrar medio de pago"><option value="">Todos</option>{% for m in medios %}<option value="{{ m }}">{{ m }}</option>{% endfor %}</select></th>
-          <th><input type="search" data-col="responsable" placeholder="Buscar..." aria-label="Filtrar responsable"></th>
-          <th><input type="search" data-col="comprobante" placeholder="Buscar..." aria-label="Filtrar comprobante"></th>
-          <th><input type="search" data-col="monto" placeholder="Buscar..." aria-label="Filtrar monto"></th>
-          <th><input type="search" data-col="observacion" placeholder="Buscar..." aria-label="Filtrar observación"></th>
+          {{ cj_columna('Fecha', 'fecha', 0, 'fecha') }}
+          {{ cj_columna('Tipo', 'tipo', 1, 'texto') }}
+          {{ cj_columna('Concepto', 'concepto', 2, 'texto') }}
+          {{ cj_columna('Categoría', 'categoria', 3, 'texto') }}
+          {{ cj_columna('Proyecto', 'proyecto', 4, 'texto') }}
+          {{ cj_columna('Medio de pago', 'medio_pago', 5, 'texto') }}
+          {{ cj_columna('Responsable', 'responsable', 6, 'texto') }}
+          {{ cj_columna('Comprobante', 'comprobante', 7, 'texto') }}
+          {{ cj_columna('Monto', 'monto', 8, 'numero') }}
+          {{ cj_columna('Observación', 'observacion', 9, 'texto') }}
         </tr>
       </thead>
       <tbody id="cj-cuerpo">
-        <tr><td colspan="11" class="cj-vacio">Cargando movimientos…</td></tr>
+        <tr><td colspan="{{ 11 if puede_editar else 10 }}" class="cj-vacio">Cargando movimientos…</td></tr>
       </tbody>
     </table>
   </div>
+  <div id="cj-filtro-tabla" class="cj-filtro" hidden></div>
 
   <dialog id="cj-dialogo" class="cj-dialogo" aria-labelledby="cj-dialogo-titulo">
     <form id="cj-form" novalidate>
@@ -123,5 +122,5 @@
     'usuario': usuario
   } | tojson }}</script>
 </section>
-<script src="/static/js/control_cj.js?v=1" defer></script>
+<script src="/static/js/control_cj.js?v=8" defer></script>
 {% endblock %}
