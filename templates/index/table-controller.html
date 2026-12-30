@@ -10097,6 +10097,8 @@ btnItem.onclick = () => cotRegAgregarFila();
 
     let manualEditKey = null;
 
+    let manualEditData = null;
+
 
 
     function editarRegistroManual(row) {
@@ -10118,6 +10120,7 @@ btnItem.onclick = () => cotRegAgregarFila();
         // Build the form
 
         aniadirRegistro();
+        manualEditData = {...data};
 
 
 
@@ -10225,6 +10228,7 @@ btnItem.onclick = () => cotRegAgregarFila();
         manualEditMode = false;
 
         manualEditKey = null;
+        manualEditData = null;
 
         const titleEl = document.querySelector('#modal-add-registro h3');
 
@@ -10597,7 +10601,8 @@ btnItem.onclick = () => cotRegAgregarFila();
 
                 else inp.classList.remove('mar-error');
 
-            } else if (val !== '') {
+            } else if (val !== '' || ((manualEditMode || cotiEditMode) &&
+                String((manualEditMode ? manualEditData : cotiEditData)?.[field] ?? '').trim() !== '')) {
 
                 data[field] = val;
 

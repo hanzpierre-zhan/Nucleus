@@ -45,6 +45,7 @@ def test_observacion_atencion_archivo_conservan_sustentos(auth_client, solicitud
     assert accion(auth_client, 'revertir').status_code == 400
     restaurada = accion(auth_client, 'desarchivar')
     assert restaurada.status_code == 200 and restaurada.json['estado'] == 'SUSTENTADO'
+    assert restaurada.json['newData']['SUBESTADO'] == ''
     for field in ('CODIGO DEPOSITO', 'MONTO PAGO', 'FOTO PAGO', 'FOTOS SUSTENTO',
                   'ADJUNTO CORREO VALIDACION', 'FECHA SUSTENTO', 'SUSTENTADO POR', 'COMENTARIOS SUSTENTO'):
         assert anterior.json['newData'][field] == restaurada.json['newData'][field]

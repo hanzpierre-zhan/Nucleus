@@ -504,6 +504,7 @@ def api_rendicion_accion():
 
     elif accion == 'desarchivar':
         row['ESTADO'] = 'SUSTENTADO'
+        row['SUBESTADO'] = ''
         row['DESARCHIVADO POR'] = usuario_actual
         row['FECHA DESARCHIVO'] = ahora
 
