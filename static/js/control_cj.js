@@ -262,6 +262,9 @@
     const opciones = (CFG.categorias || {})[tipo] || [];
     select.innerHTML = opciones.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
     if (opciones.includes(actual)) select.value = actual;
+    const comprobante = $('cj-comprobante');
+    comprobante.readOnly = tipo === 'Ingreso';
+    comprobante.placeholder = tipo === 'Ingreso' ? 'Se asigna al guardar' : 'Ej.: B001-000245';
   }
   function abrirDialogo(mov) {
     editando = mov || null;

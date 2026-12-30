@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation
 from flask import Blueprint, abort, jsonify, render_template, request, session
 
 from db import db
-from models import ControlCJMovimiento
+from models import AppConfig, CajaChicaSolicitud, ControlCJMovimiento, Proyecto
 from services import get_menu_proyectos, login_required
 from blueprints.formularios_prueba import comprobar_csrf, csrf
 
@@ -39,6 +39,57 @@ def _serializar(m):
         'creado': m.creado.isoformat(timespec='minutes') if m.creado else '',
         'creado_por': m.creado_por or '',
     }
+
+
+def _siguiente_codigo_ingreso():
+    """Correlativo ING global, guardado con el contador atómico de Caja Chica."""
+    modulo = Proyecto.query.filter_by(nombre='Caja Chica').first()
+    if not modulo:
+        raise RuntimeError('No se encontró la configuración de Caja Chica.')
+    clave = 'control_cj_ultimo_ingreso'
+    contador = AppConfig.query.filter_by(proyecto_id=modulo.id, clave=clave).first()
+    if contador:
+        inicial = contador.valor
+    else:
+        codigos = ControlCJMovimiento.query.filter(
+            ControlCJMovimiento.tipo == 'Ingreso', ControlCJMovimiento.comprobante.like('ING-%')
+        ).with_entities(ControlCJMovimiento.comprobante).all()
+        numeros = [int(m[0][4:]) for m in codigos if re.fullmatch(r'ING-\d+', m[0] or '')]
+        inicial = str(max(numeros, default=0) + 1)
+    from services.caja_chica import _siguiente_codigo
+    return _siguiente_codigo(clave=clave, inicial=inicial, prefijo='ING')
+
+
+def _sincronizar_depositos_caja_chica():
+    """Asegura que los depósitos COB/REF existentes figuren como egresos."""
+    from datetime import timedelta
+    from decimal import Decimal
+    from services.recursos_flm import familia as familia_proyecto
+
+    existentes = {
+        m.comprobante for m in ControlCJMovimiento.query.filter_by(tipo='Egreso')
+        .with_entities(ControlCJMovimiento.comprobante).all()
+    }
+    cambios = False
+    nombres = {'CLARO': 'Claro', 'ENTEL': 'Entel', 'INTEGRATEL': 'Integratel', 'PEXT': 'PEXT'}
+    solicitudes = CajaChicaSolicitud.query.filter(CajaChicaSolicitud.depositado_en.isnot(None)).all()
+    for sol in solicitudes:
+        codigo = str(sol.codigo or '')
+        if not (codigo.startswith('COB-') or codigo.startswith('REF-')) or codigo in existentes:
+            continue
+        proyecto = nombres.get(familia_proyecto(sol.proyecto), 'General')
+        db.session.add(ControlCJMovimiento(
+            fecha=(sol.depositado_en - timedelta(hours=5)).strftime('%Y-%m-%d'),
+            tipo='Egreso', concepto='Depósito Caja Chica ' + codigo, categoria='Caja Chica',
+            proyecto=proyecto, responsable=sol.tecnico or '', medio_pago='Transferencia',
+            comprobante=codigo, monto=Decimal(str(sol.deposito_monto or sol.total or 0)),
+            observacion='Depósito registrado por %s' % (sol.depositado_por or ''),
+            creado_por=sol.depositado_por or '',
+        ))
+        existentes.add(codigo)
+        cambios = True
+    if cambios:
+        db.session.commit()
 
 
 def _datos():
@@ -93,6 +144,7 @@ def gestion():
 @bp.get('/api/control-cj')
 @login_required
 def listar():
+    _sincronizar_depositos_caja_chica()
     filas = ControlCJMovimiento.query.order_by(ControlCJMovimiento.fecha.desc(), ControlCJMovimiento.id.desc()).all()
     return jsonify(movimientos=[_serializar(m) for m in filas])
 
@@ -116,6 +168,11 @@ def guardar():
         mov.actualizado = datetime.utcnow()
     else:
         mov = ControlCJMovimiento(creado_por=session.get('username') or '')
+    if datos['tipo'] == 'Ingreso':
+        codigo_existente = str(mov.comprobante or '') if mov and mov.tipo == 'Ingreso' else ''
+        datos['comprobante'] = codigo_existente if re.fullmatch(r'ING-\d{5,}', codigo_existente) else _siguiente_codigo_ingreso()
+    elif mov and mov.tipo == 'Ingreso' and re.fullmatch(r'ING-\d{5,}', str(mov.comprobante or '')):
+        datos['comprobante'] = ''
     for clave, valor in datos.items():
         setattr(mov, clave, valor)
     db.session.add(mov)

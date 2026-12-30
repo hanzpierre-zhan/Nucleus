@@ -925,6 +925,27 @@ def gestion_accion(sid, accion):
             if sol.estado != 'VALIDADO':
                 raise ValueError('Solo se deposita una solicitud validada.')
             cc.depositar(sol, usuario, datos.get('monto'), cc.guardar_foto(sol, archivo), importe, datos.get('comentario'))
+            # Reflejar cada salida real de Caja Chica en el historial de Control CJ.
+            from models import ControlCJMovimiento
+            from datetime import timedelta
+            from decimal import Decimal
+            from services.recursos_flm import familia as familia_proyecto
+            deposito = ControlCJMovimiento.query.filter_by(comprobante=sol.codigo, tipo='Egreso').first()
+            if not deposito:
+                proyecto_control = familia_proyecto(sol.proyecto)
+                proyecto_control = {
+                    'CLARO': 'Claro', 'ENTEL': 'Entel', 'INTEGRATEL': 'Integratel', 'PEXT': 'PEXT',
+                }.get(proyecto_control, 'General')
+                fecha_control = (sol.depositado_en - timedelta(hours=5)).strftime('%Y-%m-%d')
+                db.session.add(ControlCJMovimiento(
+                    fecha=fecha_control, tipo='Egreso', concepto='Depósito Caja Chica ' + sol.codigo,
+                    categoria='Caja Chica', proyecto=proyecto_control, responsable=sol.tecnico,
+                    medio_pago='Transferencia', comprobante=sol.codigo,
+                    monto=Decimal(str(sol.deposito_monto or sol.total)),
+                    observacion='Depósito registrado por %s' % (sol.depositado_por or usuario),
+                    creado_por=usuario,
+                ))
+                db.session.flush()
         elif accion == 'revisar_item':
             item = db.session.get(CajaChicaItem, int(datos.get('item') or 0))
             if not item or item.solicitud_id != sol.id:

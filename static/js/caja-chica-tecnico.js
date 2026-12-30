@@ -75,6 +75,25 @@
     try { await fn(); } catch (e) { caja.textContent = e.message; caja.hidden = false; caja.focus(); }
     finally { boton.disabled = false; boton.textContent = texto; }
   }
+  async function fotoParaEnviar(archivo) {
+    try {
+      const imagen = await createImageBitmap(archivo, {imageOrientation: 'from-image'});
+      const escala = Math.min(1, 1800 / Math.max(imagen.width, imagen.height));
+      const lienzo = document.createElement('canvas');
+      lienzo.width = Math.max(1, Math.round(imagen.width * escala));
+      lienzo.height = Math.max(1, Math.round(imagen.height * escala));
+      const contexto = lienzo.getContext('2d');
+      contexto.fillStyle = '#fff'; contexto.fillRect(0, 0, lienzo.width, lienzo.height);
+      contexto.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+      imagen.close();
+      const blob = await new Promise(resolve => lienzo.toBlob(resolve, 'image/jpeg', 0.86));
+      if (!blob) throw new Error();
+      const base = (archivo.name || 'foto').replace(/\.[^.]+$/, '') || 'foto';
+      return new File([blob], base + '.jpg', {type: 'image/jpeg'});
+    } catch (_) {
+      throw new Error('No se pudo leer la imagen. Prueba guardarla como JPG o PNG e intenta de nuevo.');
+    }
+  }
 
   // ── Lista de solicitudes ──
   function foto(sid, nombre, texto) { const a = el('a', 'cc-foto', texto); a.href = base + '/foto/' + sid + '/' + nombre; a.target = '_blank'; a.rel = 'noopener'; return a; }
@@ -217,7 +236,7 @@
       el('p', 'hint', 'Obligatorio: al menos 1 foto de evidencia; puedes agregar las que necesites.'), error, boton);
     form.addEventListener('submit', e => { e.preventDefault(); enviando(boton, error, async () => {
       const cajas = [...lista.children], datos = new FormData();
-      cajas.forEach((c, i) => {
+      for (const [i, c] of cajas.entries()) {
         const pre = cajas.length > 1 ? 'Comprobante ' + (i + 1) + ': ' : '';
         const v = k => c.querySelector('[data-campo=' + k + ']').value.trim();
         if (!/^[0-9]{11}$/.test(v('ruc'))) throw Error(pre + 'escribe el RUC de 11 dígitos.');
@@ -226,14 +245,14 @@
         if (!c.foto.files.length) throw Error(pre + 'adjunta la foto de la boleta o factura.');
         datos.append('comp_ruc', v('ruc')); datos.append('comp_numero', v('numero'));
         datos.append('comp_monto', v('monto')); datos.append('comp_razon', c.razonSocial || '');
-        for (const archivo of c.foto.files) datos.append('comp_foto_' + i, archivo);
-      });
+        for (const archivo of c.foto.files) datos.append('comp_foto_' + i, await fotoParaEnviar(archivo));
+      }
       if (saldoMaximo > 0 && Number(form.dataset.gastado) > saldoMaximo) {
         throw Error('La rendición adicional no puede superar el saldo de ' + dinero(saldoMaximo) + '.');
       }
       const fotos = [...evidencias.querySelectorAll('.cc-evidencia input')].filter(i => i.files.length);
       if (!fotos.length) throw Error('Adjunta la foto de la evidencia del gasto.');
-      fotos.forEach(i => datos.append('evidencia', i.files[0]));
+      for (const i of fotos) datos.append('evidencia', await fotoParaEnviar(i.files[0]));
       const {solicitud} = await api('/' + sol.id + '/item/' + item.id + '/rendir', {method: 'POST', body: datos});
       await recargar(solicitud);
     }); });

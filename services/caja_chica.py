@@ -1104,12 +1104,22 @@ def sustentable(sol):
     """Nada pasa a Sustentado sin evidencia.
 
     Un ítem aprobado debe tener boleta o evidencia; un ítem devuelto se sustenta
-    con la captura de la devolución aceptada.
+    con la captura de la devolución aceptada. En solicitudes migradas también
+    cuenta la evidencia que sigue guardada en el registro original de Rendición.
     """
+    aprobados_sin_foto = 0
     for item in sol.items:
         if item.estado == 'APROBADO' and not item_con_evidencia(item):
-            return False
+            aprobados_sin_foto += 1
         if item.estado == 'DEVUELTO' and not (sol.devolucion_foto and sol.devolucion_aceptada):
+            return False
+    if aprobados_sin_foto:
+        try:
+            historial = json.loads(sol.historial or '[]')
+        except (TypeError, ValueError):
+            return False
+        migrado = any(e.get('accion') == 'migrado_rendicion' for e in historial if isinstance(e, dict))
+        if not migrado or len(fotos_rendicion(sol)) < aprobados_sin_foto:
             return False
     return True
 
