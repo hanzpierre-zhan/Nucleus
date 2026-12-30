@@ -4,6 +4,13 @@ from db import db
 from models import NucleusData, Proyecto
 
 
+def test_aprobada_sin_tipo_no_se_marca_atendida():
+    from blueprints.cot_new import pestana_de, estado_operativo
+    datos = {'ESTADO COTIZACION': 'Aprobado'}
+    assert pestana_de(datos) == 'cliente'
+    assert estado_operativo(datos) == 'Pdt. ejecutar'
+
+
 def _cot(app, estado, extra=None):
     with app.app_context():
         pid = Proyecto.query.filter_by(nombre='Cotizaciones').one().id

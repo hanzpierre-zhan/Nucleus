@@ -93,7 +93,8 @@ def pestana_de(datos):
             return 'proveedor'
         return 'transito'
     if not tipo:
-        return 'atendido'
+        # Una aprobación sin tipo de atención aún requiere asignar el flujo.
+        return 'cliente'
     return 'cajachica'
 
 
