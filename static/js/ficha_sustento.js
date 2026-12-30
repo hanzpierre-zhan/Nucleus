@@ -30,7 +30,23 @@
     l.append(el('span', null, etiqueta), control); form.append(l); return control;
   }
   function errorCaja() { const e = el('p', 'cc-alerta'); e.hidden = true; return e; }
-  const conErrorEn = (caja, fn) => async () => { caja.hidden = true; try { await fn(); } catch (e) { caja.textContent = e.message; caja.hidden = false; } };
+  const conErrorEn = (caja, fn) => async () => {
+    if (caja.dataset.procesando === '1') return;
+    caja.dataset.procesando = '1';
+    caja.hidden = true;
+    const acciones = $('cn-dialogo-acciones');
+    const botones = [...acciones.querySelectorAll('.cn-redondo')];
+    botones.forEach(b => { b.disabled = true; });
+    try { await fn(); }
+    catch (e) {
+      caja.textContent = e.message || 'No se pudo completar la acción.';
+      caja.hidden = false;
+      avisar(caja.textContent);
+    } finally {
+      delete caja.dataset.procesando;
+      botones.forEach(b => { b.disabled = false; });
+    }
+  };
   function ficha(iconoNombre, titulo, filas) {
     const caja = el('section', 'cc-ficha'), cabeza = el('h4', 'cc-ficha-titulo');
     cabeza.append(icono(iconoNombre), el('span', null, titulo));
@@ -453,7 +469,7 @@
     columna.append(seccionPdf);
     const aplicarModoPdf = () => {
       const pdf = conmutadorPdf.checked;
-      [...columna.children].forEach(n => { if (n !== seccionPdf) n.hidden = pdf; });
+      [...columna.children].forEach(n => { if (n !== seccionPdf && n !== estado && n !== error) n.hidden = pdf; });
       seccionPdf.hidden = !pdf;
     };
     conmutadorPdf.addEventListener('change', aplicarModoPdf);

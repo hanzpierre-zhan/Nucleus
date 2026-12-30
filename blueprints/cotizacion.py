@@ -2159,6 +2159,8 @@ def _guardar_sustento(datos, finalizar=False):
         usuario = audit_user()
         if usuario:
             d['DOCUMENTADOR RESPONSABLE'] = usuario
+    if operaciones_modo and 'modo_pdf' in datos:
+        d['_SUSTENTO_MODO'] = 'pdf' if datos.get('modo_pdf') else 'ficha'
     if finalizar:
         if operaciones_modo:
             from services.operaciones_modulo import ahora as op_ahora

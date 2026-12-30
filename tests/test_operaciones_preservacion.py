@@ -65,6 +65,12 @@ def test_documentar_desde_operaciones_conserva_fotos_datos_y_reporte(app, auth_c
         cot_id, row_id = cot.id, row.id
     try:
         auth_client.get('/switch_project/%s' % cot_id)
+        borrador = auth_client.post('/api/cotizacion/sustento/wo', headers={'X-Nucleus-Operaciones': '1'}, json={
+            'key': 'COT-OP-PRES', 'wo': 'WO-OP-1', 'evidencia': {}, 'modo_pdf': False,
+        })
+        assert borrador.status_code == 200, borrador.json
+        assert borrador.json['newData']['_SUSTENTO_MODO'] == 'ficha'
+        assert borrador.json['newData']['OP_ESTADO'] == 'culminado'
         r = auth_client.post('/api/cotizacion/sustento/guardar', headers={'X-Nucleus-Operaciones': '1'}, json={
             'key': 'COT-OP-PRES', 'wo': 'WO-OP-1', 'evidencia': {}, 'manual': {'region': 'LIMA'}, 'operaciones': True,
         })

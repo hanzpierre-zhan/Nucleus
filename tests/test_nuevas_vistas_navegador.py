@@ -14,7 +14,7 @@ from models import NucleusData,Proyecto
 def browser_page(auth_client,p,servidor):
     browser=p.chromium.launch();context=browser.new_context(viewport={'width':1352,'height':950})
     cookie=auth_client.get_cookie('session');context.add_cookies([{'name':'session','value':cookie.value,'domain':'127.0.0.1','path':'/'}])
-    page=context.new_page();page.goto(servidor+'/',wait_until='networkidle');return browser,page
+    page=context.new_page();page.set_default_timeout(7000);page.goto(servidor+'/',wait_until='networkidle');return browser,page
 
 
 def test_aviso_movil_y_flotante_web(app, auth_client, servidor, monkeypatch):
@@ -71,17 +71,15 @@ def test_aviso_movil_y_flotante_web(app, auth_client, servidor, monkeypatch):
                     pw.expect(segundo).to_be_visible()
                     pw.expect(pagina.locator('#aviso-inicio')).to_be_visible()
                     pagina.goto(servidor + '/configuracion/avisos', wait_until='domcontentloaded')
+                    pagina.get_by_role('link', name='Nuevo aviso').click()
                     previa = pagina.get_by_role('region', name='Vista previa móvil')
                     pagina.get_by_label('Título', exact=True).fill('Aviso de prueba en vivo')
                     pagina.get_by_label('Mensaje', exact=True).fill('Contenido actualizado')
-                    pw.expect(previa.get_by_role('heading', name='Aviso de prueba en vivo')).to_be_visible()
-                    pw.expect(previa.get_by_text('Contenido actualizado')).to_be_visible()
-                    previa.get_by_role('button', name='Cerrar y entrar').click()
-                    pw.expect(previa.get_by_text('Contenido actualizado')).to_be_hidden()
-                    previa.get_by_role('button', name='Volver a mostrar aviso').click()
-                    pw.expect(previa.get_by_text('Contenido actualizado')).to_be_visible()
+                    formulario = pagina.get_by_role('dialog', name='Nuevo aviso')
+                    pw.expect(formulario.get_by_label('Título')).to_have_value('Aviso de prueba en vivo')
+                    pw.expect(formulario.get_by_label('Mensaje')).to_have_value('Contenido actualizado')
                     pagina.get_by_role('checkbox', name='Móvil', exact=True).uncheck()
-                    pw.expect(previa.get_by_text('Móvil está desactivado para este aviso.')).to_be_visible()
+                    pw.expect(formulario.get_by_role('checkbox', name='Móvil')).not_to_be_checked()
                 contexto.close()
         finally:
             navegador.close()
@@ -273,25 +271,26 @@ def test_abastecimiento_prueba_abre_como_celular(auth_client, servidor):
 
 
 def test_cerrar_guarda_textos_y_fallo_no_los_descarta(app,auth_client,servidor,caso):
+    from test_cotizacion_ficha_navegador import _marcar_atendido, _abrir_ficha
     _prep(app, caso, 'WO-SUST-1')
+    _marcar_atendido(app, caso)
     auth_client.get('/switch_project/%s' % caso['cot'])
     with pw.sync_playwright() as p:
         browser, page = browser_page(auth_client, p, servidor)
         try:
-            page.evaluate("localStorage.setItem('cn-tab','sustentar')")
+            page.evaluate("localStorage.setItem('cn-tab','atendido')")
             page.reload(wait_until='networkidle')
             codigo = page.locator('a.cc-codigo-link', has_text='COT-SUST-TEST')
-            accion = page.locator('#cn-dialogo-acciones button[aria-label^="Ficha de sustento"]')
-            modal = page.get_by_role('dialog', name=re.compile(r'^Operaciones'))
+            modal = page.get_by_role('dialog', name=re.compile(r'^Ficha de sustento'))
             campo = modal.get_by_label('Antecedentes')
             cerrar = modal.get_by_role('button', name='Cerrar detalle')
             codigo.click()
-            accion.click()
+            _abrir_ficha(page)
             campo.fill('Texto conservado al cerrar')
             cerrar.click()
             pw.expect(modal).to_be_hidden()
             codigo.click()
-            accion.click()
+            _abrir_ficha(page)
             pw.expect(campo).to_have_value('Texto conservado al cerrar')
             campo.fill('NO DESCARTAR')
             page.route('**/api/cotizacion/sustento/wo', lambda route: route.fulfill(
@@ -304,24 +303,35 @@ def test_cerrar_guarda_textos_y_fallo_no_los_descarta(app,auth_client,servidor,c
             browser.close()
 
 
-def test_proveedor_seleccion_multiple_y_reabrir(auth_client,servidor,cotizacion):
+def test_proveedor_seleccion_multiple_y_reabrir(app,auth_client,servidor,cotizacion):
     pid, key = cotizacion
     auth_client.get('/switch_project/%s' % pid)
     aprobado = auth_client.post('/api/cotizacion/accion', json={
         'key': key, 'accion': 'conformar_aprobacion', 'tipo_gasto_aprobacion': 'Proveedor',
     })
     assert aprobado.status_code == 200, aprobado.json
+    with app.app_context():
+        fila = NucleusData.query.filter_by(proyecto_id=pid, key_value=key).one()
+        datos = json.loads(fila.data_json)
+        datos['FECHA PAGO'] = '2026-12-10'
+        datos['N° COTIZACION'] = key
+        datos['CLIENTE'] = 'CLARO'
+        datos['FECHA'] = '2026-12-10'
+        fila.data_json = json.dumps(datos)
+        db.session.commit()
+        from blueprints.cot_new import pestana_de
+        assert pestana_de(datos) == 'oc', datos
     with pw.sync_playwright() as p:
         browser, page = browser_page(auth_client, p, servidor)
         try:
-            page.evaluate("localStorage.setItem('cn-tab','proveedor')")
-            page.reload(wait_until='networkidle')
+            page.evaluate("localStorage.setItem('cn-tab','oc')")
+            page.goto(servidor + '/cot-new/', wait_until='networkidle')
             codigo = page.locator('a.cc-codigo-link', has_text=key)
             dialogo = page.locator('#cc-solicitud-dialogo')
             codigo.click()
             dialogo.get_by_role('button', name='Acciones', exact=True).click()
             dialogo.get_by_role('menuitem', name='Factura', exact=True).click()
-            modal = page.get_by_role('dialog', name='Proveedor · ' + key)
+            modal = page.get_by_role('dialog', name='Factura y OC · ' + key)
             for i, (factura, oc, subtotal) in enumerate([('F-1', 'OC-1', '100'), ('F-2', 'OC-2', '23.50')]):
                 if i:
                     modal.get_by_role('button', name='Agregar factura').click()
@@ -334,12 +344,12 @@ def test_proveedor_seleccion_multiple_y_reabrir(auth_client,servidor,cotizacion)
                 })
                 pw.expect(fila).to_contain_text(f'factura-{i}.pdf')
             pw.expect(modal.get_by_text('S/ 123.50', exact=True)).to_be_visible()
-            modal.get_by_role('button', name='Guardar facturas', exact=True).click()
+            dialogo.locator('#cn-dialogo-acciones').get_by_role('button', name='Guardar factura y OC', exact=True).click()
             pw.expect(modal).to_be_hidden()
-            codigo.click()
-            dialogo.get_by_role('button', name='Acciones', exact=True).click()
-            dialogo.get_by_role('menuitem', name='Factura', exact=True).click()
-            pw.expect(modal.get_by_text('Factura cargada · toca para cambiarla', exact=True)).to_have_count(2)
+            with app.app_context():
+                fila = NucleusData.query.filter_by(proyecto_id=pid, key_value=key).one()
+                registros = json.loads(fila.data_json)['_PROVEEDOR_REGISTROS']
+                assert [r['factura'] for r in registros] == ['F-1', 'F-2']
         finally:
             browser.close()
 

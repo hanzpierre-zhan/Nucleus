@@ -14,15 +14,15 @@ def test_orden_de_columnas_se_conserva_entre_etapas_y_al_recargar(auth_client, s
                                   'domain': '127.0.0.1', 'path': '/'}])
             page = context.new_page()
             page.goto(servidor + '/cot-new/', wait_until='networkidle')
-            sustentar = page.locator('[role=tab][data-tab=sustentar]')
+            proveedor = page.locator('[role=tab][data-tab=proveedor]')
             atendido = page.locator('[role=tab][data-tab=atendido]')
             encabezados = page.locator('.cc-th-fila .cc-th-nombre')
-            sustentar.click()
+            proveedor.click()
 
             def orden():
                 return encabezados.all_text_contents()
 
-            origen, destino = 'Fin de ejecución', 'Inicio de ejecución'
+            origen, destino = 'Cliente', 'N.º cotización'
             assert orden().index(origen) > orden().index(destino)
             cabecera_origen = page.locator('.cc-th-fila').filter(has_text=origen)
             cabecera_destino = page.locator('.cc-th').filter(has=page.get_by_text(destino, exact=True))
@@ -30,12 +30,12 @@ def test_orden_de_columnas_se_conserva_entre_etapas_y_al_recargar(auth_client, s
             assert orden().index(origen) < orden().index(destino)
             atendido.click()
             assert orden().index(origen) < orden().index(destino)
-            playwright_api.expect(page.get_by_role('searchbox', name='Buscar en Sustento', exact=True)).to_be_visible()
+            playwright_api.expect(atendido).to_have_attribute('aria-selected', 'true')
             page.reload(wait_until='networkidle')
             playwright_api.expect(atendido).to_have_attribute('aria-selected', 'true')
             assert orden().index(origen) < orden().index(destino)
-            sustentar.click()
-            playwright_api.expect(page.get_by_role('searchbox', name='Buscar en Sustento', exact=True)).to_have_count(0)
+            proveedor.click()
+            playwright_api.expect(proveedor).to_have_attribute('aria-selected', 'true')
             assert orden().index(origen) < orden().index(destino)
         finally:
             browser.close()
