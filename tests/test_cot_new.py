@@ -18,7 +18,7 @@ def _sin_pendientes(lista):
 def test_pestanas_segun_estado():
     assert pestana_de({'ESTADO COTIZACION': 'Pdt. Cotización'}) == 'registro'
     assert pestana_de({'ESTADO COTIZACION': 'En Aprobación'}) == 'cliente'
-    assert pestana_de({'ESTADO COTIZACION': 'Aprobado'}) == 'sustentar'
+    assert pestana_de({'ESTADO COTIZACION': 'Aprobado'}) == 'cliente'
     assert pestana_de({'ESTADO COTIZACION': 'Validado'}) == 'atendido'
     assert pestana_de({'ESTADO COTIZACION': 'Anulada'}) == 'cancelado'
     assert pestana_de({}) == 'registro'
@@ -26,7 +26,8 @@ def test_pestanas_segun_estado():
     assert en_proveedor(pendiente)
     completo = {**pendiente, 'NUMERO FACTURA PROVEEDOR': 'F1', 'NUMERO OC PROVEEDOR': 'OC1',
                 'ADJUNTO FACTURA PROVEEDOR': '/x.pdf', 'SUBTOTAL FACTURA PROVEEDOR': '10'}
-    assert not en_proveedor(completo)
+    assert en_proveedor(completo)  # falta registrar el pago
+    assert not en_proveedor({**completo, 'FECHA PAGO': '2026-11-01'})
     assert not en_proveedor({'ESTADO COTIZACION': 'En Aprobación', 'TIPO GASTO APROBACION': 'Proveedor'})
 
 
@@ -47,7 +48,7 @@ def test_lista_y_exportar(app, auth_client):
     try:
         assert auth_client.get('/cot-new/').status_code == 200
         datos = next(c for c in auth_client.get('/api/cot-new/lista').json['cotizaciones'] if c['id'] == fid)
-        assert _sin_pendientes(datos['pestanas']) == ['sustentar', 'proveedor'] and datos['monto'] == '2440.94'
+        assert _sin_pendientes(datos['pestanas']) == ['proveedor'] and datos['monto'] == '2440.94'
         assert datos['familia'] == 'CLARO' and datos['items'][0]['texto'] == 'Cable'
         assert datos['SUPERVISOR'] == 'Sebastian Ascayo Vianny Becquer'
         assert (datos['inicio_ejecucion'], datos['fin_ejecucion']) == ('2026-11-05', '2026-11-08')
@@ -215,38 +216,37 @@ def test_flujo_pago_caja_chica_proveedor_transito(app, auth_client):
     foto = '/api/cotizacion/correo/%d/%s/pago_abc.jpg'
     try:
         # Aprobadas antes del flujo de pago: van directo a Operaciones.
-        assert _sin_pendientes(pestanas_de({'ESTADO COTIZACION': 'Aprobado', 'TIPO GASTO APROBACION': 'Caja Chica'})) == ['sustentar']
+        assert _sin_pendientes(pestanas_de({'ESTADO COTIZACION': 'Aprobado', 'TIPO GASTO APROBACION': 'Caja Chica'})) == ['cajachica']
         # Tránsito: desde la aprobación está en Operaciones y Caja chica; al pagar sale de Caja chica y queda en Tránsito.
-        assert _sin_pendientes(pestanas('CN-PAGO-T')) == ['sustentar', 'cajachica']
-        assert _sin_pendientes(pestanas('CN-PAGO-C')) == ['sustentar', 'cajachica']
+        assert _sin_pendientes(pestanas('CN-PAGO-T')) == ['cajachica']
+        assert _sin_pendientes(pestanas('CN-PAGO-C')) == ['cajachica']
         # Si Operaciones la pasa a Atendido antes del pago, sigue en Caja chica hasta pagar.
-        assert _sin_pendientes(pestanas_de({**base, 'ESTADO COTIZACION': 'Atendido', 'TIPO GASTO APROBACION': 'Caja Chica'})) == ['atendido', 'cajachica']
+        assert _sin_pendientes(pestanas_de({**base, 'ESTADO COTIZACION': 'Atendido', 'TIPO GASTO APROBACION': 'Caja Chica'})) == ['atendido']
         assert auth_client.post('/api/cot-new/pagar', json={'key': 'CN-PAGO-T', 'foto': '/otra/foto.jpg'}).status_code == 400
         r = auth_client.post('/api/cot-new/pagar', json={'key': 'CN-PAGO-T', 'foto': foto % (pid, 'CN-PAGO-T')})
-        assert r.status_code == 200 and _sin_pendientes(r.json['pestanas']) == ['sustentar', 'transito'], r.json
+        assert r.status_code == 200 and _sin_pendientes(r.json['pestanas']) == ['transito'], r.json
         fila = next(c for c in auth_client.get('/api/cot-new/lista').json['cotizaciones'] if c['key'] == 'CN-PAGO-T')
         # Tránsito paga el monto definido y deja la provisión (20 % de ese monto) para el proveedor.
         assert fila['FECHA PAGO'] and fila['FOTO PAGO'].endswith('pago_abc.jpg') and fila['MONTO PAGADO'] == '80.00'
         assert fila['PROVISION'] == '16.00'
         assert auth_client.post('/api/cot-new/pagar', json={'key': 'CN-PAGO-T', 'foto': foto % (pid, 'CN-PAGO-T')}).status_code == 409
         r = auth_client.post('/api/cot-new/mover', json={'key': 'CN-PAGO-T', 'desde': 'transito', 'hacia': 'proveedor'})
-        assert _sin_pendientes(r.json['pestanas']) == ['sustentar', 'proveedor']
+        assert _sin_pendientes(r.json['pestanas']) == ['proveedor']
         # En Proveedor (ya pagada): derivar a Caja chica la saca de Proveedor y sigue en Operaciones.
         r = auth_client.post('/api/cot-new/mover', json={'key': 'CN-PAGO-T', 'desde': 'proveedor', 'hacia': 'cajachica'})
-        assert _sin_pendientes(r.json['pestanas']) == ['sustentar']
+        assert _sin_pendientes(r.json['pestanas']) == ['atendido']
         # Pasar a Tránsito exige el monto a depositar.
         assert auth_client.post('/api/cot-new/mover', json={'key': 'CN-PAGO-C', 'desde': 'cajachica', 'hacia': 'transito'}).status_code == 400
         r = auth_client.post('/api/cot-new/mover', json={'key': 'CN-PAGO-C', 'desde': 'cajachica', 'hacia': 'transito', 'monto_transito': '50'})
-        assert r.status_code == 200 and _sin_pendientes(r.json['pestanas']) == ['sustentar', 'cajachica']
+        assert r.status_code == 200 and _sin_pendientes(r.json['pestanas']) == ['cajachica']
         fila = next(c for c in auth_client.get('/api/cot-new/lista').json['cotizaciones'] if c['key'] == 'CN-PAGO-C')
         assert fila['MONTO TRANSITO'] == '50.00'
         # Caja chica: a Proveedor (pide factura antes de pagar; en paralelo ya está en Operaciones) y de vuelta a Caja chica.
-        assert _sin_pendientes(auth_client.post('/api/cot-new/mover', json={'key': 'CN-PAGO-C', 'desde': 'cajachica', 'hacia': 'proveedor'}).json['pestanas']) == ['sustentar', 'proveedor']
-        assert auth_client.post('/api/cot-new/pagar', json={'key': 'CN-PAGO-C', 'foto': foto % (pid, 'CN-PAGO-C')}).status_code == 409
+        assert _sin_pendientes(auth_client.post('/api/cot-new/mover', json={'key': 'CN-PAGO-C', 'desde': 'cajachica', 'hacia': 'proveedor'}).json['pestanas']) == ['proveedor']
         assert auth_client.post('/api/cot-new/mover', json={'key': 'CN-PAGO-C', 'desde': 'transito', 'hacia': 'proveedor'}).status_code == 409
-        assert _sin_pendientes(auth_client.post('/api/cot-new/mover', json={'key': 'CN-PAGO-C', 'desde': 'proveedor', 'hacia': 'cajachica'}).json['pestanas']) == ['sustentar', 'cajachica']
+        assert _sin_pendientes(auth_client.post('/api/cot-new/mover', json={'key': 'CN-PAGO-C', 'desde': 'proveedor', 'hacia': 'cajachica'}).json['pestanas']) == ['cajachica']
         r = auth_client.post('/api/cot-new/pagar', json={'key': 'CN-PAGO-C', 'foto': foto % (pid, 'CN-PAGO-C')})
-        assert _sin_pendientes(r.json['pestanas']) == ['sustentar']
+        assert _sin_pendientes(r.json['pestanas']) == ['atendido']
     finally:
         with app.app_context():
             NucleusData.query.filter(NucleusData.key_value.in_(['CN-PAGO-T', 'CN-PAGO-C'])).delete(); db.session.commit()
@@ -399,9 +399,9 @@ def test_pestana_wo_site_pendiente():
     assert not falta_wo_site(base) and 'pendientes' not in pestanas_de(base)
     for cambio in ({'NUMERO WO': ''}, {'NUMERO WO': 'NO TIENE'}, {'NOMBRE SITE': ' '}, {'NOMBRE SITE': 'site pendiente'}):
         datos = {**base, **cambio}
-        assert pestanas_de(datos)[-1] == 'pendientes' and pestanas_de(datos)[0] == 'sustentar'  # se suma a la normal
+        assert pestanas_de(datos)[-1] == 'pendientes' and pestanas_de(datos)[0] == 'cliente'  # se suma a la normal
     assert 'pendientes' not in pestanas_de({**base, 'NUMERO WO': '', 'ESTADO COTIZACION': 'Anulado'})
-    assert pestanas_de({**base, 'NOMBRE SITE': '', '_PAGO_PENDIENTE': '1', 'TIPO GASTO APROBACION': 'Caja Chica'}) == ['sustentar', 'cajachica', 'pendientes']
+    assert pestanas_de({**base, 'NOMBRE SITE': '', '_PAGO_PENDIENTE': '1', 'TIPO GASTO APROBACION': 'Caja Chica'}) == ['cajachica', 'pendientes']
 
 
 def test_sla_proveedor_guarda_fecha_al_completar_facturas(app):

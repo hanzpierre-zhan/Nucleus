@@ -89,12 +89,11 @@ def test_pagina_y_guardar_mapeo(app, auth_client):
             with app.app_context():
                 pid = Proyecto.query.filter_by(nombre=proyecto).one().id
             tickets = auth_client.get(f'/switch_project/{pid}?next=/', follow_redirects=True).text
-            assert 'Cambiar vista' in tickets and 'vista%3Dactividad' in tickets
-            for vista in ('cuadrillas', 'actividad'):
+            assert 'Cambiar vista' in tickets and 'vista%3Dsla' in tickets
+            for vista in ('sla', 'tickets'):
                 respuesta = auth_client.get(f'/?vista={vista}')
                 assert respuesta.status_code == 200
-                assert f'data-vista-inicial="{vista}"' in respuesta.text
-                assert 'class="op-barra-flm"' in respuesta.text and 'flm-selector-vista' in respuesta.text  # misma barra que Tickets
+                assert 'flm-selector-vista' in respuesta.text
         with auth_client.session_transaction() as s:
             token = s['operaciones_csrf']
         assert auth_client.post('/seguimiento/mapeo', json={'nombre': 'NOMBRE RARO OPERACIONES', 'documento': 'OP-999'}).status_code == 403

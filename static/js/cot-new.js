@@ -1621,7 +1621,6 @@
     const j = await leerJson(r);
     if (!r.ok || !j.success) { avisar(j.error || 'No se pudo cargar el sustento.'); return; }
     // FLM - PEXT conserva el formulario anterior.
-    if ([c.CLIENTE, c.familia, ...j.wos.map(w => w.proyecto_nombre)].some(v => String(v || '').toUpperCase().includes('PEXT'))) { sustento(c); return; }
     const lista = j.wos.length ? j.wos : [{wo: '', encontrado: true, wo_data: j.cotizacion_data, bloqueado: j.sustento_aprobado}];
     const i = indice ?? lista.findIndex(w => w.encontrado);
     if (i < 0) { avisar('Primero registra los WO en el FLM correspondiente.'); return; }
@@ -2048,6 +2047,7 @@
       lista.push(['Caja chica', 'cn-naranja', 'fa-wallet', () => moverA(c, 'transito', 'cajachica', 'Caja chica')]);
       lista.push(['Anular', 'cn-rojo', 'fa-ban', conMotivo(c, 'cancelar', 'Anular cotización', 'Anular', 'fa-ban')]);
     }
+    if (p === 'atendido') lista.push(['Sustento', 'cn-azul', 'fa-images', () => sustento(c)]);
     if (puedeGestionar && p !== 'compras' && !c.pestanas.includes('cancelado')
         && c.pestanas[0] !== 'cancelado') lista.push(
       ['Mover a Compras', 'cn-morado', 'fa-cart-shopping', () => moverACompras(c)]);

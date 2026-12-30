@@ -7,6 +7,21 @@ from db import db
 from models import NucleusData
 
 
+def _abrir_ficha(page):
+    page.locator('#cn-dialogo-acciones').get_by_role('button', name='Acciones', exact=True).click()
+    page.get_by_role('menuitem', name='Sustento', exact=True).click()
+    page.locator('#cn-dialogo-acciones').get_by_role('button', name='Ver ficha de sustento completa').click()
+
+
+def _marcar_atendido(app, caso):
+    with app.app_context():
+        fila = db.session.get(NucleusData, caso['ids'][2])
+        datos = json.loads(fila.data_json)
+        datos['ESTADO COTIZACION'] = 'Atendido'
+        fila.data_json = json.dumps(datos)
+        db.session.commit()
+
+
 def test_muestra_fotos_de_item_retirado_y_guardar_sin_editar_no_borra(app,auth_client,servidor,caso):
     from services.cotizacion_ficha import items_cotizacion
     with app.app_context():
@@ -19,6 +34,7 @@ def test_muestra_fotos_de_item_retirado_y_guardar_sin_editar_no_borra(app,auth_c
         d['_BITACORA_INICIO']='Descripción conservada'
         d['INICIO EJECUCION']='2026-10-20 08:30:00'
         row.data_json=json.dumps(d);db.session.commit()
+    _marcar_atendido(app, caso)
     auth_client.get('/switch_project/%s'%caso['cot']);cookie=auth_client.get_cookie('session')
     with playwright_api.sync_playwright() as p:
         browser=p.chromium.launch()
@@ -27,24 +43,23 @@ def test_muestra_fotos_de_item_retirado_y_guardar_sin_editar_no_borra(app,auth_c
             context.add_cookies([{'name':'session','value':cookie.value,'domain':'127.0.0.1','path':'/'}])
             page = context.new_page()
             page.goto(servidor + '/cot-new/', wait_until='networkidle')
-            page.evaluate("localStorage.setItem('cn-tab','sustentar')")
+            page.evaluate("localStorage.setItem('cn-tab','atendido')")
             page.reload(wait_until='networkidle')
             codigo = page.locator('a.cc-codigo-link', has_text='COT-SUST-TEST')
-            accion = page.locator('#cn-dialogo-acciones button[aria-label^="Ficha de sustento"]')
             codigo.click()
-            accion.click()
+            _abrir_ficha(page)
             playwright_api.expect(page.locator('.cn-op-item summary')).to_contain_text('1 foto')
             anteriores = page.locator('section.cn-op-fase').filter(
                 has=page.get_by_role('heading', name='Evidencias de ítems modificados o retirados'))
             playwright_api.expect(anteriores.get_by_role('link')).to_have_attribute('href', servidor + '/retirada.jpg')
             playwright_api.expect(anteriores.get_by_role('button')).to_have_count(0)
             with page.expect_request('**/api/cotizacion/sustento/wo') as req:
-                page.get_by_role('button', name='Guardar', exact=True).click()
+                page.locator('#cc-solicitud-contenido').get_by_role('button', name='Guardar', exact=True).click()
             assert req.value.post_data_json['evidencia'] == {}
             playwright_api.expect(page.get_by_text('Sustento guardado.', exact=True)).to_be_visible()
             page.get_by_role('button', name='Cerrar detalle').click()
             codigo.click()
-            accion.click()
+            _abrir_ficha(page)
             playwright_api.expect(anteriores.get_by_role('link')).to_be_visible()
             playwright_api.expect(page.get_by_label('Antecedentes')).to_have_value('Descripción conservada')
             playwright_api.expect(page.get_by_label('Fecha de inicio')).to_have_value('2026-10-20T08:30')
@@ -53,6 +68,7 @@ def test_muestra_fotos_de_item_retirado_y_guardar_sin_editar_no_borra(app,auth_c
 
 def test_enviar_atendido_conserva_fotos_y_sale_de_sustentar(app,auth_client,servidor,caso):
     from test_sustento_por_wo import cargar
+    _marcar_atendido(app, caso)
     auth_client.get('/switch_project/%s'%caso['cot'])
     upload=cargar(auth_client,caso)
     assert upload.status_code==200,upload.json
@@ -66,18 +82,15 @@ def test_enviar_atendido_conserva_fotos_y_sale_de_sustentar(app,auth_client,serv
             context.add_cookies([{'name':'session','value':cookie.value,'domain':'127.0.0.1','path':'/'}])
             page = context.new_page()
             page.goto(servidor + '/cot-new/', wait_until='networkidle')
-            page.evaluate("localStorage.setItem('cn-tab', 'sustentar')")
+            page.evaluate("localStorage.setItem('cn-tab', 'atendido')")
             page.reload(wait_until='networkidle')
             codigo = page.locator('a.cc-codigo-link', has_text='COT-SUST-TEST')
             codigo.click()
-            page.locator('#cn-dialogo-acciones button[aria-label^="Ficha de sustento"]').click()
-            page.get_by_role('button', name='Enviar a Atendido', exact=True).click()
-            with page.expect_response('**/api/cotizacion/sustento/guardar') as response:
-                page.locator('#nucleus-dialog-ok').click()
+            page.locator('#cn-dialogo-acciones').get_by_role('button', name='Acciones', exact=True).click()
+            page.get_by_role('menuitem', name='Sustento', exact=True).click()
+            with page.expect_response('**/api/cotizacion/accion') as response:
+                page.locator('#cn-dialogo-acciones').get_by_role('button', name='Aprobar sustento', exact=True).click()
             assert response.value.ok
-            playwright_api.expect(codigo).to_have_count(0)
-            page.evaluate("localStorage.setItem('cn-tab', 'atendido')")
-            page.reload(wait_until='networkidle')
             playwright_api.expect(codigo).to_be_visible()
         finally:browser.close()
     with app.app_context():
@@ -95,6 +108,7 @@ def test_ficha_ampliada_guarda_y_restaura_modal(app,auth_client,servidor,caso,mo
     monkeypatch.setattr(cot,'_ubicacion_folder',lambda cid:str(tmp_path/str(cid)))
     with app.app_context():
         fila=db.session.get(NucleusData,caso['ids'][2]);d=json.loads(fila.data_json);d.update({'ITEMS_JSON':json.dumps([{'correlativo':'1','texto':'Compra de cable AWS 2x12 (100 metros)','tipo':'REEMBOLSABLE','und':'UI','cantidad':'1'},{'correlativo':'2','texto':'Acarreo de cable de ida y vuelta al sitio','tipo':'REEMBOLSABLE','und':'UI','cantidad':'2'},{'correlativo':'3','texto':'Pago por derecho de consumo de energía','tipo':'REEMBOLSABLE','und':'UI','cantidad':'1'}]),'NOMBRE SITE':'013304_CS_Ollantaytambo','CODIGO SITE':'013304','REGION':'Cusco','DISTRITO':'Ollantaytambo','PROVINCIA':'Urubamba'});fila.data_json=json.dumps(d);db.session.commit()
+    _marcar_atendido(app, caso)
     auth_client.get('/switch_project/%s'%caso['cot']);cookie=auth_client.get_cookie('session')
     with playwright_api.sync_playwright() as p:
         browser=p.chromium.launch()
@@ -105,12 +119,11 @@ def test_ficha_ampliada_guarda_y_restaura_modal(app,auth_client,servidor,caso,mo
             errores = []
             page.on('pageerror', lambda e: errores.append(str(e)))
             page.goto(servidor + '/cot-new/', wait_until='networkidle')
-            page.evaluate("localStorage.setItem('cn-tab','sustentar')")
+            page.evaluate("localStorage.setItem('cn-tab','atendido')")
             page.reload(wait_until='networkidle')
             codigo = page.locator('a.cc-codigo-link', has_text='COT-SUST-TEST')
-            accion = page.locator('#cn-dialogo-acciones button[aria-label^="Ficha de sustento"]')
             codigo.click()
-            accion.click()
+            _abrir_ficha(page)
             ficha = page.locator('.cn-operaciones')
             playwright_api.expect(ficha.get_by_label('N.º WO')).to_have_value('WO-SUST-1')
             playwright_api.expect(ficha.get_by_label('N.º presupuesto')).to_be_disabled()
@@ -140,7 +153,7 @@ def test_ficha_ampliada_guarda_y_restaura_modal(app,auth_client,servidor,caso,mo
                 ])
                 playwright_api.expect(zona.locator('figure img')).to_have_count(cantidad)
             with page.expect_download() as descarga:
-                page.get_by_role('button', name='Generar expediente (Excel)', exact=True).click()
+                page.locator('#cc-solicitud-contenido').get_by_role('button', name='Generar expediente (Excel)', exact=True).click()
             from openpyxl import load_workbook
             archivo = tmp_path / descarga.value.suggested_filename
             descarga.value.save_as(archivo)
@@ -150,7 +163,7 @@ def test_ficha_ampliada_guarda_y_restaura_modal(app,auth_client,servidor,caso,mo
             assert len(reporte['Partidas']._images) == 5
             page.get_by_role('button', name='Cerrar detalle').click()
             codigo.click()
-            accion.click()
+            _abrir_ficha(page)
             playwright_api.expect(ficha.get_by_label('Expense')).to_have_value('EXP-2026-028')
             playwright_api.expect(ficha.get_by_label('Código del sitio')).to_have_value('MANUAL-001')
             playwright_api.expect(item.get_by_label('Comentario')).to_have_value('Revisar con el supervisor')
